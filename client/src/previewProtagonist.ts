@@ -24,7 +24,6 @@ controls.target.set(0, 0.95, 0);
 controls.enableDamping = true;
 controls.update();
 
-// Iluminação limpa de estúdio 3 pontos
 const hemi = new THREE.HemisphereLight(0xf8fafc, 0x334155, 1.2);
 const key = new THREE.DirectionalLight(0xfff5e4, 2.0);
 key.position.set(3, 5, 4);
@@ -32,7 +31,6 @@ const rim = new THREE.DirectionalLight(0x60a5fa, 1.2);
 rim.position.set(-3, 3, -3);
 scene.add(hemi, key, rim);
 
-// Pedestal sutil de estúdio
 const floor = new THREE.Mesh(
   new THREE.CircleGeometry(1.1, 32),
   new THREE.MeshStandardMaterial({ color: 0x1e242d, roughness: 0.85, metalness: 0.05 }),
@@ -42,25 +40,47 @@ scene.add(floor);
 
 const loader = new GLTFLoader();
 let mixer: THREE.AnimationMixer | null = null;
+let swatModel: THREE.Object3D | null = null;
 let loaded = false;
 
+function colorSwat(hex: string) {
+  if (!swatModel) return;
+  const mainColor = new THREE.Color(hex);
+  const darkGear = mainColor.clone().lerp(new THREE.Color(0x14171d), 0.78);
+  swatModel.traverse((obj) => {
+    if (!(obj as THREE.Mesh).isMesh) return;
+    const mesh = obj as THREE.Mesh;
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const m of mats) {
+      const mat = m as THREE.MeshStandardMaterial;
+      if (mat.name === 'Swat') {
+        mat.color.copy(mainColor);
+      } else if (mat.name === 'Swat_Black') {
+        mat.color.copy(darkGear);
+      } else if (mat.name === 'Visor') {
+        mat.color.setHex(0x06090e);
+        mat.roughness = 0.28;
+        mat.metalness = 0.35;
+      }
+    }
+  });
+}
+
 Promise.all([
+  loader.loadAsync('/models/player_swat.glb'),
   loader.loadAsync('/models/player.glb'),
   loader.loadAsync('/models/weapon_rifle.glb'),
   loader.loadAsync('/models/backpack.glb'),
-]).then(([playerGltf, gunGltf, packGltf]) => {
-  const model = playerGltf.scene;
-  model.traverse((obj) => {
-    if (obj.name.toLowerCase().includes('sword')) obj.visible = false;
-  });
+]).then(([swatGltf, animGltf, gunGltf, packGltf]) => {
+  const model = swatGltf.scene;
+  swatModel = model;
+  colorSwat('#eab308');
 
-  // Normaliza altura para 1.78m com pés em y=0
   model.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(model);
   const size = new THREE.Vector3();
   box.getSize(size);
-  const scale = 1.78 / Math.max(0.001, size.y);
-  model.scale.multiplyScalar(scale);
+  model.scale.multiplyScalar(1.78 / Math.max(0.001, size.y));
   model.updateMatrixWorld(true);
   const sBox = new THREE.Box3().setFromObject(model);
   const center = new THREE.Vector3();
@@ -70,25 +90,30 @@ Promise.all([
   model.position.y -= sBox.min.y;
   scene.add(model);
 
-  // Pose limpa apontando a arma
   mixer = new THREE.AnimationMixer(model);
-  const idleGun =
-    THREE.AnimationClip.findByName(playerGltf.animations, 'CharacterArmature|Idle_Gun_Pointing') ||
-    playerGltf.animations[0];
-  if (idleGun) {
-    const act = mixer.clipAction(idleGun);
+  const rawClip =
+    THREE.AnimationClip.findByName(animGltf.animations, 'CharacterArmature|Idle_Gun_Pointing') ||
+    animGltf.animations[0];
+  if (rawClip) {
+    const tracks = rawClip.tracks
+      .filter((tr) => tr.name.endsWith('.quaternion') && !tr.name.startsWith('PT.'))
+      .map((tr) => {
+        const c = tr.clone();
+        if (c.name.startsWith('Body.')) c.name = c.name.replace(/^Body\./, 'Hips.');
+        return c;
+      });
+    const act = mixer.clipAction(new THREE.AnimationClip(rawClip.name, rawClip.duration, tracks));
     act.play();
     mixer.update(0.2);
   }
 
-  // Anexa Rifle na mão direita apontando para +Z (frente do modelo no preview)
   const gun = gunGltf.scene;
   gun.updateMatrixWorld(true);
   const gBox = new THREE.Box3().setFromObject(gun);
   const gSize = new THREE.Vector3();
   gBox.getSize(gSize);
   gun.scale.multiplyScalar(0.72 / Math.max(gSize.x, gSize.y, gSize.z));
-  gun.rotation.y = -Math.PI / 2; // +X -> +Z
+  gun.rotation.y = -Math.PI / 2;
 
   const handBone = model.getObjectByName('Hand.R');
   if (handBone) {
@@ -99,7 +124,6 @@ Promise.all([
   }
   scene.add(gun);
 
-  // Mochila nas costas
   const pack = packGltf.scene;
   pack.updateMatrixWorld(true);
   const pBox = new THREE.Box3().setFromObject(pack);
@@ -129,6 +153,10 @@ window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
+document.getElementById('suit-color')?.addEventListener('input', (e) => {
+  colorSwat((e.target as HTMLInputElement).value);
+});
+
 let transparentBg = false;
 document.getElementById('toggle-bg')?.addEventListener('click', () => {
   transparentBg = !transparentBg;
@@ -145,8 +173,7 @@ document.getElementById('download-btn')?.addEventListener('click', () => {
   const url = renderer.domElement.toDataURL('image/png');
   const a = document.createElement('a');
   a.href = url;
-  a.download = 'protagonista_spritebreach.png';
+  a.download = 'protagonista_swat_spritebreach.png';
   a.click();
   if (toolbar) toolbar.style.display = 'flex';
 });
-

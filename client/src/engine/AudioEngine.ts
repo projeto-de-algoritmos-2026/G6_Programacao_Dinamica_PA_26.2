@@ -112,6 +112,43 @@ export class AudioEngine {
     osc.stop(now + 0.19);
   }
 
+  /**
+   * Som macabro de terror analógico (FM dissonante / estática VHS) quando
+   * uma entidade bizarra trava a perseguição perto do jogador.
+   */
+  playHorrorScreech(intensity = 1.0): void {
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+
+    const carrier = this.ctx.createOscillator();
+    const mod = this.ctx.createOscillator();
+    const modGain = this.ctx.createGain();
+    const master = this.ctx.createGain();
+
+    carrier.type = 'sawtooth';
+    mod.type = 'square';
+    carrier.frequency.setValueAtTime(190, now);
+    carrier.frequency.exponentialRampToValueAtTime(640, now + 0.14);
+    carrier.frequency.exponentialRampToValueAtTime(95, now + 0.55);
+
+    mod.frequency.setValueAtTime(47, now);
+    modGain.gain.setValueAtTime(220, now);
+
+    const vol = Math.min(0.14, 0.05 + intensity * 0.09);
+    master.gain.setValueAtTime(vol, now);
+    master.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
+
+    mod.connect(modGain);
+    modGain.connect(carrier.frequency);
+    carrier.connect(master);
+    master.connect(this.ctx.destination);
+
+    carrier.start(now);
+    mod.start(now);
+    carrier.stop(now + 0.6);
+    mod.stop(now + 0.6);
+  }
+
   dispose(): void {
     if (this.humGain) {
       this.humGain.disconnect();
