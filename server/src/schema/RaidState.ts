@@ -15,6 +15,7 @@ export class BackpackItemSchema extends Schema {
 export class PlayerSchema extends Schema {
   @type('string') id = '';
   @type('string') nickname = 'Explorer';
+  @type('string') suitColor = '#eab308';
   @type('float32') x = 0;
   @type('float32') y = 0;
   @type('float32') z = 0;
@@ -52,7 +53,7 @@ export class WorldItemSchema extends Schema {
 
 export class EntitySchema extends Schema {
   @type('string') id = '';
-  @type('string') kind = 'howler'; // howler | hound | smiler
+  @type('string') kind = 'bacteria'; // bacteria | camhead | watcher | mannequin | partygoer | smiler | glitch_phantom
   @type('float32') x = 0;
   @type('float32') z = 0;
   @type('float32') yaw = 0;

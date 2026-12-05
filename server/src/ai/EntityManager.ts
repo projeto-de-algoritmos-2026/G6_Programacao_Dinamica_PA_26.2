@@ -17,12 +17,25 @@ interface EntityRuntime {
 
 const ENTITY_CONFIG: Record<
   EntityKind,
-  { patrolSpeed: number; chaseSpeed: number; sightRange: number; damage: number; maxHp: number }
+  {
+    patrolSpeed: number;
+    chaseSpeed: number;
+    sightRange: number;
+    damage: number;
+    maxHp: number;
+    erraticBurst?: boolean;
+  }
 > = {
-  howler: { patrolSpeed: 2.2, chaseSpeed: 4.9, sightRange: 15, damage: 14, maxHp: 90 },
-  hound: { patrolSpeed: 2.8, chaseSpeed: 6.7, sightRange: 17, damage: 18, maxHp: 85 },
-  spider: { patrolSpeed: 2.6, chaseSpeed: 6.2, sightRange: 16, damage: 16, maxHp: 75 },
-  smiler: { patrolSpeed: 2.5, chaseSpeed: 6.1, sightRange: 20, damage: 28, maxHp: 130 },
+  bacteria: { patrolSpeed: 2.4, chaseSpeed: 6.2, sightRange: 17, damage: 18, maxHp: 110, erraticBurst: true },
+  camhead: { patrolSpeed: 2.3, chaseSpeed: 5.8, sightRange: 21, damage: 17, maxHp: 100 },
+  watcher: { patrolSpeed: 2.1, chaseSpeed: 5.4, sightRange: 25, damage: 22, maxHp: 95, erraticBurst: true },
+  mannequin: { patrolSpeed: 1.8, chaseSpeed: 7.4, sightRange: 16, damage: 22, maxHp: 90, erraticBurst: true },
+  partygoer: { patrolSpeed: 2.6, chaseSpeed: 6.3, sightRange: 18, damage: 19, maxHp: 105, erraticBurst: true },
+  smiler: { patrolSpeed: 2.5, chaseSpeed: 6.4, sightRange: 21, damage: 28, maxHp: 130 },
+  glitch_phantom: { patrolSpeed: 3.1, chaseSpeed: 7.2, sightRange: 22, damage: 25, maxHp: 115, erraticBurst: true },
+  whisper_mouth: { patrolSpeed: 2.2, chaseSpeed: 5.9, sightRange: 19, damage: 20, maxHp: 85, erraticBurst: true },
+  shadow_crowd: { patrolSpeed: 2.5, chaseSpeed: 6.0, sightRange: 20, damage: 21, maxHp: 105 },
+  inverted_crawler: { patrolSpeed: 2.7, chaseSpeed: 7.1, sightRange: 18, damage: 24, maxHp: 100, erraticBurst: true },
 };
 
 export class EntityManager {
@@ -102,7 +115,7 @@ export class EntityManager {
       const rt = this.runtime.get(id);
       if (!rt || entity.hp <= 0) return;
 
-      const cfg = ENTITY_CONFIG[(entity.kind as EntityKind) || 'howler'];
+      const cfg = ENTITY_CONFIG[(entity.kind as EntityKind) || 'bacteria'] ?? ENTITY_CONFIG.bacteria;
 
       if (now < rt.stunnedUntil) {
         entity.state = 'stunned';
@@ -135,7 +148,13 @@ export class EntityManager {
         rt.targetX = target.x;
         rt.targetZ = target.z;
         entity.state = 'chase';
-        speed = cfg.chaseSpeed;
+        // Movimento errático de terror (pausas congeladas + investidas súbitas estilo stop-motion!)
+        if (cfg.erraticBurst) {
+          const pulse = Math.sin(now * 0.0065 + id.length * 1.7);
+          speed = pulse < -0.55 ? cfg.chaseSpeed * 0.12 : cfg.chaseSpeed * 1.18;
+        } else {
+          speed = cfg.chaseSpeed;
+        }
 
         if (nearestDist <= 1.7 && now >= rt.attackCooldownUntil) {
           rt.attackCooldownUntil = now + 1150;

@@ -37,6 +37,7 @@ import {
 
 interface JoinOptions {
   nickname?: string;
+  suitColor?: string;
   soloMode?: boolean;
   seed?: number;
 }
@@ -117,8 +118,8 @@ export class RaidRoom extends Room<RaidState> {
 
     // Bots opcionais para modo solo/treino PvPvE
     if (options.soloMode) {
-      this.spawnBot('bot_alpha', 'Bot_Venture', 1);
-      this.spawnBot('bot_beta', 'Bot_Liminal', 2);
+      this.spawnBot('bot_alpha', 'Bot_Venture', 1, '#f97316');
+      this.spawnBot('bot_beta', 'Bot_Liminal', 2, '#ef4444');
     }
 
     this.registerHandlers();
@@ -159,6 +160,10 @@ export class RaidRoom extends Room<RaidState> {
     const player = new PlayerSchema();
     player.id = client.sessionId;
     player.nickname = (options.nickname || 'Explorer').slice(0, 18);
+    player.suitColor =
+      typeof options.suitColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(options.suitColor)
+        ? options.suitColor
+        : '#eab308';
 
     const spawnIndex = (this.state.players.size) % this.map.playerSpawns.length;
     const spawn = this.map.playerSpawns[spawnIndex];
@@ -188,10 +193,11 @@ export class RaidRoom extends Room<RaidState> {
     this.playerRuntime.delete(client.sessionId);
   }
 
-  private spawnBot(id: string, nickname: string, spawnOffset: number): void {
+  private spawnBot(id: string, nickname: string, spawnOffset: number, suitColor = '#ef4444'): void {
     const bot = new PlayerSchema();
     bot.id = id;
     bot.nickname = nickname;
+    bot.suitColor = suitColor;
     bot.isBot = true;
     const spawn = this.map.playerSpawns[spawnOffset % this.map.playerSpawns.length];
     bot.x = spawn.x;

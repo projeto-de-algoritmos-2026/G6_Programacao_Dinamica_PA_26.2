@@ -41,7 +41,17 @@ export type SpriteType = 'water' | 'air' | 'light' | 'liminal_gold';
 
 export type WeaponId = 'pistol' | 'smg' | 'shotgun' | 'rifle';
 
-export type EntityKind = 'howler' | 'hound' | 'spider' | 'smiler';
+export type EntityKind =
+  | 'bacteria'
+  | 'camhead'
+  | 'watcher'
+  | 'mannequin'
+  | 'partygoer'
+  | 'smiler'
+  | 'glitch_phantom'
+  | 'whisper_mouth'
+  | 'shadow_crowd'
+  | 'inverted_crawler';
 
 export interface PlayerInputMessage {
   seq: number;

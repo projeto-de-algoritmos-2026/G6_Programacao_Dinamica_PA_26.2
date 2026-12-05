@@ -344,7 +344,7 @@ export function generateBackroomsMap(seed: number): BackroomsMap {
     pushWeapon(p, 5, rng() < 0.65 ? 'rifle' : 'shotgun', 'legendary');
   }
 
-  // 9. Entidades PvE distintas em cada nível
+  // 9. 10 Entidades bizarras de terror analógico distribuídas pelos 6 níveis
   const entitySpawns: EntitySpawn[] = [];
   const addEntities = (z: BackroomsZone, kind: EntityKind, count: number) => {
     for (const p of pickDistinct(zoneCells[z], count, 6)) {
@@ -352,13 +352,23 @@ export function generateBackroomsMap(seed: number): BackroomsMap {
       entitySpawns.push({ ...w, kind, zone: z });
     }
   };
-  addEntities(0, 'howler', 3); // Level 0: Howler
-  addEntities(1, 'hound', 3); // Level 1: Hound
-  addEntities(2, 'spider', 3); // Level 2: Arachnid Stalker
-  addEntities(3, 'smiler', 2); // Level 37 Poolrooms: Smiler
-  addEntities(4, 'howler', 2); // Level Fun: Stalker
-  addEntities(4, 'spider', 1);
-  addEntities(5, 'smiler', 2); // Level !: Smiler guardião do núcleo mítico
+  addEntities(0, 'bacteria', 2);         // Level 0: Kane Pixels Bacteria
+  addEntities(0, 'mannequin', 2);        // Level 0: Manequim Sem Rosto (stop-motion)
+  addEntities(0, 'whisper_mouth', 2);    // Level 0: A Boca no Escuro (P&B analógico)
+  addEntities(1, 'camhead', 2);          // Level 1: Crânio Câmera de Vigilância
+  addEntities(1, 'watcher', 2);          // Level 1: The Watcher (só o olho P&B piscando!)
+  addEntities(1, 'shadow_crowd', 2);     // Level 1: Os Vultos (3 ecos sombrios)
+  addEntities(2, 'camhead', 1);          // Level 2: Crânio Câmera nos canos
+  addEntities(2, 'inverted_crawler', 2); // Level 2: O Contorcido Invertido (Exorcista)
+  addEntities(2, 'whisper_mouth', 1);    // Level 2: A Boca nos canos
+  addEntities(3, 'smiler', 2);           // Level 37 Poolrooms: Smiler
+  addEntities(3, 'watcher', 2);          // Level 37 Poolrooms: The Watcher (olho flutuante)
+  addEntities(3, 'shadow_crowd', 1);     // Level 37 Poolrooms: Vultos na névoa
+  addEntities(4, 'partygoer', 3);        // Level Fun (=)): Partygoer
+  addEntities(4, 'mannequin', 1);        // Level Fun: Manequim quebrado
+  addEntities(5, 'smiler', 2);           // Level !: Smiler
+  addEntities(5, 'glitch_phantom', 2);   // Level !: Anomalia Estática VHS Vermelha
+  addEntities(5, 'inverted_crawler', 1); // Level !: Contorcido Invertido no corredor vermelho
 
   return {
     seed,
