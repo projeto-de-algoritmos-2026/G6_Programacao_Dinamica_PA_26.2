@@ -1,7 +1,18 @@
 import React from 'react';
 import { LOOT_CATALOG } from '@spritebreach/shared';
-import { Bot, Play, ShieldAlert, Sliders, Sparkles, Users } from 'lucide-react';
+import { Bot, Palette, Play, ShieldAlert, Sliders, Sparkles, Users } from 'lucide-react';
 import { useGameStore } from '../store/gameStore.js';
+
+const SUIT_PRESETS = [
+  { name: 'Hazmat Async', hex: '#eab308' },
+  { name: 'Lethal Laranja', hex: '#f97316' },
+  { name: 'SWAT Clássico', hex: '#475569' },
+  { name: 'Biohazard Verde', hex: '#22c55e' },
+  { name: 'Zero Build Azul', hex: '#3b82f6' },
+  { name: 'Assalto Vermelho', hex: '#ef4444' },
+  { name: 'Liminal Roxo', hex: '#a855f7' },
+  { name: 'Ártico Branco', hex: '#e2e8f0' },
+];
 
 interface Props {
   onStartRaid: (soloMode: boolean) => void;
@@ -9,7 +20,7 @@ interface Props {
 }
 
 export const LobbyStashScreen: React.FC<Props> = ({ onStartRaid, onChangeVideo }) => {
-  const { stash, setNickname, connecting, connectionError, ps1Scale, ps1VertexSnap } =
+  const { stash, setNickname, setSuitColor, connecting, connectionError, ps1Scale, ps1VertexSnap } =
     useGameStore();
 
   return (
@@ -50,6 +61,48 @@ export const LobbyStashScreen: React.FC<Props> = ({ onStartRaid, onChangeVideo }
                 className="w-full border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-amber-200 focus:border-amber-400 focus:outline-none"
                 placeholder="Ex: Eduardo_G6"
               />
+            </div>
+
+            {/* Personalização de cor do traje SWAT */}
+            <div className="border border-zinc-800 bg-zinc-900/60 p-3 space-y-2.5 text-xs">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5 font-bold text-zinc-200">
+                  <Palette className="w-3.5 h-3.5 text-amber-300" /> COR DO TRAJE SWAT
+                </div>
+                <label className="flex items-center gap-1.5 text-[11px] text-zinc-400 cursor-pointer">
+                  <span>Livre:</span>
+                  <input
+                    type="color"
+                    value={stash.suitColor}
+                    onChange={(e) => setSuitColor(e.target.value)}
+                    className="w-6 h-6 bg-transparent border border-zinc-600 cursor-pointer"
+                  />
+                </label>
+              </div>
+              <div className="grid grid-cols-4 gap-1.5">
+                {SUIT_PRESETS.map((preset) => {
+                  const active = stash.suitColor.toLowerCase() === preset.hex.toLowerCase();
+                  return (
+                    <button
+                      key={preset.hex}
+                      type="button"
+                      onClick={() => setSuitColor(preset.hex)}
+                      title={preset.name}
+                      className={`flex items-center gap-1.5 border px-2 py-1 text-[10px] truncate cursor-pointer ${
+                        active
+                          ? 'border-amber-300 bg-zinc-800 text-white font-bold'
+                          : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-600'
+                      }`}
+                    >
+                      <span
+                        className="inline-block w-3 h-3 shrink-0 border border-white/30"
+                        style={{ backgroundColor: preset.hex }}
+                      />
+                      <span className="truncate">{preset.name.split(' ')[0]}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             {connectionError && (

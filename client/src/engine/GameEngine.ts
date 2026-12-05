@@ -78,8 +78,11 @@ export class GameEngine {
   private lastNetworkInputAt = 0;
   private lastHudSyncAt = 0;
   private lastShotAt = 0;
+  private lastLocalMoveX = 0;
+  private lastLocalMoveZ = 0;
   private lastSpriteChirpAt = 0;
   private lastExtBeepAt = 0;
+  private lastHorrorScreechAt = 0;
   private fpsCounter = { frames: 0, lastReset: performance.now(), value: 60 };
   private disposed = false;
 
@@ -129,14 +132,14 @@ export class GameEngine {
     this.ps1.resize();
   };
 
-  async connect(nickname: string, soloMode: boolean): Promise<void> {
+  async connect(nickname: string, suitColor: string, soloMode: boolean): Promise<void> {
     const store = useGameStore.getState();
     store.setConnecting(true, null);
 
     try {
       // Pré-carrega todos os modelos 3D reais (.glb) antes de spawnar jogadores e monstros
       await preloadAllModels();
-      const room = await this.client.joinOrCreate('raid', { nickname, soloMode });
+      const room = await this.client.joinOrCreate('raid', { nickname, suitColor, soloMode });
       this.room = room;
       store.updateHud({ playerId: room.sessionId });
 
@@ -307,6 +310,8 @@ export class GameEngine {
 
         if (me && me.alive && !me.extracted) {
           const input = this.controller.sampleInput();
+          this.lastLocalMoveX = input.moveX;
+          this.lastLocalMoveZ = input.moveZ;
           this.controller.predictStep(this.map, input, dtSec, me.stamina);
 
           const drift = Math.hypot(me.x - this.controller.x, me.z - this.controller.z);
@@ -488,11 +493,14 @@ export class GameEngine {
 
       let entry = this.playerRigs.get(id);
       if (!entry) {
-        const rig = createPlayerRig(id === myId);
+        const rig = createPlayerRig(id === myId, p.suitColor || '#eab308');
         rig.root.position.set(p.x, 0, p.z);
         this.scene.add(rig.root);
         entry = { rig, prevX: p.x, prevZ: p.z, smoothedSpeed: 0 };
         this.playerRigs.set(id, entry);
+      }
+      if (p.suitColor) {
+        entry.rig.setSuitColor(p.suitColor);
       }
 
       if (id === myId) {
@@ -521,6 +529,8 @@ export class GameEngine {
         (p.shield || 0) / GAME_CONSTANTS.MAX_SHIELD,
         id === myId ? this.controller.isGrounded : Boolean(p.isGrounded ?? true),
         id === myId ? this.controller.isSliding : Boolean(p.isSliding ?? false),
+        id === myId ? this.lastLocalMoveX : 0,
+        id === myId ? this.lastLocalMoveZ : 1,
       );
     });
 
@@ -531,14 +541,15 @@ export class GameEngine {
       }
     }
 
-    // 2. Entidades PvE (Howler / Hound / Smiler com animações próprias)
+    // 2. Entidades PvE (7 entidades bizarras com animações de terror + áudio macabro!)
     const activeEntities = new Set<string>();
+    let closestChaseDist = Infinity;
     state.entities.forEach((ent: any, id: string) => {
       if (ent.hp <= 0) return;
       activeEntities.add(id);
       let entry = this.entityRigs.get(id);
       if (!entry) {
-        const rig = createEntityRig((ent.kind || 'howler') as EntityKind);
+        const rig = createEntityRig((ent.kind || 'bacteria') as EntityKind);
         rig.root.position.set(ent.x, 0, ent.z);
         this.scene.add(rig.root);
         entry = { rig, prevX: ent.x, prevZ: ent.z, smoothedSpeed: 0 };
@@ -556,8 +567,18 @@ export class GameEngine {
       entry.prevX = entry.rig.root.position.x;
       entry.prevZ = entry.rig.root.position.z;
 
-      entry.rig.update(dtSec, timeSec, ent.state || 'patrol', entry.smoothedSpeed);
+      const distToMe = Math.hypot(ent.x - this.controller.x, ent.z - this.controller.z);
+      if (ent.state === 'chase' && distToMe < closestChaseDist) {
+        closestChaseDist = distToMe;
+      }
+
+      entry.rig.update(dtSec, timeSec, ent.state || 'patrol', entry.smoothedSpeed, distToMe);
     });
+
+    if (closestChaseDist <= 14 && now - this.lastHorrorScreechAt > 4200) {
+      this.lastHorrorScreechAt = now;
+      this.audio.playHorrorScreech(1 - closestChaseDist / 16);
+    }
 
     for (const [id, entry] of this.entityRigs.entries()) {
       if (!activeEntities.has(id)) {

@@ -36,7 +36,11 @@ export const App: React.FC = () => {
     if (!engineRef.current) {
       engineRef.current = new GameEngine(containerRef.current);
     }
-    await engineRef.current.connect(stash.nickname || 'Explorer', soloMode);
+    await engineRef.current.connect(
+      stash.nickname || 'Explorer',
+      stash.suitColor || '#eab308',
+      soloMode,
+    );
   };
 
   const handleBackToLobby = () => {

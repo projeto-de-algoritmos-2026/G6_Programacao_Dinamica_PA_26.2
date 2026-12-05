@@ -80,3 +80,13 @@ export function getSmilerPhotoTexture(): THREE.Texture {
   }
   return cachedSmilerTex;
 }
+
+let cachedWatcherEyeImg: HTMLImageElement | null = null;
+export function getWatcherEyeImage(): HTMLImageElement {
+  if (!cachedWatcherEyeImg) {
+    const img = new Image();
+    img.src = '/textures/watcher_eye.png';
+    cachedWatcherEyeImg = img;
+  }
+  return cachedWatcherEyeImg;
+}

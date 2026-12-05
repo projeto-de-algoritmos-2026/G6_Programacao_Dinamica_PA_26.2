@@ -23,6 +23,7 @@ export interface NearbyLootItem {
 
 export interface StashRecord {
   nickname: string;
+  suitColor: string;
   credits: number;
   extractedRaids: number;
   spritesCollected: Record<string, number>;
@@ -46,12 +47,23 @@ const STASH_KEY = 'spritebreach_stash_v1';
 function loadStash(): StashRecord {
   try {
     const raw = localStorage.getItem(STASH_KEY);
-    if (raw) return JSON.parse(raw) as StashRecord;
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<StashRecord>;
+      return {
+        nickname: parsed.nickname || 'Explorer_01',
+        suitColor: parsed.suitColor || '#eab308',
+        credits: parsed.credits ?? 0,
+        extractedRaids: parsed.extractedRaids ?? 0,
+        spritesCollected: parsed.spritesCollected ?? {},
+        history: parsed.history ?? [],
+      };
+    }
   } catch {
     // ignore storage errors
   }
   return {
     nickname: 'Explorer_01',
+    suitColor: '#eab308',
     credits: 0,
     extractedRaids: 0,
     spritesCollected: {},
@@ -111,6 +123,7 @@ interface GameStoreState {
   setScreen: (screen: 'lobby' | 'playing' | 'report') => void;
   setConnecting: (connecting: boolean, error?: string | null) => void;
   setNickname: (nickname: string) => void;
+  setSuitColor: (suitColor: string) => void;
   setSoloMode: (solo: boolean) => void;
   setScannerOpen: (open: boolean) => void;
   setDpInspectorOpen: (open: boolean) => void;
@@ -165,6 +178,11 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   setConnecting: (connecting, error = null) => set({ connecting, connectionError: error }),
   setNickname: (nickname) => {
     const stash = { ...get().stash, nickname };
+    saveStash(stash);
+    set({ stash });
+  },
+  setSuitColor: (suitColor) => {
+    const stash = { ...get().stash, suitColor };
     saveStash(stash);
     set({ stash });
   },
