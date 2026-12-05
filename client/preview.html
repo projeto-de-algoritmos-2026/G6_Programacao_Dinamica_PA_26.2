@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SPRITEBREACH — Studio Preview do Protagonista</title>
+    <style>
+      html, body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: radial-gradient(circle at 50% 42%, #2b303a 0%, #14171d 70%, #0b0d11 100%);
+        font-family: ui-monospace, monospace;
+      }
+      #toolbar {
+        position: fixed;
+        bottom: 16px;
+        right: 16px;
+        display: flex;
+        gap: 8px;
+        z-index: 10;
+      }
+      button {
+        background: #fbbf24;
+        color: #09090b;
+        border: none;
+        padding: 8px 14px;
+        font-weight: 700;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      button.secondary {
+        background: #27272a;
+        color: #f4f4f5;
+        border: 1px solid #52525b;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="toolbar">
+      <button id="toggle-bg" class="secondary">Fundo Transparente</button>
+      <button id="download-btn">Salvar PNG Limpo</button>
+    </div>
+    <script type="module" src="/src/previewProtagonist.ts"></script>
+  </body>
+</html>
+

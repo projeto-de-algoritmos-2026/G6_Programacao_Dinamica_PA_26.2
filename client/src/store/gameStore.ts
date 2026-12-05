@@ -1,0 +1,216 @@
+import { create } from 'zustand';
+import type {
+  BackpackItemDTO,
+  BackroomsZone,
+  KnapsackResult,
+  RaidReport,
+  Rarity,
+  WeaponId,
+} from '@spritebreach/shared';
+
+export interface NearbyLootItem {
+  id: string;
+  kind: 'loot' | 'weapon';
+  catalogId: string;
+  name: string;
+  weight: number;
+  value: number;
+  category: 'sprite' | 'relic' | 'consumable' | 'weapon';
+  rarity: Rarity;
+  spriteType?: string;
+  distance: number;
+}
+
+export interface StashRecord {
+  nickname: string;
+  credits: number;
+  extractedRaids: number;
+  spritesCollected: Record<string, number>;
+  history: Array<{
+    date: string;
+    extractedValue: number;
+    optimalValue: number;
+    efficiencyPct: number;
+    extracted: boolean;
+  }>;
+}
+
+export interface ToastNotice {
+  id: number;
+  type: 'info' | 'warning' | 'alert';
+  message: string;
+}
+
+const STASH_KEY = 'spritebreach_stash_v1';
+
+function loadStash(): StashRecord {
+  try {
+    const raw = localStorage.getItem(STASH_KEY);
+    if (raw) return JSON.parse(raw) as StashRecord;
+  } catch {
+    // ignore storage errors
+  }
+  return {
+    nickname: 'Explorer_01',
+    credits: 0,
+    extractedRaids: 0,
+    spritesCollected: {},
+    history: [],
+  };
+}
+
+function saveStash(stash: StashRecord): void {
+  try {
+    localStorage.setItem(STASH_KEY, JSON.stringify(stash));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+interface GameStoreState {
+  screen: 'lobby' | 'playing' | 'report';
+  connecting: boolean;
+  connectionError: string | null;
+  soloMode: boolean;
+
+  // Player HUD
+  playerId: string;
+  hp: number;
+  shield: number;
+  stamina: number;
+  weaponId: WeaponId;
+  weaponRarity: Rarity;
+  currentZone: BackroomsZone;
+  timeRemaining: number;
+  phase: 'active' | 'blackout' | 'ended';
+  backpackCapacity: number;
+  backpack: BackpackItemDTO[];
+  nearbyLoot: NearbyLootItem[];
+  nearbyExtraction: { id: string; status: string; countdown: number } | null;
+  activeExtractionAlert: string | null;
+  flashlightOn: boolean;
+  adsActive: boolean;
+  fps: number;
+  hitmarker: 'none' | 'player' | 'entity';
+  pointerLocked: boolean;
+
+  // Modals & DP
+  scannerOpen: boolean;
+  dpInspectorOpen: boolean;
+  lastKnapsackResult: KnapsackResult | null;
+  raidReport: RaidReport | null;
+
+  // PS1 Video Settings
+  ps1Scale: number; // 0.45..1.0
+  ps1VertexSnap: boolean;
+
+  // Toasts & Persistent Stash
+  toasts: ToastNotice[];
+  stash: StashRecord;
+
+  setScreen: (screen: 'lobby' | 'playing' | 'report') => void;
+  setConnecting: (connecting: boolean, error?: string | null) => void;
+  setNickname: (nickname: string) => void;
+  setSoloMode: (solo: boolean) => void;
+  setScannerOpen: (open: boolean) => void;
+  setDpInspectorOpen: (open: boolean) => void;
+  setKnapsackResult: (result: KnapsackResult | null) => void;
+  setRaidReport: (report: RaidReport | null) => void;
+  setPs1Settings: (scale: number, vertexSnap: boolean) => void;
+  updateHud: (partial: Partial<GameStoreState>) => void;
+  pushToast: (type: ToastNotice['type'], message: string) => void;
+  recordRaidToStash: (report: RaidReport) => void;
+}
+
+let toastSeq = 0;
+
+export const useGameStore = create<GameStoreState>((set, get) => ({
+  screen: 'lobby',
+  connecting: false,
+  connectionError: null,
+  soloMode: true,
+
+  playerId: '',
+  hp: 100,
+  shield: 50,
+  stamina: 100,
+  weaponId: 'pistol',
+  weaponRarity: 'common',
+  currentZone: 0,
+  timeRemaining: 360,
+  phase: 'active',
+  backpackCapacity: 20,
+  backpack: [],
+  nearbyLoot: [],
+  nearbyExtraction: null,
+  activeExtractionAlert: null,
+  flashlightOn: true,
+  adsActive: false,
+  fps: 60,
+  hitmarker: 'none',
+  pointerLocked: false,
+
+  scannerOpen: false,
+  dpInspectorOpen: false,
+  lastKnapsackResult: null,
+  raidReport: null,
+
+  ps1Scale: 0.36,
+  ps1VertexSnap: true,
+
+  toasts: [],
+  stash: loadStash(),
+
+  setScreen: (screen) => set({ screen }),
+  setConnecting: (connecting, error = null) => set({ connecting, connectionError: error }),
+  setNickname: (nickname) => {
+    const stash = { ...get().stash, nickname };
+    saveStash(stash);
+    set({ stash });
+  },
+  setSoloMode: (soloMode) => set({ soloMode }),
+  setScannerOpen: (scannerOpen) => set({ scannerOpen }),
+  setDpInspectorOpen: (dpInspectorOpen) => set({ dpInspectorOpen }),
+  setKnapsackResult: (lastKnapsackResult) => set({ lastKnapsackResult }),
+  setRaidReport: (raidReport) => set({ raidReport }),
+  setPs1Settings: (ps1Scale, ps1VertexSnap) => set({ ps1Scale, ps1VertexSnap }),
+  updateHud: (partial) => set(partial),
+
+  pushToast: (type, message) => {
+    const id = ++toastSeq;
+    set((s) => ({ toasts: [...s.toasts.slice(-3), { id, type, message }] }));
+    setTimeout(() => {
+      set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
+    }, 4200);
+  },
+
+  recordRaidToStash: (report) => {
+    const prev = get().stash;
+    const nextSprites = { ...prev.spritesCollected };
+    if (report.extracted) {
+      for (const item of report.extractedItems) {
+        if (item.category === 'sprite') {
+          nextSprites[item.catalogId] = (nextSprites[item.catalogId] || 0) + 1;
+        }
+      }
+    }
+    const next: StashRecord = {
+      ...prev,
+      credits: prev.credits + (report.extracted ? report.extractedValue : 0),
+      extractedRaids: prev.extractedRaids + (report.extracted ? 1 : 0),
+      spritesCollected: nextSprites,
+      history: [
+        {
+          date: new Date().toLocaleTimeString(),
+          extractedValue: report.extractedValue,
+          optimalValue: report.optimalValue,
+          efficiencyPct: report.efficiencyPct,
+          extracted: report.extracted,
+        },
+        ...prev.history.slice(0, 9),
+      ],
+    };
+    saveStash(next);
+    set({ stash: next });
+  },
+}));
