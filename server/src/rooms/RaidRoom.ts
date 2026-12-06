@@ -45,10 +45,16 @@ interface JoinOptions {
 interface PlayerRuntime {
   lastDamageAt: number;
   lastShotAt: number;
+  lastNoiseAt: number;
   slideUntil: number;
   slideCooldownUntil: number;
   slideDirX: number;
   slideDirZ: number;
+  vx: number;
+  vz: number;
+  isSprinting: boolean;
+  sprintExhausted: boolean;
+  flashlightOn: boolean;
   discoveredItems: Map<string, BackpackItemDTO>;
   startedAt: number;
 }
@@ -69,7 +75,8 @@ export class RaidRoom extends Room<RaidState> {
     state.seed = seed;
     state.phase = 'active';
     state.timeRemaining = GAME_CONSTANTS.RAID_DURATION_SEC;
-    state.stormRadius = (GAME_CONSTANTS.GRID_SIZE * GAME_CONSTANTS.CELL_SIZE) * 0.62;
+    const mapHalf = (GAME_CONSTANTS.GRID_SIZE * GAME_CONSTANTS.CELL_SIZE) / 2;
+    state.stormRadius = Math.ceil(Math.hypot(mapHalf, mapHalf) + 12);
     this.setState(state);
 
     this.map = generateBackroomsMap(seed);
@@ -175,10 +182,16 @@ export class RaidRoom extends Room<RaidState> {
     this.playerRuntime.set(client.sessionId, {
       lastDamageAt: 0,
       lastShotAt: 0,
+      lastNoiseAt: 0,
       slideUntil: 0,
       slideCooldownUntil: 0,
       slideDirX: 0,
       slideDirZ: 0,
+      vx: 0,
+      vz: 0,
+      isSprinting: false,
+      sprintExhausted: false,
+      flashlightOn: true,
       discoveredItems: new Map(),
       startedAt: Date.now(),
     });
@@ -222,10 +235,16 @@ export class RaidRoom extends Room<RaidState> {
     this.playerRuntime.set(id, {
       lastDamageAt: 0,
       lastShotAt: 0,
+      lastNoiseAt: 0,
       slideUntil: 0,
       slideCooldownUntil: 0,
       slideDirX: 0,
       slideDirZ: 0,
+      vx: 0,
+      vz: 0,
+      isSprinting: false,
+      sprintExhausted: false,
+      flashlightOn: true,
       discoveredItems: new Map(),
       startedAt: Date.now(),
     });
@@ -238,6 +257,9 @@ export class RaidRoom extends Room<RaidState> {
     if (!player || !rt || !player.alive || player.extracted) return;
 
     player.yaw = msg.yaw;
+    if (typeof msg.flashlightOn === 'boolean') {
+      rt.flashlightOn = msg.flashlightOn;
+    }
     const now = Date.now();
     const dt = 1 / GAME_CONSTANTS.TICK_RATE_HZ;
 
@@ -284,6 +306,14 @@ export class RaidRoom extends Room<RaidState> {
     const sliding = now < rt.slideUntil && player.isGrounded;
     player.isSliding = sliding;
 
+    // Histerese de exaustão de stamina: evita efeito ioiô Walk<->Sprint ao segurar Shift sem fôlego!
+    if (player.stamina <= 1.0) {
+      rt.sprintExhausted = true;
+    } else if (rt.sprintExhausted && player.stamina >= (msg.sprint ? 22 : 14)) {
+      rt.sprintExhausted = false;
+    }
+    const canSprint = !sliding && msg.sprint && !rt.sprintExhausted && player.stamina > 1.0 && mag > 0.1;
+
     let speed: number = GAME_CONSTANTS.WALK_SPEED;
     if (sliding) {
       const remainingRatio = Math.max(
@@ -293,9 +323,10 @@ export class RaidRoom extends Room<RaidState> {
       speed = GAME_CONSTANTS.SLIDE_SPEED * remainingRatio;
       worldDx = rt.slideDirX;
       worldDz = rt.slideDirZ;
-    } else if (msg.sprint && player.stamina > 2 && mag > 0.1) {
+    } else if (canSprint) {
       speed = GAME_CONSTANTS.SPRINT_SPEED;
       player.stamina = Math.max(0, player.stamina - 20 * dt);
+      if (player.stamina <= 1.0) rt.sprintExhausted = true;
     } else {
       player.stamina = Math.min(GAME_CONSTANTS.MAX_STAMINA, player.stamina + 18 * dt);
     }
@@ -313,6 +344,21 @@ export class RaidRoom extends Room<RaidState> {
         player.vy = 0;
         player.isGrounded = true;
       }
+    }
+
+    const sprintingNow = canSprint;
+    rt.isSprinting = sprintingNow;
+    rt.vx = worldDx * speed;
+    rt.vz = worldDz * speed;
+
+    // Ruído de movimento: correr, dar slide ou pular alerta o Bacteria (cego que caça pelo som!).
+    // Andar normalmente em silêncio (sem Shift/Slide/Pulo) NÃO emite alerta!
+    if ((sliding || msg.jump) && now - rt.lastNoiseAt > 350) {
+      rt.lastNoiseAt = now;
+      this.entityManager.alertInRadius(this.state, player.x, player.z, 28, now, undefined, true);
+    } else if (sprintingNow && now - rt.lastNoiseAt > 450) {
+      rt.lastNoiseAt = now;
+      this.entityManager.alertInRadius(this.state, player.x, player.z, 24, now, undefined, true);
     }
 
     const next = resolveCircleGridCollision(
@@ -342,9 +388,10 @@ export class RaidRoom extends Room<RaidState> {
     const dirLen = Math.hypot(msg.dirX, msg.dirZ) || 1;
     const baseDx = msg.dirX / dirLen;
     const baseDz = msg.dirZ / dirLen;
+    const effSpread = weapon.spread * (msg.ads ? weapon.adsSpreadMul : 1.0);
 
     for (let p = 0; p < weapon.pellets; p++) {
-      const spreadAngle = (Math.random() - 0.5) * weapon.spread * 2;
+      const spreadAngle = (Math.random() - 0.5) * effSpread * 2;
       const cos = Math.cos(spreadAngle);
       const sin = Math.sin(spreadAngle);
       const dx = baseDx * cos - baseDz * sin;
@@ -394,10 +441,41 @@ export class RaidRoom extends Room<RaidState> {
       if (hitEntityId) {
         const ent = this.state.entities.get(hitEntityId);
         if (ent) {
-          ent.hp = Math.max(0, ent.hp - baseDamage);
-          client.send('hit_feedback', { targetType: 'entity', damage: baseDamage });
-          if (ent.hp <= 0) {
-            this.spawnEntityReward(ent.x, ent.z);
+          const hitRes = this.entityManager.onEntityDamaged(
+            this.state,
+            hitEntityId,
+            shooter,
+            baseDamage,
+            now,
+          );
+          ent.hp = Math.max(0, ent.hp - hitRes.finalDamage);
+          // Empurrão físico proporcional à arma (especialmente forte na Shotgun 12G!)
+          if (ent.hp > 0 && weapon.knockback > 0) {
+            const pushed = resolveCircleGridCollision(
+              this.map,
+              ent.x + dx * weapon.knockback,
+              ent.z + dz * weapon.knockback,
+              0.48,
+            );
+            ent.x = pushed.x;
+            ent.z = pushed.z;
+          }
+          const fatal = ent.hp <= 0;
+          client.send('hit_feedback', { targetType: 'entity', damage: hitRes.finalDamage });
+          if (hitRes.toast) {
+            client.send('toast', hitRes.toast);
+          }
+          // Notifica todos os clientes do impacto de sangue e possível morte agonizante!
+          this.broadcast('entity_hit', {
+            entityId: hitEntityId,
+            x: ent.x,
+            z: ent.z,
+            dirX: dx,
+            dirZ: dz,
+            fatal,
+          });
+          if (fatal) {
+            // Monstros não dropam mais loot — apenas agonizam e desintegram no cliente!
             this.state.entities.delete(hitEntityId);
           }
         }
@@ -416,18 +494,6 @@ export class RaidRoom extends Room<RaidState> {
       },
       { except: client },
     );
-  }
-
-  private spawnEntityReward(x: number, z: number): void {
-    const w = new WorldItemSchema();
-    w.id = `wdrop_${++this.itemSeq}`;
-    w.kind = 'loot';
-    w.catalogId = Math.random() < 0.55 ? 'sprite_light' : 'liminal_cube';
-    w.x = x;
-    w.z = z;
-    w.isSprite = w.catalogId.startsWith('sprite_');
-    w.spriteType = LOOT_CATALOG[w.catalogId].spriteType ?? '';
-    this.state.worldItems.set(w.id, w);
   }
 
   private applyDamageToPlayer(target: PlayerSchema, damage: number, attacker?: PlayerSchema): void {
@@ -671,21 +737,54 @@ export class RaidRoom extends Room<RaidState> {
     if (sprite.spriteType === 'water') {
       player.hp = Math.min(GAME_CONSTANTS.MAX_HP, player.hp + 50);
       player.shield = GAME_CONSTANTS.MAX_SHIELD;
-      client.send('toast', { type: 'info', message: 'Sprite de Água ativado: +50 HP & Escudo cheio!' });
+      client.send('toast', { type: 'info', message: 'Sprite Poolrooms ativado: +50 HP & Shield cheio!' });
+    } else if (sprite.spriteType === 'hazmat') {
+      player.hp = Math.min(GAME_CONSTANTS.MAX_HP, player.hp + 45);
+      player.shield = Math.min(GAME_CONSTANTS.MAX_SHIELD, player.shield + 45);
+      client.send('toast', { type: 'info', message: 'Sprite Hazmat A-Sync: Descontaminação (+45 HP / +45 Shield)!' });
+    } else if (sprite.spriteType === 'neru') {
+      player.shield = Math.min(GAME_CONSTANTS.MAX_SHIELD, player.shield + 45);
+      player.stamina = GAME_CONSTANTS.MAX_STAMINA;
+      player.speedBoostUntil = now + 5000;
+      this.broadcast('sprite_flash', { x: player.x, z: player.z, color: '#facc15' });
+      client.send('toast', {
+        type: 'info',
+        message: 'Sprite Neru (404): Sinal fantasma do celular (+45 Shield, Stamina & 5s Speed)!',
+      });
+    } else if (sprite.spriteType === 'pipe') {
+      player.stamina = GAME_CONSTANTS.MAX_STAMINA;
+      player.speedBoostUntil = now + 5000;
+      client.send('toast', { type: 'info', message: 'Sprite Operário: Overdrive de vapor (Stamina + 5s Speed)!' });
+    } else if (sprite.spriteType === 'party') {
+      player.shield = GAME_CONSTANTS.MAX_SHIELD;
+      player.speedBoostUntil = now + 5000;
+      client.send('toast', { type: 'info', message: 'Sprite Festeiro =) ativado: Shield cheio + 5s Speed!' });
     } else if (sprite.spriteType === 'air') {
       player.stamina = GAME_CONSTANTS.MAX_STAMINA;
       player.speedBoostUntil = now + 6000;
-      client.send('toast', { type: 'info', message: 'Sprite de Ar ativado: Boost de velocidade (6s)!' });
+      client.send('toast', { type: 'info', message: 'Sprite Enfermeiro ! ativado: Adrenalina (Stamina + 6s Turbo Speed)!' });
+    } else if (sprite.spriteType === 'scarecrow') {
+      player.hp = Math.min(GAME_CONSTANTS.MAX_HP, player.hp + 50);
+      player.stamina = GAME_CONSTANTS.MAX_STAMINA;
+      client.send('toast', { type: 'info', message: 'Sprite Espantalho ativado: +50 HP & Stamina cheia!' });
     } else if (sprite.spriteType === 'light') {
       const stunned = this.entityManager.stunInRadius(this.state, player.x, player.z, 18, now, 5500);
       this.broadcast('sprite_flash', { x: player.x, z: player.z, color: '#fde047' });
       client.send('toast', {
         type: 'info',
-        message: `Sprite de Luz ativado! ${stunned} entidade(s) atordoada(s).`,
+        message: `Sprite CRT-Luz ativado! ${stunned} entidade(s) atordoada(s).`,
       });
     } else {
+      // liminal_gold (Sprite Porteiro 188 — Hotel Courtyard Mítico!)
       player.shield = GAME_CONSTANTS.MAX_SHIELD;
-      player.speedBoostUntil = now + 4000;
+      player.stamina = GAME_CONSTANTS.MAX_STAMINA;
+      player.speedBoostUntil = now + 5000;
+      const stunned = this.entityManager.stunInRadius(this.state, player.x, player.z, 12, now, 4000);
+      this.broadcast('sprite_flash', { x: player.x, z: player.z, color: '#facc15' });
+      client.send('toast', {
+        type: 'info',
+        message: `Sprite Porteiro 188 ativado! Chave-Mestra (+Shield, Speed & ${stunned} entidade(s) atordoada(s))!`,
+      });
     }
 
     player.backpack.splice(idx, 1);
@@ -719,15 +818,18 @@ export class RaidRoom extends Room<RaidState> {
     const dtSec = dtMs / 1000;
     const now = Date.now();
 
-    // Tempo de raid e fechamento da Tempestade/Apagão
+    const mapCenter = (GAME_CONSTANTS.GRID_SIZE * GAME_CONSTANTS.CELL_SIZE) / 2;
+    const fullMapRadius = Math.hypot(mapCenter, mapCenter) + 12;
+
+    // Tempo de raid e fechamento da Tempestade/Apagão (só fecha no Apagão — nunca dá dano misterioso nas paredes externas!)
     this.state.timeRemaining = Math.max(0, this.state.timeRemaining - dtSec);
     if (this.state.timeRemaining <= 120) {
       this.state.phase = 'blackout';
+      const blackoutProgress = 1 - this.state.timeRemaining / 120;
+      this.state.stormRadius = Math.max(24, fullMapRadius - blackoutProgress * (fullMapRadius - 24));
+    } else {
+      this.state.stormRadius = fullMapRadius;
     }
-    const progress = 1 - this.state.timeRemaining / GAME_CONSTANTS.RAID_DURATION_SEC;
-    this.state.stormRadius = Math.max(24, 118 - progress * 94);
-
-    const mapCenter = (GAME_CONSTANTS.GRID_SIZE * GAME_CONSTANTS.CELL_SIZE) / 2;
 
     // Overshield regenerável & dano do Apagão
     this.state.players.forEach((player) => {
@@ -751,10 +853,33 @@ export class RaidRoom extends Room<RaidState> {
     // Atualizar bots simples
     this.updateBots(dtSec, now);
 
-    // Atualizar entidades PvE
-    this.entityManager.update(this.state, this.map, dtSec, now, (target, dmg) => {
-      this.applyDamageToPlayer(target, dmg);
-    });
+    // Atualizar entidades PvE com sentidos individuais + feedback tático por espécie
+    this.entityManager.update(
+      this.state,
+      this.map,
+      dtSec,
+      now,
+      (playerId) => {
+        const prt = this.playerRuntime.get(playerId);
+        const p = this.state.players.get(playerId);
+        return {
+          flashlightOn: prt?.flashlightOn ?? true,
+          vx: prt?.vx ?? 0,
+          vz: prt?.vz ?? 0,
+          isSprinting: prt?.isSprinting ?? false,
+          isSliding: Boolean(p?.isSliding),
+        };
+      },
+      (target, dmg) => {
+        this.applyDamageToPlayer(target, dmg);
+      },
+      (target, type, message) => {
+        const targetClient = this.clients.find((c) => c.sessionId === target.id);
+        if (targetClient) {
+          targetClient.send('toast', { type, message });
+        }
+      },
+    );
 
     // Atualizar extrações em contagem regressiva
     for (const ext of this.state.extractions) {

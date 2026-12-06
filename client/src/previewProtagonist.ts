@@ -70,8 +70,7 @@ Promise.all([
   loader.loadAsync('/models/player_swat.glb'),
   loader.loadAsync('/models/player.glb'),
   loader.loadAsync('/models/weapon_rifle.glb'),
-  loader.loadAsync('/models/backpack.glb'),
-]).then(([swatGltf, animGltf, gunGltf, packGltf]) => {
+]).then(([swatGltf, animGltf, gunGltf]) => {
   const model = swatGltf.scene;
   swatModel = model;
   colorSwat('#eab308');
@@ -115,23 +114,27 @@ Promise.all([
   gun.scale.multiplyScalar(0.72 / Math.max(gSize.x, gSize.y, gSize.z));
   gun.rotation.y = -Math.PI / 2;
 
-  const handBone = model.getObjectByName('Hand.R');
+  const handBone = model.getObjectByName('HandR') || model.getObjectByName('Hand.R');
+  const midBone = model.getObjectByName('Middle2R') || model.getObjectByName('Middle2.R');
   if (handBone) {
     model.updateMatrixWorld(true);
-    const handPos = new THREE.Vector3();
-    handBone.getWorldPosition(handPos);
-    gun.position.copy(handPos).add(new THREE.Vector3(0, 0.03, 0.2));
+    const ws = new THREE.Vector3();
+    const wq = new THREE.Quaternion();
+    handBone.getWorldScale(ws);
+    handBone.getWorldQuaternion(wq);
+    const inv = 1 / Math.max(0.0001, ws.x);
+    const socket = new THREE.Group();
+    socket.scale.setScalar(inv);
+    socket.quaternion.copy(wq).invert();
+    if (midBone && midBone.parent === handBone) {
+      socket.position.copy(midBone.position).multiplyScalar(0.52);
+    }
+    gun.position.set(0, 0.042, 0.085);
+    socket.add(gun);
+    handBone.add(socket);
+  } else {
+    scene.add(gun);
   }
-  scene.add(gun);
-
-  const pack = packGltf.scene;
-  pack.updateMatrixWorld(true);
-  const pBox = new THREE.Box3().setFromObject(pack);
-  const pSize = new THREE.Vector3();
-  pBox.getSize(pSize);
-  pack.scale.multiplyScalar(0.46 / Math.max(pSize.x, pSize.y, pSize.z));
-  pack.position.set(0, 1.24, -0.22);
-  scene.add(pack);
 
   loaded = true;
   (window as unknown as { __PREVIEW_READY__?: boolean }).__PREVIEW_READY__ = true;

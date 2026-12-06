@@ -19,13 +19,35 @@ export const App: React.FC = () => {
     setDpInspectorOpen,
     setRaidReport,
     setPs1Settings,
+    setAudioSettings,
+    toggleMute,
+    masterVolume,
+    audioMuted,
   } = useGameStore();
 
   useEffect(() => {
     if (!containerRef.current) return;
     const engine = new GameEngine(containerRef.current);
     engineRef.current = engine;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code === 'KeyM' && !e.repeat) {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+        const nextMuted = !useGameStore.getState().audioMuted;
+        const vol = useGameStore.getState().masterVolume;
+        useGameStore.getState().setAudioSettings(vol, nextMuted);
+        engineRef.current?.applyAudioSettings(vol, nextMuted);
+      }
+    };
+    const onFirstGesture = () => {
+      engineRef.current?.unlockAudio();
+      window.removeEventListener('pointerdown', onFirstGesture);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('pointerdown', onFirstGesture);
     return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('pointerdown', onFirstGesture);
       engine.disconnect();
       engineRef.current = null;
     };
@@ -59,18 +81,33 @@ export const App: React.FC = () => {
     engineRef.current?.applyVideoSettings(scale, vertexSnap);
   };
 
+  const handleChangeAudio = (volume: number, muted: boolean) => {
+    setAudioSettings(volume, muted);
+    engineRef.current?.applyAudioSettings(volume, muted);
+  };
+
+  const handleToggleMute = () => {
+    toggleMute();
+    engineRef.current?.applyAudioSettings(masterVolume, !audioMuted);
+  };
+
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-black">
       <div ref={containerRef} className="w-full h-full" />
 
       {screen === 'lobby' && (
-        <LobbyStashScreen onStartRaid={handleStartRaid} onChangeVideo={handleChangeVideo} />
+        <LobbyStashScreen
+          onStartRaid={handleStartRaid}
+          onChangeVideo={handleChangeVideo}
+          onChangeAudio={handleChangeAudio}
+        />
       )}
 
       {screen === 'playing' && (
         <HudOverlay
           onRequestLock={() => engineRef.current?.requestLock()}
           onOpenScanner={() => setScannerOpen(true)}
+          onToggleMute={handleToggleMute}
         />
       )}
 

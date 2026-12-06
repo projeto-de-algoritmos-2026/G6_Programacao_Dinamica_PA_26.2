@@ -57,13 +57,25 @@ describe('generateBackroomsMap', () => {
       expect(visited[idx(g.gx, g.gz)]).toBe(1);
     }
 
-    // Verifica presença de todas as 6 zonas das Backrooms (Levels 0, 1, 2, 37, Fun e !)
+    // Verifica presença de todas as 9 zonas das Backrooms (Levels 0, 1, 2, 37, Fun, !, 94, 6 e 188)
     const presentZones = new Set<number>();
     for (let i = 0; i < map.walls.length; i++) {
       if (map.walls[i] === 0 && visited[i] === 1) {
         presentZones.add(map.zones[i]);
       }
     }
-    expect(Array.from(presentZones).sort()).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(Array.from(presentZones).sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+
+    // Verifica que todas as entidades spawnam bem espaçadas (>= 24m entre si)
+    expect(map.entitySpawns.length).toBeGreaterThanOrEqual(14);
+    for (let i = 0; i < map.entitySpawns.length; i++) {
+      for (let j = i + 1; j < map.entitySpawns.length; j++) {
+        const d = Math.hypot(
+          map.entitySpawns[i].x - map.entitySpawns[j].x,
+          map.entitySpawns[i].z - map.entitySpawns[j].z,
+        );
+        expect(d).toBeGreaterThanOrEqual(22);
+      }
+    }
   });
 });

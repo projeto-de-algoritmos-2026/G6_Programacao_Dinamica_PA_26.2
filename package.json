@@ -14,7 +14,9 @@
     "dev:client": "npm run dev --workspace=client",
     "build": "npm run build --workspace=shared && npm run build --workspace=server && npm run build --workspace=client",
     "test": "vitest run",
-    "typecheck": "npm run typecheck --workspace=shared && npm run typecheck --workspace=server && npm run typecheck --workspace=client"
+    "typecheck": "npm run typecheck --workspace=shared && npm run typecheck --workspace=server && npm run typecheck --workspace=client",
+    "audit": "python3 .agents/skills/perf-audit-threejs/scripts/audit.py",
+    "check": "python3 .agents/skills/perf-audit-threejs/scripts/audit.py --full"
   },
   "devDependencies": {
     "concurrently": "^9.1.2",

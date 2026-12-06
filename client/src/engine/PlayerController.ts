@@ -27,8 +27,14 @@ export class PlayerController {
   public vy = 0;
   public isGrounded = true;
   public isSliding = false;
+  public isSprinting = false;
+  public currentSpeed = 0;
   public flashlightOn = true;
   public ads = false;
+
+  private sprintExhausted = false;
+  private recoilPitchKick = 0;
+  private recoilYawKick = 0;
 
   private keys = new Set<string>();
   private mouseLeftDown = false;
@@ -41,10 +47,16 @@ export class PlayerController {
   private slideDirZ = 0;
   private locked = false;
   private smoothCamHeight = 1.48;
+  private tmpLookDir = new THREE.Vector3();
+  private tmpRightVec = new THREE.Vector3();
+  private tmpAnchor = new THREE.Vector3();
+  private tmpCamPos = new THREE.Vector3();
+  private tmpLookTarget = new THREE.Vector3();
 
   private onInteract?: () => void;
   private onToggleScanner?: () => void;
   private onActivateSprite?: () => void;
+  private onReload?: () => void;
   private onToggleFlashlight?: (on: boolean) => void;
   private onPointerLockChange?: (locked: boolean) => void;
 
@@ -54,6 +66,7 @@ export class PlayerController {
       onInteract?: () => void;
       onToggleScanner?: () => void;
       onActivateSprite?: () => void;
+      onReload?: () => void;
       onToggleFlashlight?: (on: boolean) => void;
       onPointerLockChange?: (locked: boolean) => void;
     },
@@ -61,6 +74,7 @@ export class PlayerController {
     this.onInteract = callbacks.onInteract;
     this.onToggleScanner = callbacks.onToggleScanner;
     this.onActivateSprite = callbacks.onActivateSprite;
+    this.onReload = callbacks.onReload;
     this.onToggleFlashlight = callbacks.onToggleFlashlight;
     this.onPointerLockChange = callbacks.onPointerLockChange;
 
@@ -122,6 +136,9 @@ export class PlayerController {
     }
     if (e.code === 'KeyQ' && !e.repeat) {
       this.onActivateSprite?.();
+    }
+    if (e.code === 'KeyR' && !e.repeat) {
+      this.onReload?.();
     }
     if (e.code === 'KeyL' && !e.repeat) {
       this.flashlightOn = !this.flashlightOn;
@@ -221,6 +238,15 @@ export class PlayerController {
     const sliding = now < this.slideUntil && this.isGrounded;
     this.isSliding = sliding;
 
+    const wantsSprint = input.sprint && !input.ads;
+    if (stamina <= 1.0) {
+      this.sprintExhausted = true;
+    } else if (this.sprintExhausted && stamina >= (wantsSprint ? 22 : 14)) {
+      this.sprintExhausted = false;
+    }
+    const canSprint = !sliding && wantsSprint && !this.sprintExhausted && stamina > 1.0 && mag > 0.1;
+    this.isSprinting = canSprint;
+
     let speed: number = GAME_CONSTANTS.WALK_SPEED;
     if (sliding) {
       const remainingRatio = Math.max(
@@ -230,7 +256,7 @@ export class PlayerController {
       speed = GAME_CONSTANTS.SLIDE_SPEED * remainingRatio;
       worldDx = this.slideDirX;
       worldDz = this.slideDirZ;
-    } else if (input.sprint && stamina > 2 && mag > 0.1) {
+    } else if (canSprint) {
       speed = GAME_CONSTANTS.SPRINT_SPEED;
     }
 
@@ -245,6 +271,8 @@ export class PlayerController {
       }
     }
 
+    const prevX = this.x;
+    const prevZ = this.z;
     const next = resolveCircleGridCollision(
       map,
       this.x + worldDx * speed * dtSec,
@@ -253,6 +281,18 @@ export class PlayerController {
     );
     this.x = next.x;
     this.z = next.z;
+
+    // Velocidade real pós-colisão (imune a reconciliação de rede 20Hz -> animação 100% lisa!)
+    const actualSpeed = Math.hypot(this.x - prevX, this.z - prevZ) / Math.max(0.001, dtSec);
+    const speedAlpha = 1 - Math.exp(-Math.min(dtSec, 0.05) * 16);
+    this.currentSpeed = THREE.MathUtils.lerp(this.currentSpeed, actualSpeed, speedAlpha);
+    if (this.currentSpeed < 0.05 && mag < 0.05) this.currentSpeed = 0;
+  }
+
+  /** Impulso tátil de recuo da câmera por disparo (com recuperação elástica suave!). */
+  addRecoilKick(pitchKick: number, yawKick: number): void {
+    this.recoilPitchKick = Math.min(0.14, this.recoilPitchKick + pitchKick);
+    this.recoilYawKick = THREE.MathUtils.clamp(this.recoilYawKick + yawKick, -0.06, 0.06);
   }
 
   /**
@@ -262,7 +302,17 @@ export class PlayerController {
    * - FOV dinâmico no Slide/Sprint/ADS
    * - Spring-arm triplo anti-parede
    */
-  updateOverShoulderCamera(camera: THREE.PerspectiveCamera, map: BackroomsMap): void {
+  updateOverShoulderCamera(
+    camera: THREE.PerspectiveCamera,
+    map: BackroomsMap,
+    maxCamY = GAME_CONSTANTS.WALL_HEIGHT - 0.38,
+  ): void {
+    // Recuperação elástica rápida do recuo da câmera
+    this.recoilPitchKick = THREE.MathUtils.lerp(this.recoilPitchKick, 0, 0.22);
+    this.recoilYawKick = THREE.MathUtils.lerp(this.recoilYawKick, 0, 0.24);
+    if (Math.abs(this.recoilPitchKick) < 0.0004) this.recoilPitchKick = 0;
+    if (Math.abs(this.recoilYawKick) < 0.0004) this.recoilYawKick = 0;
+
     const targetFov = this.ads ? 50 : this.isSliding ? 80 : 70;
     camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, 0.18);
     camera.updateProjectionMatrix();
@@ -273,15 +323,17 @@ export class PlayerController {
     const rightOffset = this.ads ? 0.48 : 0.64;
     const backOffset = this.ads ? 1.65 : this.isSliding ? 3.1 : 2.75;
 
-    const sinY = Math.sin(this.yaw);
-    const cosY = Math.cos(this.yaw);
-    const cosP = Math.cos(this.pitch);
-    const sinP = Math.sin(this.pitch);
+    const effYaw = this.yaw + this.recoilYawKick;
+    const effPitch = THREE.MathUtils.clamp(this.pitch + this.recoilPitchKick, -0.75, 0.72);
+    const sinY = Math.sin(effYaw);
+    const cosY = Math.cos(effYaw);
+    const cosP = Math.cos(effPitch);
+    const sinP = Math.sin(effPitch);
 
-    const lookDir = new THREE.Vector3(-sinY * cosP, sinP, -cosY * cosP).normalize();
-    const rightVec = new THREE.Vector3(cosY, 0, -sinY).normalize();
+    const lookDir = this.tmpLookDir.set(-sinY * cosP, sinP, -cosY * cosP).normalize();
+    const rightVec = this.tmpRightVec.set(cosY, 0, -sinY).normalize();
 
-    const anchor = new THREE.Vector3(this.x, this.smoothCamHeight, this.z).addScaledVector(
+    const anchor = this.tmpAnchor.set(this.x, this.smoothCamHeight, this.z).addScaledVector(
       rightVec,
       rightOffset,
     );
@@ -330,11 +382,11 @@ export class PlayerController {
       ? Math.max(0.55, (minWallDist - 0.38) / Math.max(0.25, cosP))
       : backOffset;
 
-    const camPos = anchor.clone().addScaledVector(lookDir, -safeBack);
-    camPos.y = THREE.MathUtils.clamp(camPos.y, 0.45, GAME_CONSTANTS.WALL_HEIGHT - 0.38);
+    const camPos = this.tmpCamPos.copy(anchor).addScaledVector(lookDir, -safeBack);
+    camPos.y = THREE.MathUtils.clamp(camPos.y, 0.45, maxCamY);
 
     camera.position.copy(camPos);
-    const lookTarget = anchor.clone().addScaledVector(lookDir, 18);
+    const lookTarget = this.tmpLookTarget.copy(anchor).addScaledVector(lookDir, 18);
     camera.lookAt(lookTarget);
   }
 
