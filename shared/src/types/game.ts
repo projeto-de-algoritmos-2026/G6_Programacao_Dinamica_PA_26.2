@@ -28,6 +28,15 @@ export const GAME_CONSTANTS = {
   STORM_END_RADIUS: 24,
   /** Dano por segundo para quem fica fora da zona segura. */
   STORM_DAMAGE_PER_SEC: 6,
+  /** Sinais Liminais (Weighted Interval Scheduling) */
+  SIGNAL_COUNT: 9,
+  SIGNAL_RADIUS: 6,
+  /** Fração mínima da janela que o jogador precisa passar sintonizado para capturar. */
+  SIGNAL_CAPTURE_RATIO: 0.6,
+  /** Antecedência (s) com que dá para sintonizar um sinal antes de a janela abrir. */
+  SIGNAL_TUNE_LEAD_SEC: 20,
+  /** Sinais nascem a até essa fração do meio-mapa a partir do centro (~80 m). */
+  SIGNAL_AREA_RATIO: 0.36,
 } as const;
 
 export type Rarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary' | 'mythic';
@@ -143,6 +152,30 @@ export interface BackpackItemDTO {
   spriteType?: SpriteType;
 }
 
+export type SignalStatus = 'scheduled' | 'active' | 'done';
+
+/** Sinal Liminal: um intervalo [start, end) da raid, com valor, para o Weighted Interval Scheduling. */
+export interface SignalEventDTO {
+  id: string;
+  name: string;
+  /** Segundos desde o início da raid. */
+  start: number;
+  end: number;
+  value: number;
+  x: number;
+  z: number;
+  zone: BackroomsZone;
+  rewardCatalogIds: string[];
+}
+
+export interface SignalRaidSummary {
+  events: SignalEventDTO[];
+  capturedIds: string[];
+  capturedValue: number;
+  optimalValue: number;
+  efficiencyPct: number;
+}
+
 export interface RaidReport {
   extracted: boolean;
   reason: 'extracted' | 'eliminated' | 'blackout' | 'disconnected';
@@ -154,4 +187,6 @@ export interface RaidReport {
   capacity: number;
   kills: number;
   durationSec: number;
+  /** Desempenho nos Sinais Liminais (Weighted Interval Scheduling). */
+  signals?: SignalRaidSummary;
 }
