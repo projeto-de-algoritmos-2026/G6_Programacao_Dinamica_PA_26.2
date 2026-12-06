@@ -1,3 +1,4 @@
+import { solveWeightedIntervalScheduling, type WisResult } from '../algorithms/weightedInterval.js';
 import { LOOT_CATALOG } from '../items/catalog.js';
 import { GAME_CONSTANTS, type BackroomsZone, type SignalEventDTO } from '../types/game.js';
 import { gridToWorld, mulberry32, type BackroomsMap } from './backroomsGen.js';
@@ -94,4 +95,25 @@ export function generateSignalEvents(
   }
 
   return events.sort((a, b) => a.start - b.start);
+}
+
+export interface SignalWithStatus extends SignalEventDTO {
+  status: 'scheduled' | 'active' | 'done';
+}
+
+/**
+ * Rota ótima a partir de agora: só entram sinais que ainda podem ser
+ * capturados. Se o jogador já está sintonizado em X, a rota começa por X e
+ * só considera sinais que abrem depois de X terminar.
+ */
+export function planRemainingSignalRoute(
+  events: readonly SignalWithStatus[],
+  elapsedSec: number,
+  tunedSignalId = '',
+): WisResult<SignalWithStatus> {
+  const tuned = events.find((e) => e.id === tunedSignalId && e.status !== 'done');
+  const candidates = tuned
+    ? [tuned, ...events.filter((e) => e.status === 'scheduled' && e.id !== tuned.id && e.start >= tuned.end)]
+    : events.filter((e) => e.status === 'scheduled' && e.start > elapsedSec);
+  return solveWeightedIntervalScheduling(candidates);
 }

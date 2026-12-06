@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { LOOT_CATALOG } from '../items/catalog.js';
 import { GAME_CONSTANTS } from '../types/game.js';
 import { generateBackroomsMap, worldToGrid } from './backroomsGen.js';
-import { SIGNAL_REWARD_POOL, generateSignalEvents } from './signalEvents.js';
+import {
+  SIGNAL_REWARD_POOL,
+  generateSignalEvents,
+  planRemainingSignalRoute,
+  type SignalWithStatus,
+} from './signalEvents.js';
 import { solveWeightedIntervalScheduling } from '../algorithms/weightedInterval.js';
 
 describe('generateSignalEvents', () => {
@@ -69,5 +74,28 @@ describe('generateSignalEvents', () => {
       if (res.maxValue < total) seedsWithConflict++;
     }
     expect(seedsWithConflict).toBeGreaterThan(25);
+  });
+});
+
+describe('planRemainingSignalRoute', () => {
+  const sig = (id: string, start: number, end: number, value: number, status: SignalWithStatus['status'] = 'scheduled'): SignalWithStatus => ({
+    id, name: id, start, end, value, x: 0, z: 0, zone: 0, rewardCatalogIds: [], status,
+  });
+
+  it('ignora sinais encerrados, ativos e que já abriram', () => {
+    const events = [sig('velho', 0, 20, 999, 'done'), sig('agora', 30, 60, 999, 'active'), sig('futuro', 80, 100, 10)];
+    const plan = planRemainingSignalRoute(events, 40);
+    expect(plan.selected.map((s) => s.id)).toEqual(['futuro']);
+  });
+
+  it('sintonizado em X, a rota começa por X e só considera o que abre depois de X', () => {
+    const events = [
+      sig('X', 50, 80, 10),
+      sig('conflita', 70, 120, 500),
+      sig('depois', 80, 110, 20),
+    ];
+    const plan = planRemainingSignalRoute(events, 40, 'X');
+    expect(plan.selected.map((s) => s.id)).toEqual(['X', 'depois']);
+    expect(plan.maxValue).toBe(30);
   });
 });
