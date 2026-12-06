@@ -4,6 +4,7 @@ import {
   castRayGrid,
   GAME_CONSTANTS,
   generateBackroomsMap,
+  getStormCenter,
   getZoneAtGrid,
   LOOT_CATALOG,
   WEAPONS,
@@ -1184,6 +1185,12 @@ export class GameEngine {
     const gPos = worldToGrid(this.controller.x, this.controller.z, this.map.cellSize);
     const currentZone = getZoneAtGrid(gPos.gx, gPos.gz, this.map.size);
 
+    const stormCenter = getStormCenter();
+    const stormDistance = Math.max(
+      0,
+      Math.hypot(this.controller.x - stormCenter.x, this.controller.z - stormCenter.z) - state.stormRadius,
+    );
+
     const equippedW = WEAPONS[(me.weaponId as WeaponId) || 'pistol'];
     useGameStore.getState().updateHud({
       hp: Math.round(me.hp),
@@ -1196,6 +1203,8 @@ export class GameEngine {
       reloading: this.reloadUntil > 0,
       crosshairBloom: this.crosshairBloom,
       currentZone,
+      inStorm: stormDistance > 0,
+      stormDistance: Math.ceil(stormDistance),
       timeRemaining: Math.ceil(state.timeRemaining),
       phase: state.phase,
       backpackCapacity: me.backpackCapacity,
