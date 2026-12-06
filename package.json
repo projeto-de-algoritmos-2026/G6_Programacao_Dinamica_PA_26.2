@@ -9,11 +9,15 @@
     "client"
   ],
   "scripts": {
-    "dev": "concurrently -n SERVER,CLIENT -c yellow,cyan \"npm run dev --workspace=server\" \"npm run dev --workspace=client\"",
-    "dev:server": "npm run dev --workspace=server",
-    "dev:client": "npm run dev --workspace=client",
+    "build:shared": "npm run build --workspace=shared",
+    "predev": "npm run build:shared",
+    "dev": "concurrently -n SHARED,SERVER,CLIENT -c magenta,yellow,cyan \"npm run watch --workspace=shared\" \"npm run dev --workspace=server\" \"npm run dev --workspace=client\"",
+    "dev:server": "npm run build:shared && npm run dev --workspace=server",
+    "dev:client": "npm run build:shared && npm run dev --workspace=client",
     "build": "npm run build --workspace=shared && npm run build --workspace=server && npm run build --workspace=client",
+    "pretest": "npm run build:shared",
     "test": "vitest run",
+    "pretypecheck": "npm run build:shared",
     "typecheck": "npm run typecheck --workspace=shared && npm run typecheck --workspace=server && npm run typecheck --workspace=client",
     "audit": "python3 .agents/skills/perf-audit-threejs/scripts/audit.py",
     "check": "python3 .agents/skills/perf-audit-threejs/scripts/audit.py --full"
@@ -22,5 +26,8 @@
     "concurrently": "^9.1.2",
     "typescript": "^5.8.2",
     "vitest": "^3.1.1"
+  },
+  "engines": {
+    "node": ">=22.12"
   }
 }
