@@ -23,7 +23,6 @@ export const InventoryScannerModal: React.FC<Props> = ({
     nearbyLoot,
     dpInspectorOpen,
     setDpInspectorOpen,
-    lastKnapsackResult,
   } = useGameStore();
 
   const nearbyLootOnly = useMemo(
@@ -227,7 +226,7 @@ export const InventoryScannerModal: React.FC<Props> = ({
 
       {dpInspectorOpen && (
         <DpInspectorPanel
-          result={lastKnapsackResult && candidateItems.length === 0 ? lastKnapsackResult : previewResult}
+          result={previewResult}
           itemsInput={candidateItems.map((i) => ({
             id: i.id,
             name: i.name,
