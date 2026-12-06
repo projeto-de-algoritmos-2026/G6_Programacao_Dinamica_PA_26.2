@@ -1,10 +1,13 @@
 import { Room, type Client } from '@colyseus/core';
 
 import {
+  accumulateStormDamage,
   castRayGrid,
   computeRaidEfficiency,
+  computeStormRadius,
   GAME_CONSTANTS,
   generateBackroomsMap,
+  getStormCenter,
   getWeaponDamage,
   LOOT_CATALOG,
   resolveCircleGridCollision,
@@ -55,6 +58,8 @@ interface PlayerRuntime {
   flashlightOn: boolean;
   discoveredItems: Map<string, BackpackItemDTO>;
   startedAt: number;
+  /** Resto fracionário do dano da Tempestade entre ticks. */
+  stormDamageAcc: number;
 }
 
 export class RaidRoom extends Room<RaidState> {
@@ -73,8 +78,7 @@ export class RaidRoom extends Room<RaidState> {
     state.seed = seed;
     state.phase = 'active';
     state.timeRemaining = GAME_CONSTANTS.RAID_DURATION_SEC;
-    const mapHalf = (GAME_CONSTANTS.GRID_SIZE * GAME_CONSTANTS.CELL_SIZE) / 2;
-    state.stormRadius = Math.ceil(Math.hypot(mapHalf, mapHalf) + 12);
+    state.stormRadius = computeStormRadius(state.timeRemaining);
     this.setState(state);
 
     this.map = generateBackroomsMap(seed);
@@ -192,6 +196,7 @@ export class RaidRoom extends Room<RaidState> {
       flashlightOn: true,
       discoveredItems: new Map(),
       startedAt: Date.now(),
+      stormDamageAcc: 0,
     });
   }
 
@@ -245,6 +250,7 @@ export class RaidRoom extends Room<RaidState> {
       flashlightOn: true,
       discoveredItems: new Map(),
       startedAt: Date.now(),
+      stormDamageAcc: 0,
     });
     this.botTimers.set(id, { targetX: spawn.x, targetZ: spawn.z, nextDecisionAt: 0 });
   }
@@ -523,7 +529,7 @@ export class RaidRoom extends Room<RaidState> {
   private dropAllBackpackItems(player: PlayerSchema): void {
     for (const bp of player.backpack) {
       const w = new WorldItemSchema();
-      w.id = `wdrop_${++this.itemSeq}`;
+      w.id = this.dropIdFor(bp.instanceId);
       w.kind = 'loot';
       w.catalogId = bp.catalogId;
       w.x = player.x + (Math.random() - 0.5) * 1.6;
@@ -596,7 +602,7 @@ export class RaidRoom extends Room<RaidState> {
     const item = player.backpack[idx];
     if (!item) return;
     const w = new WorldItemSchema();
-    w.id = `wdrop_${++this.itemSeq}`;
+    w.id = this.dropIdFor(item.instanceId);
     w.kind = 'loot';
     w.catalogId = item.catalogId;
     w.x = player.x + (Math.random() - 0.5) * 1.0;
@@ -677,7 +683,7 @@ export class RaidRoom extends Room<RaidState> {
     for (const bp of [...player.backpack]) {
       if (!selectedIds.has(bp.instanceId)) {
         const drop = new WorldItemSchema();
-        drop.id = `wdrop_${++this.itemSeq}`;
+        drop.id = this.dropIdFor(bp.instanceId);
         drop.kind = 'loot';
         drop.catalogId = bp.catalogId;
         drop.x = player.x + (Math.random() - 0.5) * 1.2;
@@ -816,18 +822,14 @@ export class RaidRoom extends Room<RaidState> {
     const dtSec = dtMs / 1000;
     const now = Date.now();
 
-    const mapCenter = (GAME_CONSTANTS.GRID_SIZE * GAME_CONSTANTS.CELL_SIZE) / 2;
-    const fullMapRadius = Math.hypot(mapCenter, mapCenter) + 12;
+    const stormCenter = getStormCenter();
 
     // Tempo de raid e fechamento da Tempestade/Apagão (só fecha no Apagão — nunca dá dano misterioso nas paredes externas!)
     this.state.timeRemaining = Math.max(0, this.state.timeRemaining - dtSec);
-    if (this.state.timeRemaining <= 120) {
+    if (this.state.timeRemaining <= GAME_CONSTANTS.BLACKOUT_DURATION_SEC) {
       this.state.phase = 'blackout';
-      const blackoutProgress = 1 - this.state.timeRemaining / 120;
-      this.state.stormRadius = Math.max(24, fullMapRadius - blackoutProgress * (fullMapRadius - 24));
-    } else {
-      this.state.stormRadius = fullMapRadius;
     }
+    this.state.stormRadius = computeStormRadius(this.state.timeRemaining);
 
     // Overshield regenerável & dano do Apagão
     this.state.players.forEach((player) => {
@@ -842,9 +844,13 @@ export class RaidRoom extends Room<RaidState> {
         }
       }
 
-      const distCenter = Math.hypot(player.x - mapCenter, player.z - mapCenter);
-      if (distCenter > this.state.stormRadius) {
-        this.applyDamageToPlayer(player, Math.max(1, Math.round(6 * dtSec)));
+      const distCenter = Math.hypot(player.x - stormCenter.x, player.z - stormCenter.z);
+      if (rt && distCenter > this.state.stormRadius) {
+        const storm = accumulateStormDamage(rt.stormDamageAcc, dtSec);
+        rt.stormDamageAcc = storm.accumulator;
+        if (storm.damage > 0) this.applyDamageToPlayer(player, storm.damage);
+      } else if (rt) {
+        rt.stormDamageAcc = 0;
       }
     });
 
@@ -943,6 +949,17 @@ export class RaidRoom extends Room<RaidState> {
     });
   }
 
+  /**
+   * Item que sai da mochila volta ao chão com o mesmo id que tinha.
+   * Assim, se ele for pego de novo, não entra duas vezes em discoveredItems,
+   * o que inflava o "ótimo teórico" do relatório com cópias do mesmo item.
+   * Só gera um id novo se, por algum motivo, o antigo ainda estiver no mundo.
+   */
+  private dropIdFor(instanceId: string): string {
+    if (instanceId && !this.state.worldItems.has(instanceId)) return instanceId;
+    return `wdrop_${++this.itemSeq}`;
+  }
+
   private getBackpackWeight(player: PlayerSchema): number {
     let w = 0;
     for (const item of player.backpack) w += item.weight;
@@ -1007,7 +1024,7 @@ export class RaidRoom extends Room<RaidState> {
       discoveredItems: pool,
       capacity: player.backpackCapacity,
       kills: player.kills,
-      durationSec: Math.round((Date.now() - this.raidStartTime) / 1000),
+      durationSec: Math.round((Date.now() - (rt?.startedAt ?? this.raidStartTime)) / 1000),
     };
   }
 }
