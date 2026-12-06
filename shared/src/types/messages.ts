@@ -44,6 +44,16 @@ export interface ShotFxMessage {
   weaponId: WeaponId;
 }
 
+export interface EntityHitMessage {
+  entityId: string;
+  x: number;
+  z: number;
+  dirX: number;
+  dirZ: number;
+  /** O tiro matou a entidade (a animação de morte roda só no cliente). */
+  fatal: boolean;
+}
+
 export interface SpriteFlashMessage {
   x: number;
   z: number;
@@ -58,6 +68,7 @@ export interface ServerMessages {
   raid_report: RaidReport;
   shot_fx: ShotFxMessage;
   sprite_flash: SpriteFlashMessage;
+  entity_hit: EntityHitMessage;
 }
 
 export interface RaidJoinOptions {
