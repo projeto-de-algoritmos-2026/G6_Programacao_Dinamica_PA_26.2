@@ -4,6 +4,8 @@
 
 Um *extraction shooter* PvPvE 3D para navegador, com estética de PS1, ambientado num labirinto procedural das Backrooms. O que move o jogo é o **Knapsack 0/1**: o jogador decide o que levar na mochila sob pressão, e o jogo mostra, com a tabela de PD completa, qual seria a escolha ótima.
 
+**Versão publicada:** <https://projeto-de-algoritmos-2026.github.io/G6_Programacao_Dinamica_PA_26.2/> (o multiplayer precisa do servidor publicado; veja [`docs/DEPLOY.md`](./docs/DEPLOY.md)).
+
 O documento de concepção completo está em [`ideia.md`](./ideia.md).
 
 ---
