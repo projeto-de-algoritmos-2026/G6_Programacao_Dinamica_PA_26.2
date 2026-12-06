@@ -1,7 +1,5 @@
-import colyseus from 'colyseus';
-import type { Client } from 'colyseus';
+import { Room, type Client } from '@colyseus/core';
 
-const { Room } = colyseus;
 import {
   castRayGrid,
   computeRaidEfficiency,

@@ -1,11 +1,10 @@
 import http from 'node:http';
 import cors from 'cors';
 import express from 'express';
-import colyseus from 'colyseus';
+import { Server } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { RaidRoom } from './rooms/RaidRoom.js';
 
-const { Server } = colyseus;
 
 const PORT = Number(process.env.PORT || 2567);
 
