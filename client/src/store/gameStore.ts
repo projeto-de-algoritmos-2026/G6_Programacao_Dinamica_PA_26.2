@@ -5,6 +5,7 @@ import type {
   KnapsackResult,
   RaidReport,
   Rarity,
+  SignalWithStatus,
   WeaponId,
 } from '@spritebreach/shared';
 
@@ -19,6 +20,13 @@ export interface NearbyLootItem {
   rarity: Rarity;
   spriteType?: string;
   distance: number;
+}
+
+export interface SignalHudView extends SignalWithStatus {
+  /** Distância (m) do jogador até o farol. */
+  distance: number;
+  /** Ângulo (rad) do farol em relação à mira: 0 = em frente, positivo = à direita. */
+  bearing: number;
 }
 
 export interface StashRecord {
@@ -114,6 +122,13 @@ interface GameStoreState {
   hitmarker: 'none' | 'player' | 'entity';
   pointerLocked: boolean;
 
+  // Sinais Liminais (Weighted Interval Scheduling)
+  signals: SignalHudView[];
+  elapsedSec: number;
+  tunedSignalId: string;
+  signalProgress: number;
+  radarOpen: boolean;
+
   // Modals & DP
   scannerOpen: boolean;
   dpInspectorOpen: boolean;
@@ -138,6 +153,7 @@ interface GameStoreState {
   setSuitColor: (suitColor: string) => void;
   setSoloMode: (solo: boolean) => void;
   setScannerOpen: (open: boolean) => void;
+  setRadarOpen: (open: boolean) => void;
   setDpInspectorOpen: (open: boolean) => void;
   setKnapsackResult: (result: KnapsackResult | null) => void;
   setRaidReport: (report: RaidReport | null) => void;
@@ -183,6 +199,12 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   hitmarker: 'none',
   pointerLocked: false,
 
+  signals: [],
+  elapsedSec: 0,
+  tunedSignalId: '',
+  signalProgress: 0,
+  radarOpen: false,
+
   scannerOpen: false,
   dpInspectorOpen: false,
   lastKnapsackResult: null,
@@ -224,6 +246,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   },
   setSoloMode: (soloMode) => set({ soloMode }),
   setScannerOpen: (scannerOpen) => set({ scannerOpen }),
+  setRadarOpen: (radarOpen) => set({ radarOpen }),
   setDpInspectorOpen: (dpInspectorOpen) => set({ dpInspectorOpen }),
   setKnapsackResult: (lastKnapsackResult) => set({ lastKnapsackResult }),
   setRaidReport: (raidReport) => set({ raidReport }),
