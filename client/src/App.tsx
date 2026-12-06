@@ -1,10 +1,12 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
+import { planRemainingSignalRoute } from '@spritebreach/shared';
 import { GameEngine } from './engine/GameEngine.js';
 import { useGameStore } from './store/gameStore.js';
 import { HudOverlay } from './ui/HudOverlay.js';
 import { InventoryScannerModal } from './ui/InventoryScannerModal.js';
 import { LobbyStashScreen } from './ui/LobbyStashScreen.js';
 import { PostRaidReport } from './ui/PostRaidReport.js';
+import { WisInspectorPanel } from './ui/WisInspectorPanel.js';
 
 export const App: React.FC = () => {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -13,6 +15,11 @@ export const App: React.FC = () => {
   const {
     screen,
     scannerOpen,
+    radarOpen,
+    setRadarOpen,
+    signals,
+    elapsedSec,
+    tunedSignalId,
     stash,
     setScreen,
     setScannerOpen,
@@ -53,6 +60,13 @@ export const App: React.FC = () => {
     };
   }, []);
 
+  const radarPlan = useMemo(
+    () => (radarOpen ? planRemainingSignalRoute(signals, elapsedSec, tunedSignalId) : null),
+    // congela o plano enquanto o painel está aberto, para a tabela não "pular"
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [radarOpen],
+  );
+
   const handleStartRaid = async (soloMode: boolean) => {
     if (!containerRef.current) return;
     if (!engineRef.current) {
@@ -72,6 +86,7 @@ export const App: React.FC = () => {
     }
     setRaidReport(null);
     setScannerOpen(false);
+    setRadarOpen(false);
     setDpInspectorOpen(false);
     setScreen('lobby');
   };
@@ -119,6 +134,19 @@ export const App: React.FC = () => {
           onClose={() => {
             setScannerOpen(false);
             setDpInspectorOpen(false);
+            engineRef.current?.requestLock();
+          }}
+        />
+      )}
+
+      {screen === 'playing' && radarOpen && radarPlan && (
+        <WisInspectorPanel
+          title="RADAR TÁTICO — ROTA ÓTIMA DE SINAIS"
+          subtitle={`Sinais que ainda dá para capturar a partir de agora (${elapsedSec >= 0 ? Math.floor(elapsedSec) : 0}s de raid)`}
+          result={radarPlan}
+          nowSec={elapsedSec}
+          onClose={() => {
+            setRadarOpen(false);
             engineRef.current?.requestLock();
           }}
         />

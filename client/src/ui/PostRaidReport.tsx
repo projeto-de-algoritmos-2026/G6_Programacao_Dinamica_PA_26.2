@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { solveKnapsack01 } from '@spritebreach/shared';
-import { RotateCcw, Table2 } from 'lucide-react';
+import { solveKnapsack01, solveWeightedIntervalScheduling } from '@spritebreach/shared';
+import { RadioTower, RotateCcw, Table2 } from 'lucide-react';
 import { useGameStore } from '../store/gameStore.js';
 import { DpInspectorPanel } from './DpInspectorPanel.js';
+import { WisInspectorPanel } from './WisInspectorPanel.js';
 
 interface Props {
   onBackToLobby: () => void;
@@ -19,6 +20,12 @@ function getGrade(extracted: boolean, efficiencyPct: number): { grade: string; c
 export const PostRaidReport: React.FC<Props> = ({ onBackToLobby }) => {
   const { raidReport } = useGameStore();
   const [showDp, setShowDp] = useState(false);
+  const [showWis, setShowWis] = useState(false);
+
+  const signalPlan = useMemo(
+    () => (raidReport?.signals ? solveWeightedIntervalScheduling(raidReport.signals.events) : null),
+    [raidReport],
+  );
 
   const optimalSummary = useMemo(() => {
     if (!raidReport) return null;
@@ -87,6 +94,35 @@ export const PostRaidReport: React.FC<Props> = ({ onBackToLobby }) => {
           </div>
         </div>
 
+        {/* Rota de Sinais (Weighted Interval Scheduling) */}
+        {raidReport.signals && raidReport.signals.events.length > 0 && (
+          <div className="clean-subpanel p-4 text-xs space-y-3">
+            <div className="flex items-center gap-1.5 text-[11px] tracking-widest text-violet-300 uppercase">
+              <RadioTower className="w-3.5 h-3.5" /> Rota de sinais (Weighted Interval Scheduling)
+            </div>
+            <div className="grid grid-cols-3 gap-3 text-center">
+              <div>
+                <div className="text-[10px] tracking-widest text-zinc-500 uppercase">Capturado</div>
+                <div className="font-repo text-xl font-bold text-cyan-300 mt-1 tabular-nums">
+                  {raidReport.signals.capturedValue}
+                </div>
+              </div>
+              <div>
+                <div className="text-[10px] tracking-widest text-zinc-500 uppercase">Rota ótima (PD)</div>
+                <div className="font-repo text-xl font-bold text-amber-300 mt-1 tabular-nums">
+                  {raidReport.signals.optimalValue}
+                </div>
+              </div>
+              <div>
+                <div className="text-[10px] tracking-widest text-zinc-500 uppercase">Eficiência</div>
+                <div className="font-repo text-xl font-bold text-zinc-100 mt-1 tabular-nums">
+                  {raidReport.signals.efficiencyPct}%
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Lista de itens */}
         <div className="clean-subpanel p-4 text-xs space-y-2">
           <div className="text-[11px] tracking-widest text-zinc-400 uppercase">
@@ -110,6 +146,14 @@ export const PostRaidReport: React.FC<Props> = ({ onBackToLobby }) => {
         </div>
 
         <div className="flex flex-wrap justify-end gap-2.5 pt-1">
+          {signalPlan && (
+            <button
+              onClick={() => setShowWis(true)}
+              className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-4 py-2 text-xs text-zinc-200 hover:bg-white/10 cursor-pointer"
+            >
+              <RadioTower className="w-3.5 h-3.5 text-violet-300" /> Rota de Sinais (PD)
+            </button>
+          )}
           {raidReport.discoveredItems.length > 0 && (
             <button
               onClick={() => setShowDp(true)}
@@ -126,6 +170,16 @@ export const PostRaidReport: React.FC<Props> = ({ onBackToLobby }) => {
           </button>
         </div>
       </div>
+
+      {showWis && signalPlan && raidReport.signals && (
+        <WisInspectorPanel
+          title="ROTA DE SINAIS DA RAID"
+          subtitle="Todos os sinais da raid × os que você capturou"
+          result={signalPlan}
+          capturedIds={raidReport.signals.capturedIds}
+          onClose={() => setShowWis(false)}
+        />
+      )}
 
       {showDp && (
         <DpInspectorPanel
