@@ -55,6 +55,7 @@ export class PlayerController {
 
   private onInteract?: () => void;
   private onToggleScanner?: () => void;
+  private onToggleRadar?: () => void;
   private onActivateSprite?: () => void;
   private onReload?: () => void;
   private onToggleFlashlight?: (on: boolean) => void;
@@ -65,6 +66,7 @@ export class PlayerController {
     callbacks: {
       onInteract?: () => void;
       onToggleScanner?: () => void;
+      onToggleRadar?: () => void;
       onActivateSprite?: () => void;
       onReload?: () => void;
       onToggleFlashlight?: (on: boolean) => void;
@@ -73,6 +75,7 @@ export class PlayerController {
   ) {
     this.onInteract = callbacks.onInteract;
     this.onToggleScanner = callbacks.onToggleScanner;
+    this.onToggleRadar = callbacks.onToggleRadar;
     this.onActivateSprite = callbacks.onActivateSprite;
     this.onReload = callbacks.onReload;
     this.onToggleFlashlight = callbacks.onToggleFlashlight;
@@ -117,6 +120,12 @@ export class PlayerController {
     if (e.code === 'Tab' || e.code === 'KeyI') {
       e.preventDefault();
       this.onToggleScanner?.();
+      return;
+    }
+
+    // [G] radar de sinais ([R] é recarregar)
+    if (e.code === 'KeyG' && !e.repeat) {
+      this.onToggleRadar?.();
       return;
     }
 

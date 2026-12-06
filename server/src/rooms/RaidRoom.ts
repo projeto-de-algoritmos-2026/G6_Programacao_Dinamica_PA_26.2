@@ -7,11 +7,13 @@ import {
   computeStormRadius,
   GAME_CONSTANTS,
   generateBackroomsMap,
+  generateSignalEvents,
   getStormCenter,
   getWeaponDamage,
   LOOT_CATALOG,
   resolveCircleGridCollision,
   solveKnapsack01,
+  solveWeightedIntervalScheduling,
   WEAPONS,
   type ActivateSpriteMessage,
   type BackroomsMap,
@@ -24,6 +26,7 @@ import {
   type RaidReport,
   type Rarity,
   type ShootMessage,
+  type SignalEventDTO,
   type StartExtractionMessage,
   type WeaponId,
 } from '@spritebreach/shared';
@@ -33,6 +36,7 @@ import {
   ExtractionSchema,
   PlayerSchema,
   RaidState,
+  SignalEventSchema,
   WorldItemSchema,
 } from '../schema/RaidState.js';
 
@@ -60,6 +64,9 @@ interface PlayerRuntime {
   startedAt: number;
   /** Resto fracionário do dano da Tempestade entre ticks. */
   stormDamageAcc: number;
+  /** Segundos dentro do raio do sinal sintonizado, por id de sinal. */
+  signalPresence: Map<string, number>;
+  capturedSignals: Set<string>;
 }
 
 export class RaidRoom extends Room<RaidState> {
@@ -120,6 +127,11 @@ export class RaidRoom extends Room<RaidState> {
       item.x = wsp.x;
       item.z = wsp.z;
       state.worldItems.set(item.id, item);
+    }
+
+    // Sinais Liminais (Weighted Interval Scheduling)
+    for (const ev of generateSignalEvents(this.map)) {
+      state.signals.push(this.toSignalSchema(ev));
     }
 
     // Popular entidades PvE
@@ -197,6 +209,8 @@ export class RaidRoom extends Room<RaidState> {
       discoveredItems: new Map(),
       startedAt: Date.now(),
       stormDamageAcc: 0,
+      signalPresence: new Map(),
+      capturedSignals: new Set(),
     });
   }
 
@@ -251,6 +265,8 @@ export class RaidRoom extends Room<RaidState> {
       discoveredItems: new Map(),
       startedAt: Date.now(),
       stormDamageAcc: 0,
+      signalPresence: new Map(),
+      capturedSignals: new Set(),
     });
     this.botTimers.set(id, { targetX: spawn.x, targetZ: spawn.z, nextDecisionAt: 0 });
   }
@@ -854,6 +870,9 @@ export class RaidRoom extends Room<RaidState> {
       }
     });
 
+    // Sinais Liminais: sintonia, presença e captura
+    this.updateSignals(GAME_CONSTANTS.RAID_DURATION_SEC - this.state.timeRemaining, dtSec);
+
     // Atualizar bots simples
     this.updateBots(dtSec, now);
 
@@ -917,6 +936,158 @@ export class RaidRoom extends Room<RaidState> {
         }
       });
     }
+  }
+
+  /**
+   * Regras dos Sinais Liminais, pensadas para que a compatibilidade no jogo seja
+   * exatamente a do Weighted Interval Scheduling (f_i <= s_j):
+   *
+   * 1. Só dá para sintonizar um sinal ANTES de a janela abrir, estando no raio
+   *    durante os SIGNAL_TUNE_LEAD_SEC segundos que a antecedem.
+   * 2. A sintonia prende o jogador ao sinal até o fim da janela (o intervalo é
+   *    o compromisso), e não dá para sintonizar outro nesse meio-tempo.
+   * 3. Captura quem passar pelo menos SIGNAL_CAPTURE_RATIO da janela no raio.
+   *
+   * Então dois sinais podem ser capturados pelo mesmo jogador se e somente se
+   * um termina antes (ou no instante em que) o outro começa.
+   */
+  public updateSignals(elapsedSec: number, dtSec: number): void {
+    const R = GAME_CONSTANTS.SIGNAL_RADIUS;
+    const lead = GAME_CONSTANTS.SIGNAL_TUNE_LEAD_SEC;
+    const signals = Array.from(this.state.signals).filter((s): s is SignalEventSchema => Boolean(s));
+    const humans: PlayerSchema[] = [];
+    this.state.players.forEach((p) => {
+      if (p.alive && !p.extracted && !p.isBot) humans.push(p);
+    });
+    const isInside = (p: PlayerSchema, sig: SignalEventSchema) =>
+      Math.hypot(p.x - sig.x, p.z - sig.z) <= R;
+
+    // A ordem das fases importa: encerrar antes de sintonizar garante que
+    // intervalos que só encostam (f_i = s_j) sejam compatíveis, como no modelo.
+
+    // Fase 1: encerra janelas que terminaram e libera quem estava preso a elas
+    for (const sig of signals) {
+      if (sig.status === 'active' && elapsedSec >= sig.end) this.finishSignal(sig);
+    }
+
+    // Fase 2: sintonia antecipada (só antes de a janela abrir)
+    for (const sig of signals) {
+      if (sig.status !== 'scheduled' || elapsedSec < sig.start - lead) continue;
+      for (const player of humans) {
+        if (player.tunedSignalId !== '' || !isInside(player, sig)) continue;
+        const rt = this.playerRuntime.get(player.id);
+        if (!rt) continue;
+        player.tunedSignalId = sig.id;
+        player.signalProgress = 0;
+        rt.signalPresence.set(sig.id, 0);
+        this.clients
+          .find((c) => c.sessionId === player.id)
+          ?.send('toast', {
+            type: 'info',
+            message: `Sintonizado em "${sig.name}". Fique no raio durante a janela para capturar.`,
+          });
+      }
+    }
+
+    // Fase 3: abre as janelas que começaram
+    for (const sig of signals) {
+      if (sig.status === 'scheduled' && elapsedSec >= sig.start) {
+        sig.status = 'active';
+        this.broadcast('toast', {
+          type: 'info',
+          message: `Sinal Liminal "${sig.name}" no ar até ${formatClock(sig.end)}.`,
+        });
+      }
+    }
+
+    // Fase 4: presença de quem está sintonizado e dentro do raio
+    for (const sig of signals) {
+      if (sig.status !== 'active') continue;
+      const duration = Math.max(0.001, sig.end - sig.start);
+      for (const player of humans) {
+        if (player.tunedSignalId !== sig.id || !isInside(player, sig)) continue;
+        const rt = this.playerRuntime.get(player.id);
+        if (!rt) continue;
+        const presence = (rt.signalPresence.get(sig.id) ?? 0) + dtSec;
+        rt.signalPresence.set(sig.id, presence);
+        player.signalProgress = Math.min(1, presence / duration);
+      }
+    }
+  }
+
+  private finishSignal(sig: SignalEventSchema): void {
+    sig.status = 'done';
+    const duration = Math.max(0.001, sig.end - sig.start);
+    const capturers: PlayerSchema[] = [];
+    this.state.players.forEach((player) => {
+      if (player.tunedSignalId !== sig.id) return;
+      const rt = this.playerRuntime.get(player.id);
+      const presence = rt?.signalPresence.get(sig.id) ?? 0;
+      if (rt && player.alive && presence >= GAME_CONSTANTS.SIGNAL_CAPTURE_RATIO * duration) {
+        rt.capturedSignals.add(sig.id);
+        capturers.push(player);
+      }
+      player.tunedSignalId = '';
+      player.signalProgress = 0;
+    });
+
+    if (capturers.length === 0) return;
+    sig.capturedBy = capturers.map((p) => p.nickname).join(', ');
+    this.spawnSignalRewards(sig);
+    for (const p of capturers) {
+      this.clients
+        .find((c) => c.sessionId === p.id)
+        ?.send('toast', {
+          type: 'info',
+          message: `Sinal "${sig.name}" capturado! ${sig.rewardCatalogIds.length} item(ns) liberado(s) no farol.`,
+        });
+    }
+  }
+
+  private spawnSignalRewards(sig: SignalEventSchema): void {
+    sig.rewardCatalogIds.forEach((catalogId, i) => {
+      const entry = LOOT_CATALOG[catalogId];
+      if (!entry) return;
+      const angle = (i / Math.max(1, sig.rewardCatalogIds.length)) * Math.PI * 2;
+      const w = new WorldItemSchema();
+      w.id = `wsig_${++this.itemSeq}`;
+      w.kind = 'loot';
+      w.catalogId = catalogId;
+      w.x = sig.x + Math.cos(angle) * 0.9;
+      w.z = sig.z + Math.sin(angle) * 0.9;
+      w.isSprite = entry.category === 'sprite';
+      w.spriteType = entry.spriteType ?? '';
+      this.state.worldItems.set(w.id, w);
+    });
+  }
+
+  private toSignalSchema(ev: SignalEventDTO): SignalEventSchema {
+    const s = new SignalEventSchema();
+    s.id = ev.id;
+    s.name = ev.name;
+    s.x = ev.x;
+    s.z = ev.z;
+    s.zone = ev.zone;
+    s.start = ev.start;
+    s.end = ev.end;
+    s.value = ev.value;
+    s.status = 'scheduled';
+    for (const id of ev.rewardCatalogIds) s.rewardCatalogIds.push(id);
+    return s;
+  }
+
+  private signalDTOs(): SignalEventDTO[] {
+    return this.state.signals.map((s) => ({
+      id: s.id,
+      name: s.name,
+      start: s.start,
+      end: s.end,
+      value: s.value,
+      x: s.x,
+      z: s.z,
+      zone: s.zone as SignalEventDTO['zone'],
+      rewardCatalogIds: Array.from(s.rewardCatalogIds).filter((id): id is string => Boolean(id)),
+    }));
   }
 
   private updateBots(dtSec: number, now: number): void {
@@ -1014,7 +1185,24 @@ export class RaidRoom extends Room<RaidState> {
       player.backpackCapacity,
     );
 
+    const events = this.signalDTOs();
+    const signalPlan = solveWeightedIntervalScheduling(events);
+    const capturedIds = rt ? events.filter((e) => rt.capturedSignals.has(e.id)).map((e) => e.id) : [];
+    const capturedValue = events
+      .filter((e) => capturedIds.includes(e.id))
+      .reduce((acc, e) => acc + e.value, 0);
+
     return {
+      signals: {
+        events,
+        capturedIds,
+        capturedValue,
+        optimalValue: signalPlan.maxValue,
+        efficiencyPct:
+          signalPlan.maxValue <= 0
+            ? 100
+            : Math.min(100, Math.round((capturedValue / signalPlan.maxValue) * 100)),
+      },
       extracted,
       reason,
       extractedValue,
@@ -1027,4 +1215,11 @@ export class RaidRoom extends Room<RaidState> {
       durationSec: Math.round((Date.now() - (rt?.startedAt ?? this.raidStartTime)) / 1000),
     };
   }
+}
+
+function formatClock(raidSec: number): string {
+  const remaining = Math.max(0, GAME_CONSTANTS.RAID_DURATION_SEC - raidSec);
+  const m = Math.floor(remaining / 60);
+  const sec = String(Math.floor(remaining % 60)).padStart(2, '0');
+  return `${m}:${sec}`;
 }
