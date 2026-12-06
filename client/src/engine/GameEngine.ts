@@ -18,7 +18,7 @@ import {
   type Rarity,
   type WeaponId,
 } from '@spritebreach/shared';
-import { useGameStore, type NearbyLootItem } from '../store/gameStore.js';
+import { useGameStore, type NearbyLootItem, type SignalHudView } from '../store/gameStore.js';
 import { AudioEngine, type SoundId } from './AudioEngine.js';
 import { BackroomsBuilder } from './BackroomsBuilder.js';
 import {
@@ -44,6 +44,12 @@ interface TrackedPlayer {
   prevX: number;
   prevZ: number;
   smoothedSpeed: number;
+}
+
+interface SignalBeacon {
+  group: THREE.Group;
+  pillar: THREE.Mesh;
+  ring: THREE.Mesh;
 }
 
 interface TrackedEntity {
@@ -91,6 +97,9 @@ export class GameEngine {
   private tmpVecE = new THREE.Vector3();
   private tmpSkyCol = new THREE.Color();
   private tmpGroundCol = new THREE.Color();
+  private signalBeacons = new Map<string, SignalBeacon>();
+  /** Reutilizado a cada frame em syncSignalBeacons (sem alocação no loop). */
+  private signalSeen = new Set<string>();
 
   private rafId = 0;
   private lastFrameTime = performance.now();
@@ -154,6 +163,7 @@ export class GameEngine {
     this.controller = new PlayerController(this.ps1.renderer.domElement, {
       onInteract: () => this.interactNearest(),
       onToggleScanner: () => this.toggleScanner(),
+      onToggleRadar: () => this.toggleRadar(),
       onActivateSprite: () => this.activateFirstSprite(),
       onReload: () => this.startManualReload(),
       onToggleFlashlight: (on) => {
@@ -365,6 +375,18 @@ export class GameEngine {
       this.controller.exitPointerLock();
     } else {
       store.setDpInspectorOpen(false);
+      this.requestLock();
+    }
+  }
+
+  private toggleRadar(): void {
+    const store = useGameStore.getState();
+    if (store.screen !== 'playing') return;
+    const next = !store.radarOpen;
+    store.setRadarOpen(next);
+    if (next) {
+      this.controller.exitPointerLock();
+    } else {
       this.requestLock();
     }
   }
@@ -1090,7 +1112,10 @@ export class GameEngine {
       }
     }
 
-    // 4. Extrações piscando e emitindo sirene espacializada 3D na Fenda
+    // 4. Faróis dos Sinais Liminais
+    this.syncSignalBeacons(state, timeSec);
+
+    // 5. Extrações piscando e emitindo sirene espacializada 3D na Fenda
     let closestCountingExt: { x: number; z: number; dist: number } | null = null;
     for (const ext of state.extractions) {
       const vis = this.builder?.extractionVisuals.get(ext.id);
@@ -1114,6 +1139,104 @@ export class GameEngine {
       this.lastExtBeepAt = now;
       this.audio.playExtractionSiren(closestCountingExt.x, closestCountingExt.z);
     }
+  }
+
+  private syncSignalBeacons(state: any, timeSec: number): void {
+    if (!state.signals || !this.room) return;
+    const elapsed = GAME_CONSTANTS.RAID_DURATION_SEC - state.timeRemaining;
+    const me = state.players.get(this.room.sessionId);
+    const seen = this.signalSeen;
+    seen.clear();
+
+    for (const sig of state.signals) {
+      seen.add(sig.id);
+      let beacon = this.signalBeacons.get(sig.id);
+      if (!beacon) {
+        const group = new THREE.Group();
+        group.position.set(sig.x, 0, sig.z);
+        const pillar = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.35, 0.6, GAME_CONSTANTS.WALL_HEIGHT, 8, 1, true),
+          new THREE.MeshBasicMaterial({
+            color: 0xa855f7,
+            transparent: true,
+            opacity: 0.35,
+            depthWrite: false,
+            side: THREE.DoubleSide,
+          }),
+        );
+        pillar.position.y = GAME_CONSTANTS.WALL_HEIGHT / 2;
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(GAME_CONSTANTS.SIGNAL_RADIUS - 0.25, GAME_CONSTANTS.SIGNAL_RADIUS, 32),
+          new THREE.MeshBasicMaterial({
+            color: 0xa855f7,
+            transparent: true,
+            opacity: 0.55,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+          }),
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.y = 0.05;
+        group.add(pillar, ring);
+        this.scene.add(group);
+        beacon = { group, pillar, ring };
+        this.signalBeacons.set(sig.id, beacon);
+      }
+
+      // Visível na antecedência de sintonia e durante a janela
+      const visible =
+        sig.status === 'active' ||
+        (sig.status === 'scheduled' && elapsed >= sig.start - GAME_CONSTANTS.SIGNAL_TUNE_LEAD_SEC);
+      beacon.group.visible = visible;
+      if (!visible) continue;
+
+      const tunedHere = me?.tunedSignalId === sig.id;
+      const color = tunedHere ? 0x22d3ee : sig.status === 'active' ? 0xc084fc : 0x7c3aed;
+      const pulse = 0.5 + 0.5 * Math.sin(timeSec * (sig.status === 'active' ? 6 : 2.5));
+      (beacon.pillar.material as THREE.MeshBasicMaterial).color.setHex(color);
+      (beacon.pillar.material as THREE.MeshBasicMaterial).opacity = 0.18 + pulse * 0.32;
+      (beacon.ring.material as THREE.MeshBasicMaterial).color.setHex(color);
+      beacon.pillar.rotation.y += 0.02;
+    }
+
+    for (const [id, beacon] of this.signalBeacons.entries()) {
+      if (!seen.has(id)) {
+        this.disposeSignalBeacon(beacon);
+        this.signalBeacons.delete(id);
+      }
+    }
+  }
+
+  private disposeSignalBeacon(beacon: SignalBeacon): void {
+    this.scene.remove(beacon.group);
+    for (const mesh of [beacon.pillar, beacon.ring]) {
+      mesh.geometry.dispose();
+      (mesh.material as THREE.Material).dispose();
+    }
+  }
+
+  private toSignalHudView(s: any): SignalHudView {
+    const vx = s.x - this.controller.x;
+    const vz = s.z - this.controller.z;
+    const sin = Math.sin(this.controller.yaw);
+    const cos = Math.cos(this.controller.yaw);
+    // frente = (-sin, -cos), direita = (cos, -sin), como no servidor
+    const ahead = vx * -sin + vz * -cos;
+    const right = vx * cos + vz * -sin;
+    return {
+      id: s.id,
+      name: s.name,
+      start: s.start,
+      end: s.end,
+      value: s.value,
+      x: s.x,
+      z: s.z,
+      zone: s.zone,
+      rewardCatalogIds: Array.from(s.rewardCatalogIds ?? []) as string[],
+      status: s.status,
+      distance: Math.hypot(vx, vz),
+      bearing: Math.atan2(right, ahead),
+    };
   }
 
   private syncHud(state: any): void {
@@ -1207,6 +1330,10 @@ export class GameEngine {
       stormDistance: Math.ceil(stormDistance),
       timeRemaining: Math.ceil(state.timeRemaining),
       phase: state.phase,
+      signals: (state.signals ?? []).map((s: any) => this.toSignalHudView(s)),
+      elapsedSec: GAME_CONSTANTS.RAID_DURATION_SEC - state.timeRemaining,
+      tunedSignalId: me.tunedSignalId || '',
+      signalProgress: me.signalProgress || 0,
       backpackCapacity: me.backpackCapacity,
       backpack,
       nearbyLoot,
@@ -1241,6 +1368,8 @@ export class GameEngine {
     window.removeEventListener('resize', this.handleResize);
     void this.room?.leave();
     this.builder?.dispose();
+    for (const beacon of this.signalBeacons.values()) this.disposeSignalBeacon(beacon);
+    this.signalBeacons.clear();
     this.deaths.dispose();
     this.fx.dispose();
     this.controller.dispose();

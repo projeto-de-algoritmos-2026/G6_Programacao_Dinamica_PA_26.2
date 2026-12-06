@@ -2,6 +2,7 @@ import React from 'react';
 import { RARITY_COLORS, WEAPONS } from '@spritebreach/shared';
 import { Flashlight, Package, Radio, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import { useGameStore } from '../store/gameStore.js';
+import { SignalRadarWidget } from './SignalRadarWidget.js';
 
 interface Props {
   onRequestLock: () => void;
@@ -64,14 +65,17 @@ export const HudOverlay: React.FC<Props> = ({ onRequestLock, onOpenScanner, onTo
     <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-5 sm:p-6">
       {/* TOPO ULTRA-LIMPO: Setor (esq) · Timer (centro) · $ Valor & Peso R.E.P.O. (dir) */}
       <div className="flex items-start justify-between gap-4">
-        {/* Setor discreto flutuante */}
-        <div className="hud-shadow">
-          <div className="font-repo text-[10px] tracking-[0.22em] text-zinc-400">
-            {zoneInfo.code}
+        {/* Setor discreto flutuante + radar de Sinais Liminais */}
+        <div className="flex flex-col gap-2.5">
+          <div className="hud-shadow">
+            <div className="font-repo text-[10px] tracking-[0.22em] text-zinc-400">
+              {zoneInfo.code}
+            </div>
+            <div className="font-repo text-sm font-bold tracking-wide text-zinc-100">
+              {zoneInfo.name}
+            </div>
           </div>
-          <div className="font-repo text-sm font-bold tracking-wide text-zinc-100">
-            {zoneInfo.name}
-          </div>
+          <SignalRadarWidget />
         </div>
 
         {/* Relógio minimalista */}
