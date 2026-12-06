@@ -115,3 +115,51 @@ export function computeRaidEfficiency(
     optimalResult,
   };
 }
+
+export interface KnapsackCellExplanation {
+  i: number;
+  w: number;
+  value: number;
+  /** dp[i-1][w]: não levar o item i. */
+  skip: number;
+  /** dp[i-1][w - w_i] + v_i, ou null se o item não cabe em w. */
+  take: number | null;
+  /** Coordenada da célula usada na opção "levar" (dp[i-1][w - w_i]), se houver. */
+  takeFrom: { i: number; w: number } | null;
+  /** true se levar o item i é estritamente melhor em (i, w). */
+  takesItem: boolean;
+  itemWeight: number;
+  itemValue: number;
+}
+
+/**
+ * Explica de onde veio o valor de dp[i][w] (para o Inspector passo a passo).
+ * Linha 0 e coluna 0 são o caso base.
+ */
+export function explainKnapsackCell(
+  dpTable: number[][],
+  items: Array<Pick<KnapsackItem, 'weight' | 'value'>>,
+  i: number,
+  w: number,
+): KnapsackCellExplanation {
+  const value = dpTable[i]?.[w] ?? 0;
+  if (i === 0) {
+    return { i, w, value, skip: 0, take: null, takeFrom: null, takesItem: false, itemWeight: 0, itemValue: 0 };
+  }
+  const itemWeight = Math.max(1, Math.floor(items[i - 1].weight));
+  const itemValue = Math.max(0, Math.floor(items[i - 1].value));
+  const skip = dpTable[i - 1][w];
+  const fits = itemWeight <= w;
+  const take = fits ? dpTable[i - 1][w - itemWeight] + itemValue : null;
+  return {
+    i,
+    w,
+    value,
+    skip,
+    take,
+    takeFrom: fits ? { i: i - 1, w: w - itemWeight } : null,
+    takesItem: take !== null && take > skip,
+    itemWeight,
+    itemValue,
+  };
+}
