@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { Client, Room } from 'colyseus.js';
 import {
   castRayGrid,
   GAME_CONSTANTS,
@@ -13,11 +12,10 @@ import {
   type BackroomsMap,
   type BackpackItemDTO,
   type EntityKind,
-  type KnapsackResult,
-  type RaidReport,
   type Rarity,
   type WeaponId,
 } from '@spritebreach/shared';
+import { RaidConnection } from '../network/RaidConnection.js';
 import { useGameStore, type NearbyLootItem, type SignalHudView } from '../store/gameStore.js';
 import { AudioEngine, type SoundId } from './AudioEngine.js';
 import { BackroomsBuilder } from './BackroomsBuilder.js';
@@ -82,8 +80,7 @@ export class GameEngine {
   private builder: BackroomsBuilder | null = null;
   private map: BackroomsMap | null = null;
 
-  private client: Client;
-  private room: Room | null = null;
+  private room: RaidConnection | null = null;
 
   private playerRigs = new Map<string, TrackedPlayer>();
   private entityRigs = new Map<string, TrackedEntity>();
@@ -157,9 +154,6 @@ export class GameEngine {
     this.scene.add(this.accentLight);
     this.flashlight.target = this.flashlightTarget;
 
-    const serverUrl = import.meta.env.VITE_SERVER_URL || 'ws://localhost:2567';
-    this.client = new Client(serverUrl);
-
     this.controller = new PlayerController(this.ps1.renderer.domElement, {
       onInteract: () => this.interactNearest(),
       onToggleScanner: () => this.toggleScanner(),
@@ -194,15 +188,17 @@ export class GameEngine {
     try {
       // Pré-carrega todos os modelos 3D reais (.glb) antes de spawnar jogadores e monstros
       await preloadAllModels();
-      const room = await this.client.joinOrCreate('raid', { nickname, suitColor, soloMode });
+      const room = await RaidConnection.join({ nickname, suitColor, soloMode });
       this.room = room;
       store.updateHud({ playerId: room.sessionId });
 
-      room.onMessage('toast', (payload: { type: 'info' | 'warning' | 'alert'; message: string }) => {
+      room.onConnectionLost(() => this.handleConnectionLost());
+
+      room.onMessage('toast', (payload) => {
         useGameStore.getState().pushToast(payload.type, payload.message);
       });
 
-      room.onMessage('hit_feedback', (payload: { targetType: 'player' | 'entity' }) => {
+      room.onMessage('hit_feedback', (payload) => {
         this.audio.playHitmarker(payload.targetType);
         useGameStore.getState().updateHud({ hitmarker: payload.targetType });
         setTimeout(() => {
@@ -210,7 +206,7 @@ export class GameEngine {
         }, 140);
       });
 
-      room.onMessage('knapsack_result', (result: KnapsackResult) => {
+      room.onMessage('knapsack_result', (result) => {
         this.audio.playKnapsackOptimize();
         useGameStore.getState().setKnapsackResult(result);
         useGameStore.getState().pushToast(
@@ -219,7 +215,7 @@ export class GameEngine {
         );
       });
 
-      room.onMessage('raid_report', (report: RaidReport) => {
+      room.onMessage('raid_report', (report) => {
         this.controller.exitPointerLock();
         this.audio.playRaidEnd(report.extracted);
         this.audio.setAtmosphere('lobby', 0, false);
@@ -228,55 +224,35 @@ export class GameEngine {
         useGameStore.getState().setScreen('report');
       });
 
-      room.onMessage(
-        'shot_fx',
-        (fx: {
-          shooterId: string;
-          x: number;
-          z: number;
-          dx: number;
-          dz: number;
-          weaponId?: WeaponId;
-        }) => {
-          const shooterEntry = this.playerRigs.get(fx.shooterId);
-          const origin = shooterEntry
-            ? shooterEntry.rig.getMuzzleWorldPosition(new THREE.Vector3())
-            : new THREE.Vector3(fx.x, 1.25, fx.z);
-          const target = origin.clone().add(new THREE.Vector3(fx.dx * 24, 0, fx.dz * 24));
-          this.fx.spawnTracer(origin, target, 0xfbbf24);
-          shooterEntry?.rig.triggerRecoil();
-          this.audio.playSpatialShot(fx.weaponId || 'pistol', fx.x, fx.z);
-        },
-      );
+      room.onMessage('shot_fx', (fx) => {
+        const shooterEntry = this.playerRigs.get(fx.shooterId);
+        const origin = shooterEntry
+          ? shooterEntry.rig.getMuzzleWorldPosition(new THREE.Vector3())
+          : new THREE.Vector3(fx.x, 1.25, fx.z);
+        const target = origin.clone().add(new THREE.Vector3(fx.dx * 24, 0, fx.dz * 24));
+        this.fx.spawnTracer(origin, target, 0xfbbf24);
+        shooterEntry?.rig.triggerRecoil();
+        this.audio.playSpatialShot(fx.weaponId || 'pistol', fx.x, fx.z);
+      });
 
-      room.onMessage('sprite_flash', (fx: { x: number; z: number }) => {
+      room.onMessage('sprite_flash', (fx) => {
         this.audio.playSpatialSpriteFlash(fx.x, fx.z);
         this.tmpVecA.set(fx.x, 1.2, fx.z);
         this.tmpVecB.set(fx.x + 4, 1.5, fx.z);
         this.fx.spawnTracer(this.tmpVecA, this.tmpVecB, 0xfde047);
       });
 
-      room.onMessage(
-        'entity_hit',
-        (hit: {
-          entityId: string;
-          x: number;
-          z: number;
-          dirX: number;
-          dirZ: number;
-          fatal: boolean;
-        }) => {
-          this.fx.spawnBloodBurst(hit.x, 1.38, hit.z, hit.dirX, hit.dirZ, hit.fatal ? 18 : 11, hit.fatal);
-          this.fx.spawnBloodPool(hit.x, hit.z, hit.fatal ? 1.45 : 0.78);
-          const entry = this.entityRigs.get(hit.entityId);
-          if (entry) {
-            entry.hitFlinch = 1.0;
-            entry.bleedTimer = 5.5;
-          }
-        },
-      );
+      room.onMessage('entity_hit', (hit) => {
+        this.fx.spawnBloodBurst(hit.x, 1.38, hit.z, hit.dirX, hit.dirZ, hit.fatal ? 18 : 11, hit.fatal);
+        this.fx.spawnBloodPool(hit.x, hit.z, hit.fatal ? 1.45 : 0.78);
+        const entry = this.entityRigs.get(hit.entityId);
+        if (entry) {
+          entry.hitFlinch = 1.0;
+          entry.bleedTimer = 5.5;
+        }
+      });
 
-      room.onStateChange.once((state: any) => {
+      room.onFirstState((state) => {
         this.buildWorld(state.seed);
         const me = state.players.get(room.sessionId);
         if (me) {
@@ -294,12 +270,23 @@ export class GameEngine {
 
       this.startLoop();
     } catch (err) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : 'Não foi possível conectar ao servidor Colyseus (ws://localhost:2567).';
+      const msg = err instanceof Error ? err.message : 'Não foi possível conectar ao servidor do jogo.';
       store.setConnecting(false, msg);
     }
+  }
+
+  /** Servidor caiu ou reiniciou no meio da raid: volta ao lobby com aviso, em vez de congelar a tela. */
+  private handleConnectionLost(): void {
+    const store = useGameStore.getState();
+    // Depois do relatório da raid o servidor encerra a sala: isso não é queda.
+    if (this.disposed || store.screen !== 'playing') return;
+    this.controller.exitPointerLock();
+    this.audio.setAtmosphere('lobby', 0, false);
+    store.setScannerOpen(false);
+    store.setDpInspectorOpen(false);
+    store.setRadarOpen(false);
+    store.setConnecting(false, 'A conexão com o servidor caiu no meio da raid. Tente entrar de novo.');
+    store.setScreen('lobby');
   }
 
   private buildWorld(seed: number): void {
