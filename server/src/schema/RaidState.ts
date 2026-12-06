@@ -36,6 +36,10 @@ export class PlayerSchema extends Schema {
   @type('boolean') isBot = false;
   @type('int16') kills = 0;
   @type('float32') speedBoostUntil = 0;
+  /** Sinal Liminal ao qual o jogador está preso (sintonizado), ou '' se nenhum. */
+  @type('string') tunedSignalId = '';
+  /** Fração da janela do sinal sintonizado já passada dentro do raio (0..1). */
+  @type('float32') signalProgress = 0;
 }
 
 export class WorldItemSchema extends Schema {
@@ -70,6 +74,21 @@ export class ExtractionSchema extends Schema {
   @type('string') triggeredBy = '';
 }
 
+export class SignalEventSchema extends Schema {
+  @type('string') id = '';
+  @type('string') name = '';
+  @type('float32') x = 0;
+  @type('float32') z = 0;
+  @type('uint8') zone = 0;
+  /** Segundos desde o início da raid. */
+  @type('float32') start = 0;
+  @type('float32') end = 0;
+  @type('int32') value = 0;
+  @type('string') status = 'scheduled'; // scheduled | active | done
+  @type('string') capturedBy = '';
+  @type(['string']) rewardCatalogIds = new ArraySchema<string>();
+}
+
 export class RaidState extends Schema {
   @type('int32') seed = 1337;
   @type('string') phase = 'active'; // active | blackout | ended
@@ -79,4 +98,5 @@ export class RaidState extends Schema {
   @type({ map: WorldItemSchema }) worldItems = new MapSchema<WorldItemSchema>();
   @type({ map: EntitySchema }) entities = new MapSchema<EntitySchema>();
   @type([ExtractionSchema]) extractions = new ArraySchema<ExtractionSchema>();
+  @type([SignalEventSchema]) signals = new ArraySchema<SignalEventSchema>();
 }
