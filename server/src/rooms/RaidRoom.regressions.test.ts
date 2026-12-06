@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GAME_CONSTANTS, computeStormRadius, getStormCenter } from '@spritebreach/shared';
-import { PlayerSchema, RaidState } from '../schema/RaidState.js';
+import { PlayerSchema, RaidState, WorldItemSchema } from '../schema/RaidState.js';
 import { RaidRoom } from './RaidRoom.js';
 
 /** Monta uma RaidRoom sem passar pelo Colyseus (sem rede, sem simulação). */
@@ -48,7 +48,43 @@ function runSeconds(room: any, seconds: number) {
   }
 }
 
+function fakeClient(sessionId: string) {
+  return { sessionId, send: () => {} } as any;
+}
+
 describe('RaidRoom: regressões', () => {
+  it('soltar e pegar de novo o mesmo item não duplica o "ótimo teórico" do relatório', () => {
+    const room = makeRoom();
+    const player = addPlayer(room, 'p1');
+    const client = fakeClient('p1');
+
+    const w = new WorldItemSchema();
+    w.id = 'witem_1';
+    w.kind = 'loot';
+    w.catalogId = 'liminal_cube'; // w=8, v=310
+    w.x = 20;
+    w.z = 20;
+    room.state.worldItems.set(w.id, w);
+
+    // pega, solta, pega de novo, solta, pega de novo
+    room.handlePickup(client, { worldItemId: 'witem_1' });
+    for (let i = 0; i < 2; i++) {
+      const instanceId = player.backpack[0]!.instanceId;
+      room.handleDropItem(client, { instanceId });
+      const droppedId = Array.from(room.state.worldItems.keys())[0] as string;
+      room.handlePickup(client, { worldItemId: droppedId });
+    }
+
+    const discovered = room.playerRuntime.get('p1').discoveredItems;
+    expect(discovered.size).toBe(1);
+
+    const report = room.buildRaidReport(player, true, 'extracted');
+    // Antes da correção o ótimo contava 3 cubos com só 1 cubo físico na raid.
+    expect(report.optimalValue).toBe(310);
+    expect(report.extractedValue).toBe(310);
+    expect(report.efficiencyPct).toBe(100);
+  });
+
   it('antes do Apagão, ninguém toma dano da Tempestade, nem no canto do mapa', () => {
     const room = makeRoom();
     room.state.timeRemaining = GAME_CONSTANTS.RAID_DURATION_SEC;

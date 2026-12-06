@@ -531,7 +531,7 @@ export class RaidRoom extends Room<RaidState> {
   private dropAllBackpackItems(player: PlayerSchema): void {
     for (const bp of player.backpack) {
       const w = new WorldItemSchema();
-      w.id = `wdrop_${++this.itemSeq}`;
+      w.id = this.dropIdFor(bp.instanceId);
       w.kind = 'loot';
       w.catalogId = bp.catalogId;
       w.x = player.x + (Math.random() - 0.5) * 1.6;
@@ -604,7 +604,7 @@ export class RaidRoom extends Room<RaidState> {
     const item = player.backpack[idx];
     if (!item) return;
     const w = new WorldItemSchema();
-    w.id = `wdrop_${++this.itemSeq}`;
+    w.id = this.dropIdFor(item.instanceId);
     w.kind = 'loot';
     w.catalogId = item.catalogId;
     w.x = player.x + (Math.random() - 0.5) * 1.0;
@@ -685,7 +685,7 @@ export class RaidRoom extends Room<RaidState> {
     for (const bp of [...player.backpack]) {
       if (!selectedIds.has(bp.instanceId)) {
         const drop = new WorldItemSchema();
-        drop.id = `wdrop_${++this.itemSeq}`;
+        drop.id = this.dropIdFor(bp.instanceId);
         drop.kind = 'loot';
         drop.catalogId = bp.catalogId;
         drop.x = player.x + (Math.random() - 0.5) * 1.2;
@@ -951,6 +951,17 @@ export class RaidRoom extends Room<RaidState> {
     });
   }
 
+  /**
+   * Item que sai da mochila volta ao chão com o mesmo id que tinha.
+   * Assim, se ele for pego de novo, não entra duas vezes em discoveredItems,
+   * o que inflava o "ótimo teórico" do relatório com cópias do mesmo item.
+   * Só gera um id novo se, por algum motivo, o antigo ainda estiver no mundo.
+   */
+  private dropIdFor(instanceId: string): string {
+    if (instanceId && !this.state.worldItems.has(instanceId)) return instanceId;
+    return `wdrop_${++this.itemSeq}`;
+  }
+
   private getBackpackWeight(player: PlayerSchema): number {
     let w = 0;
     for (const item of player.backpack) w += item.weight;
@@ -1015,7 +1026,7 @@ export class RaidRoom extends Room<RaidState> {
       discoveredItems: pool,
       capacity: player.backpackCapacity,
       kills: player.kills,
-      durationSec: Math.round((Date.now() - this.raidStartTime) / 1000),
+      durationSec: Math.round((Date.now() - (rt?.startedAt ?? this.raidStartTime)) / 1000),
     };
   }
 }
