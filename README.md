@@ -10,7 +10,7 @@ O documento de concepção completo está em [`ideia.md`](./ideia.md).
 
 ## Como rodar localmente
 
-Pré-requisito: **Node.js 20+** (o projeto usa a versão em `.nvmrc`; com `nvm`, basta rodar `nvm use`).
+Pré-requisito: **Node.js 22.12+** (o projeto usa a versão em `.nvmrc`; com `nvm`, basta rodar `nvm use`).
 
 ```bash
 npm install
