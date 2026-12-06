@@ -1,4 +1,5 @@
 import type { BackroomsZone, EntityKind, SpriteType, WeaponId } from '@spritebreach/shared';
+import { assetUrl } from '../assetUrl.js';
 
 /** Lista única de sons (fonte única de verdade para SoundId e auditoria 1:1 — DRY!). */
 export const ALL_SOUNDS = [
@@ -324,7 +325,7 @@ export class AudioEngine {
 
     const promise = (async () => {
       try {
-        const res = await fetch(`/audio/${id}.mp3`);
+        const res = await fetch(assetUrl(`/audio/${id}.mp3`));
         if (!res.ok) return null;
         const arr = await res.arrayBuffer();
         if (!this.ctx || this.disposed) return null;

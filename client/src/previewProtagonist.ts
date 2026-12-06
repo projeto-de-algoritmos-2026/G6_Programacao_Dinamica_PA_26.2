@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { assetUrl } from './assetUrl.js';
 
 const scene = new THREE.Scene();
 
@@ -67,9 +68,9 @@ function colorSwat(hex: string) {
 }
 
 Promise.all([
-  loader.loadAsync('/models/player_swat.glb'),
-  loader.loadAsync('/models/player.glb'),
-  loader.loadAsync('/models/weapon_rifle.glb'),
+  loader.loadAsync(assetUrl('/models/player_swat.glb')),
+  loader.loadAsync(assetUrl('/models/player.glb')),
+  loader.loadAsync(assetUrl('/models/weapon_rifle.glb')),
 ]).then(([swatGltf, animGltf, gunGltf]) => {
   const model = swatGltf.scene;
   swatModel = model;

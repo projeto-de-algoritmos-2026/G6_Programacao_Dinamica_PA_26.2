@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { applyPS1Material } from '../PS1Renderer.js';
+import { assetUrl } from '../../assetUrl.js';
 
 const ps1LambertCache = new Map<number, THREE.MeshLambertMaterial>();
 
@@ -24,7 +25,7 @@ function loadGLTF(key: string): Promise<GLTF | null> {
 
   const promise = new Promise<GLTF | null>((resolve) => {
     loader.load(
-      `/models/${key}.glb`,
+      assetUrl(`/models/${key}.glb`),
       (gltf) => {
         gltfCache.set(key, gltf);
         resolve(gltf);

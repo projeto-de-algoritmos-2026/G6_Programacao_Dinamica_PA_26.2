@@ -1,9 +1,10 @@
 import * as THREE from 'three';
+import { assetUrl } from '../assetUrl.js';
 
 const textureLoader = new THREE.TextureLoader();
 
 function loadPS1Texture(url: string, repeat = 1): THREE.Texture {
-  const tex = textureLoader.load(url);
+  const tex = textureLoader.load(assetUrl(url));
   tex.magFilter = THREE.NearestFilter;
   tex.minFilter = THREE.NearestFilter;
   tex.generateMipmaps = false;
@@ -252,7 +253,7 @@ function loadBlackKeyAlphaTexture(
     ctx.putImageData(imgData, 0, 0);
     tex.needsUpdate = true;
   };
-  img.src = url;
+  img.src = assetUrl(url);
   return tex;
 }
 
