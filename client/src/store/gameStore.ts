@@ -92,6 +92,10 @@ interface GameStoreState {
   stamina: number;
   weaponId: WeaponId;
   weaponRarity: Rarity;
+  ammo: number;
+  maxAmmo: number;
+  reloading: boolean;
+  crosshairBloom: number;
   currentZone: BackroomsZone;
   timeRemaining: number;
   phase: 'active' | 'blackout' | 'ended';
@@ -116,6 +120,10 @@ interface GameStoreState {
   ps1Scale: number; // 0.45..1.0
   ps1VertexSnap: boolean;
 
+  // Audio Settings
+  masterVolume: number; // 0..1
+  audioMuted: boolean;
+
   // Toasts & Persistent Stash
   toasts: ToastNotice[];
   stash: StashRecord;
@@ -130,6 +138,8 @@ interface GameStoreState {
   setKnapsackResult: (result: KnapsackResult | null) => void;
   setRaidReport: (report: RaidReport | null) => void;
   setPs1Settings: (scale: number, vertexSnap: boolean) => void;
+  setAudioSettings: (volume: number, muted: boolean) => void;
+  toggleMute: () => void;
   updateHud: (partial: Partial<GameStoreState>) => void;
   pushToast: (type: ToastNotice['type'], message: string) => void;
   recordRaidToStash: (report: RaidReport) => void;
@@ -149,6 +159,10 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   stamina: 100,
   weaponId: 'pistol',
   weaponRarity: 'common',
+  ammo: 12,
+  maxAmmo: 12,
+  reloading: false,
+  crosshairBloom: 0,
   currentZone: 0,
   timeRemaining: 360,
   phase: 'active',
@@ -168,8 +182,24 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   lastKnapsackResult: null,
   raidReport: null,
 
-  ps1Scale: 0.36,
+  ps1Scale: 0.9,
   ps1VertexSnap: true,
+
+  masterVolume: (() => {
+    try {
+      const v = Number(localStorage.getItem('spritebreach_vol'));
+      return Number.isFinite(v) && v >= 0 && v <= 1 ? v : 0.8;
+    } catch {
+      return 0.8;
+    }
+  })(),
+  audioMuted: (() => {
+    try {
+      return localStorage.getItem('spritebreach_muted') === '1';
+    } catch {
+      return false;
+    }
+  })(),
 
   toasts: [],
   stash: loadStash(),
@@ -192,6 +222,25 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   setKnapsackResult: (lastKnapsackResult) => set({ lastKnapsackResult }),
   setRaidReport: (raidReport) => set({ raidReport }),
   setPs1Settings: (ps1Scale, ps1VertexSnap) => set({ ps1Scale, ps1VertexSnap }),
+  setAudioSettings: (masterVolume, audioMuted) => {
+    const clamped = Math.max(0, Math.min(1, masterVolume));
+    try {
+      localStorage.setItem('spritebreach_vol', String(clamped));
+      localStorage.setItem('spritebreach_muted', audioMuted ? '1' : '0');
+    } catch {
+      // ignore storage errors
+    }
+    set({ masterVolume: clamped, audioMuted });
+  },
+  toggleMute: () => {
+    const next = !get().audioMuted;
+    try {
+      localStorage.setItem('spritebreach_muted', next ? '1' : '0');
+    } catch {
+      // ignore
+    }
+    set({ audioMuted: next });
+  },
   updateHud: (partial) => set(partial),
 
   pushToast: (type, message) => {

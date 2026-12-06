@@ -1,11 +1,19 @@
 import React, { useMemo, useState } from 'react';
 import { solveKnapsack01 } from '@spritebreach/shared';
-import { Award, RotateCcw, Skull, Table2 } from 'lucide-react';
+import { RotateCcw, Table2 } from 'lucide-react';
 import { useGameStore } from '../store/gameStore.js';
 import { DpInspectorPanel } from './DpInspectorPanel.js';
 
 interface Props {
   onBackToLobby: () => void;
+}
+
+function getGrade(extracted: boolean, efficiencyPct: number): { grade: string; color: string } {
+  if (!extracted) return { grade: 'F', color: '#ef4444' };
+  if (efficiencyPct >= 98) return { grade: 'S+', color: '#4ade80' };
+  if (efficiencyPct >= 85) return { grade: 'A', color: '#a3e635' };
+  if (efficiencyPct >= 65) return { grade: 'B', color: '#facc15' };
+  return { grade: 'C', color: '#fb923c' };
 }
 
 export const PostRaidReport: React.FC<Props> = ({ onBackToLobby }) => {
@@ -29,82 +37,92 @@ export const PostRaidReport: React.FC<Props> = ({ onBackToLobby }) => {
 
   if (!raidReport || !optimalSummary) return null;
 
+  const perf = getGrade(raidReport.extracted, raidReport.efficiencyPct);
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/95 p-4">
-      <div className="w-full max-w-2xl border-2 border-zinc-700 bg-zinc-950 p-6 text-zinc-100 shadow-2xl space-y-5">
-        <div className="flex items-center justify-between border-b border-zinc-800 pb-4">
-          <div className="flex items-center gap-3">
-            {raidReport.extracted ? (
-              <Award className="w-9 h-9 text-emerald-400" />
-            ) : (
-              <Skull className="w-9 h-9 text-rose-500" />
-            )}
-            <div>
-              <h1
-                className={`text-2xl font-bold tracking-wider ${
-                  raidReport.extracted ? 'text-emerald-400' : 'text-rose-400'
-                }`}
-              >
-                {raidReport.extracted ? 'EXTRAÇÃO BEM-SUCEDIDA!' : 'ELIMINADO NAS BACKROOMS'}
-              </h1>
-              <p className="text-xs text-zinc-400">
-                Duração: {raidReport.durationSec}s · Abates: {raidReport.kills}
-              </p>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-5">
+      <div className="w-full max-w-xl clean-surface p-7 text-zinc-100 space-y-6">
+        {/* Cabeçalho + Nota */}
+        <div className="flex items-center justify-between gap-4 border-b border-white/10 pb-5">
+          <div>
+            <div className="text-[11px] tracking-[0.2em] text-zinc-500 uppercase">
+              {raidReport.durationSec}s · {raidReport.kills} abates
+            </div>
+            <h1
+              className={`font-repo text-2xl font-bold tracking-wide mt-1 ${
+                raidReport.extracted ? 'text-emerald-400' : 'text-red-400'
+              }`}
+            >
+              {raidReport.extracted ? 'EXTRAÇÃO CONCLUÍDA' : 'ELIMINADO'}
+            </h1>
+          </div>
+
+          <div
+            className="w-14 h-14 rounded-lg border flex items-center justify-center font-repo text-2xl font-bold shrink-0"
+            style={{ borderColor: `${perf.color}88`, color: perf.color }}
+          >
+            {perf.grade}
+          </div>
+        </div>
+
+        {/* 3 números limpos */}
+        <div className="grid grid-cols-3 gap-3 text-center">
+          <div className="clean-subpanel p-3.5">
+            <div className="text-[10px] tracking-widest text-zinc-500 uppercase">Extraído</div>
+            <div className="font-repo text-2xl font-bold text-emerald-400 mt-1 tabular-nums">
+              ${raidReport.extractedValue}
+            </div>
+          </div>
+          <div className="clean-subpanel p-3.5">
+            <div className="text-[10px] tracking-widest text-zinc-500 uppercase">Ótimo (PD)</div>
+            <div className="font-repo text-2xl font-bold text-amber-300 mt-1 tabular-nums">
+              ${raidReport.optimalValue}
+            </div>
+          </div>
+          <div className="clean-subpanel p-3.5">
+            <div className="text-[10px] tracking-widest text-zinc-500 uppercase">Eficiência</div>
+            <div className="font-repo text-2xl font-bold text-zinc-100 mt-1 tabular-nums">
+              {raidReport.efficiencyPct}%
             </div>
           </div>
         </div>
 
-        {/* Comparativo Knapsack 0/1 */}
-        <div className="grid grid-cols-3 gap-3 text-center">
-          <div className="border border-zinc-800 bg-zinc-900 p-3">
-            <div className="text-[11px] text-zinc-400">SEU VALOR EXTRAÍDO</div>
-            <div className="text-2xl font-bold text-amber-300">{raidReport.extractedValue}</div>
-          </div>
-          <div className="border border-zinc-800 bg-zinc-900 p-3">
-            <div className="text-[11px] text-zinc-400">ÓTIMO TEÓRICO (PD)</div>
-            <div className="text-2xl font-bold text-emerald-300">{raidReport.optimalValue}</div>
-          </div>
-          <div className="border border-zinc-800 bg-zinc-900 p-3">
-            <div className="text-[11px] text-zinc-400">EFICIÊNCIA KNAPSACK</div>
-            <div className="text-2xl font-bold text-sky-300">{raidReport.efficiencyPct}%</div>
-          </div>
-        </div>
-
-        <div className="border border-zinc-800 bg-zinc-900/50 p-3 text-xs">
-          <div className="font-bold text-zinc-300 mb-2">
-            ITENS TRAZIDOS NA MOCHILA ({raidReport.extractedItems.length})
+        {/* Lista de itens */}
+        <div className="clean-subpanel p-4 text-xs space-y-2">
+          <div className="text-[11px] tracking-widest text-zinc-400 uppercase">
+            Carga ({raidReport.extractedItems.length})
           </div>
           {raidReport.extractedItems.length === 0 ? (
-            <p className="text-zinc-500">Nenhum item extraído nesta raid.</p>
+            <p className="text-zinc-600 py-3 text-center">Nenhum item extraído.</p>
           ) : (
-            <div className="grid grid-cols-2 gap-1.5 max-h-40 overflow-y-auto">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-36 overflow-y-auto">
               {raidReport.extractedItems.map((it) => (
                 <div
                   key={it.instanceId}
-                  className="flex justify-between border border-zinc-800 bg-zinc-950 px-2 py-1"
+                  className="flex justify-between rounded bg-white/[0.03] px-2.5 py-1.5"
                 >
-                  <span className="truncate">{it.name}</span>
-                  <span className="text-amber-300 shrink-0 ml-2">{it.value} pts</span>
+                  <span className="truncate text-zinc-200">{it.name}</span>
+                  <span className="text-emerald-400 ml-2 shrink-0 tabular-nums">${it.value}</span>
                 </div>
               ))}
             </div>
           )}
         </div>
 
-        <div className="flex flex-wrap justify-end gap-3 pt-2">
+        <div className="flex flex-wrap justify-end gap-2.5 pt-1">
           {raidReport.discoveredItems.length > 0 && (
             <button
               onClick={() => setShowDp(true)}
-              className="flex items-center gap-2 border border-emerald-500/70 bg-emerald-950/40 px-4 py-2 text-xs font-bold text-emerald-300 hover:bg-emerald-900/50 cursor-pointer"
+              className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-4 py-2 text-xs text-zinc-200 hover:bg-white/10 cursor-pointer"
             >
-              <Table2 className="w-4 h-4" /> Ver Tabela DP da Raid
+              <Table2 className="w-3.5 h-3.5 text-emerald-400" /> Tabela DP
             </button>
           )}
           <button
             onClick={onBackToLobby}
-            className="flex items-center gap-2 bg-amber-400 px-5 py-2 text-xs font-bold text-black hover:bg-amber-300 cursor-pointer"
+            className="flex items-center gap-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 px-5 py-2 font-repo text-xs font-bold text-black cursor-pointer transition"
           >
-            <RotateCcw className="w-4 h-4" /> Voltar ao Cofre / Lobby
+            <RotateCcw className="w-3.5 h-3.5" /> VOLTAR AO LOBBY
           </button>
         </div>
       </div>

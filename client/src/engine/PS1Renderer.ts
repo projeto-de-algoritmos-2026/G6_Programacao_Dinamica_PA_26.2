@@ -88,30 +88,30 @@ const PSX_POST_FRAG = `
     vec2 pixelCoord = floor(vUv * uResolution);
     vec2 snappedUv = (pixelCoord + 0.5) / uResolution;
 
-    // Leve aberração cromática estilo TV CRT / fita VHS
-    float ca = 0.0014;
+    // Aberração cromática bem discreta (imagem limpa e nítida sem poluição visual)
+    float ca = 0.0004;
     vec3 col;
     col.r = texture2D(tDiffuse, snappedUv + vec2(ca, 0.0)).r;
     col.g = texture2D(tDiffuse, snappedUv).g;
     col.b = texture2D(tDiffuse, snappedUv - vec2(ca, 0.0)).b;
 
-    // Contraste retrô PSX + leve granulação VHS
-    float grain = (hash12(pixelCoord + fract(uTime * 17.3) * 100.0) - 0.5) * 0.045;
-    col = clamp(col * 1.08 - 0.02 + grain, 0.0, 1.0);
+    // Granulação sutil e contraste limpo
+    float grain = (hash12(pixelCoord + fract(uTime * 17.3) * 100.0) - 0.5) * 0.014;
+    col = clamp(col * 1.06 + 0.01 + grain, 0.0, 1.0);
 
-    // Vinheta de terror claustrofóbico
-    vec2 dist = (vUv - 0.5) * vec2(1.18, 1.05);
-    float vig = smoothstep(0.95, 0.28, length(dist));
-    col *= mix(0.32, 1.0, vig);
+    // Vinheta leve nas extremidades
+    vec2 dist = (vUv - 0.5) * vec2(1.08, 1.0);
+    float vig = smoothstep(1.06, 0.38, length(dist));
+    col *= mix(0.76, 1.0, vig);
 
-    // Scanline sutil de CRT 240p
-    float scan = 0.94 + 0.06 * sin(pixelCoord.y * 3.14159);
+    // Scanline muito suave
+    float scan = 0.978 + 0.022 * sin(pixelCoord.y * 3.14159);
     col *= scan;
 
-    // Bayer 4x4 Ordered Dithering + Quantização 15-bit PS1 (32 níveis por canal)
+    // Bayer 4x4 Ordered Dithering + Quantização real 15-bit PS1 (32 níveis por canal — menos banding)
     if (uDitherEnabled > 0.5) {
       float threshold = bayer4x4(pixelCoord) - 0.5;
-      float colorLevels = 24.0;
+      float colorLevels = 32.0;
       col = floor(clamp(col + threshold / colorLevels, 0.0, 1.0) * colorLevels + 0.5) / colorLevels;
     }
 
@@ -120,12 +120,15 @@ const PSX_POST_FRAG = `
 `;
 
 const ZONE_FOG: Record<BackroomsZone, { color: number; density: number }> = {
-  0: { color: 0x1a170b, density: 0.068 }, // Level 0: amarelo escuro sufocante
-  1: { color: 0x0b0e12, density: 0.078 }, // Level 1: concreto úmido sombrio
-  2: { color: 0x180e08, density: 0.084 }, // Level 2: canos enferrujados claustrofóbicos
-  3: { color: 0x0a1f26, density: 0.056 }, // Level 37: Poolrooms neblina ciano
-  4: { color: 0x1d1219, density: 0.066 }, // Level Fun (=)): atmosfera festiva macabra
-  5: { color: 0x240507, density: 0.074 }, // Level !: vermelho de emergência
+  0: { color: 0x383118, density: 0.036 }, // Level 0: neblina amarela fluorescente de escritório
+  1: { color: 0x8ea3b0, density: 0.019 }, // Level 1 — Dead Mall: névoa clara de claraboia de shopping amplo!
+  2: { color: 0x140c07, density: 0.056 }, // Level 2 — Pipe Dreams: corredor escuro e abafado de canos
+  3: { color: 0x7bc7d4, density: 0.021 }, // Level 37 — Poolrooms: vapor claro turquesa e etéreo!
+  4: { color: 0x47293b, density: 0.030 }, // Level Fun (=)): névoa pastel festiva perturbadora
+  5: { color: 0x290507, density: 0.044 }, // Level !: escuridão vermelha de alarme hospitalar
+  6: { color: 0x9ab0a5, density: 0.015 }, // Level 94 — Wheat Field: céu pálido claro e horizonte longínquo!
+  7: { color: 0x060204, density: 0.072 }, // Level 6 — Lights Out: breu quase absoluto (lanterna obrigatória!)
+  8: { color: 0x9aa097, density: 0.016 }, // Level 188 — The Courtyard: céu nublado pálido e pátio aberto!
 };
 
 export class PS1Renderer {
@@ -134,9 +137,12 @@ export class PS1Renderer {
   private postScene = new THREE.Scene();
   private postCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private postMaterial: THREE.ShaderMaterial;
-  private scale = 0.36; // ~360p/240p PSX autêntico
-  private rtWidth = 426;
-  private rtHeight = 240;
+  private scale = 0.9; // 90% escala interna nítida com estética PSX
+  private rtWidth = 960;
+  private rtHeight = 540;
+  private tmpBlackoutColor = new THREE.Color(0x060306);
+  private tmpZoneColor = new THREE.Color();
+  private tmpAlarmColor = new THREE.Color(0x45080b);
 
   constructor(container: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({
@@ -176,6 +182,8 @@ export class PS1Renderer {
   setConfig(scale: number, vertexSnap: boolean): void {
     this.scale = Math.max(0.25, Math.min(1.0, scale));
     ps1Uniforms.uSnapEnabled.value = vertexSnap ? 1.0 : 0.0;
+    // Escala a grade de snapping proporcionalmente à resolução interna (nítido em 90%!)
+    ps1Uniforms.uSnapResolution.value = Math.round(170 + this.scale * 140);
     this.postMaterial.uniforms.uDitherEnabled.value = vertexSnap ? 1.0 : 0.0;
     this.resize();
   }
@@ -215,21 +223,21 @@ export class PS1Renderer {
     if (!fog) return;
 
     if (isBlackout) {
-      fog.color.lerp(new THREE.Color(0x060306), 0.05);
+      fog.color.lerp(this.tmpBlackoutColor, 0.05);
       fog.density = THREE.MathUtils.lerp(fog.density, 0.095, 0.05);
       scene.background = fog.color;
       return;
     }
 
     const cfg = ZONE_FOG[zone] || ZONE_FOG[0];
-    const targetCol = new THREE.Color(cfg.color);
+    this.tmpZoneColor.setHex(cfg.color);
     // Pulso de alarme vermelho no Level ! (Run For Your Life)
     if (zone === 5) {
       const pulse = 0.5 + 0.5 * Math.sin(timeSec * 5.5);
-      targetCol.lerp(new THREE.Color(0x45080b), pulse * 0.65);
+      this.tmpZoneColor.lerp(this.tmpAlarmColor, pulse * 0.65);
     }
 
-    fog.color.lerp(targetCol, 0.05);
+    fog.color.lerp(this.tmpZoneColor, 0.05);
     fog.density = THREE.MathUtils.lerp(fog.density, cfg.density, 0.05);
     scene.background = fog.color;
   }

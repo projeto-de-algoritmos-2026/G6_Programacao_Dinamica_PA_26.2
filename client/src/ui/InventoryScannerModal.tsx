@@ -31,7 +31,6 @@ export const InventoryScannerModal: React.FC<Props> = ({
     [nearbyLoot],
   );
 
-  // Pré-visualização instantânea do Knapsack 0/1 combinando mochila + chão
   const candidateItems: KnapsackItem[] = useMemo(() => {
     const bp: KnapsackItem[] = backpack.map((i) => ({
       id: i.instanceId,
@@ -69,62 +68,62 @@ export const InventoryScannerModal: React.FC<Props> = ({
   return (
     <>
       <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4">
-        <div className="w-full max-w-4xl border-2 border-sky-400/70 bg-zinc-950/95 text-zinc-100 shadow-2xl">
-          <div className="flex items-center justify-between border-b border-zinc-800 bg-zinc-900 px-4 py-3">
-            <div>
-              <h2 className="text-base font-bold tracking-wider text-sky-300">
-                SCANNER TÁTICO — MOCHILA &amp; KNAPSACK 0/1
+        <div className="w-full max-w-3xl clean-surface overflow-hidden text-zinc-100">
+          {/* Topo limpo */}
+          <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
+            <div className="flex items-baseline gap-4">
+              <h2 className="font-repo text-base font-bold tracking-wider text-zinc-100">
+                CARGA · KNAPSACK 0/1
               </h2>
-              <p className="text-xs text-zinc-400">
-                Carga Atual: {currentWeight}/{backpackCapacity} kg | Valor Atual: {currentValue} pts
-              </p>
+              <span className="font-repo text-lg font-bold text-emerald-400 tabular-nums">
+                ${currentValue}
+              </span>
+              <span className="text-xs text-zinc-400 tabular-nums">
+                {currentWeight}/{backpackCapacity} kg
+              </span>
             </div>
             <button
               onClick={onClose}
-              className="flex items-center gap-1 border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-xs hover:bg-zinc-700 cursor-pointer"
+              className="flex items-center gap-1 rounded-md border border-white/12 bg-white/5 px-2.5 py-1 text-xs text-zinc-300 hover:bg-white/10 cursor-pointer"
             >
-              <X className="w-4 h-4" /> Voltar ao Jogo [Tab]
+              <X className="w-3.5 h-3.5" /> [Tab]
             </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4">
-            {/* Mochila Atual */}
-            <div className="border border-zinc-800 bg-zinc-900/40 p-3">
-              <div className="flex items-center justify-between mb-2">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-300">
-                  Sua Mochila ({backpack.length} itens)
-                </h3>
-                <span className="text-xs text-sky-300">
-                  {currentWeight}/{backpackCapacity} kg
-                </span>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-5">
+            {/* Carga Atual */}
+            <div className="clean-subpanel p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between text-[11px] tracking-widest text-zinc-400 uppercase">
+                <span>Equipado ({backpack.length})</span>
+                <span className="tabular-nums">{currentWeight}/{backpackCapacity} kg</span>
               </div>
-              <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
+              <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
                 {backpack.length === 0 && (
-                  <p className="text-xs text-zinc-500 py-6 text-center">Mochila vazia.</p>
+                  <p className="text-xs text-zinc-600 py-8 text-center">Carga vazia.</p>
                 )}
                 {backpack.map((item) => {
                   const keepInOpt = previewSelectedIds.has(item.instanceId);
                   return (
                     <div
                       key={item.instanceId}
-                      className={`flex items-center justify-between border px-2.5 py-1.5 text-xs ${
+                      className={`flex items-center justify-between rounded-md border px-3 py-2 text-xs ${
                         keepInOpt
-                          ? 'border-emerald-500/60 bg-emerald-950/20'
-                          : 'border-rose-500/40 bg-rose-950/15'
+                          ? 'border-white/10 bg-white/[0.03]'
+                          : 'border-rose-500/35 bg-rose-950/20'
                       }`}
                     >
                       <div className="min-w-0">
-                        <div
-                          className="font-semibold truncate"
-                          style={{ color: RARITY_COLORS[item.rarity] }}
-                        >
-                          {item.category === 'sprite' ? '★ ' : ''}
-                          {item.name}
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className="w-2 h-2 rounded-full shrink-0"
+                            style={{ backgroundColor: RARITY_COLORS[item.rarity] }}
+                          />
+                          <span className="font-medium truncate text-zinc-100">{item.name}</span>
                         </div>
-                        <div className="text-[11px] text-zinc-400">
-                          {item.weight} kg · <span className="text-amber-300">{item.value} pts</span>
+                        <div className="text-[11px] text-zinc-400 mt-0.5 tabular-nums">
+                          {item.weight}kg · <span className="text-emerald-400">${item.value}</span>
                           {!keepInOpt && nearbyLootOnly.length > 0 && (
-                            <span className="ml-2 text-rose-400">(Trocar na PD)</span>
+                            <span className="ml-2 text-rose-400">trocar</span>
                           )}
                         </div>
                       </div>
@@ -132,16 +131,15 @@ export const InventoryScannerModal: React.FC<Props> = ({
                         {item.category === 'sprite' && (
                           <button
                             onClick={() => onActivateSprite(item.instanceId)}
-                            title="Ativar habilidade do Sprite"
-                            className="border border-amber-400/60 bg-amber-500/20 px-1.5 py-1 text-[11px] text-amber-200 hover:bg-amber-500/35 cursor-pointer flex items-center gap-1"
+                            className="rounded border border-amber-400/50 bg-amber-400/15 px-2 py-1 text-[11px] text-amber-200 hover:bg-amber-400/25 cursor-pointer flex items-center gap-1"
                           >
                             <Sparkles className="w-3 h-3" /> Usar
                           </button>
                         )}
                         <button
                           onClick={() => onDropItem(item.instanceId)}
-                          title="Soltar no chão"
-                          className="border border-zinc-700 bg-zinc-800 p-1 text-zinc-300 hover:bg-zinc-700 cursor-pointer"
+                          title="Soltar"
+                          className="rounded border border-white/10 p-1.5 text-zinc-400 hover:text-rose-300 hover:border-rose-400/40 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -152,48 +150,45 @@ export const InventoryScannerModal: React.FC<Props> = ({
               </div>
             </div>
 
-            {/* Itens próximos no chão / corpo */}
-            <div className="border border-zinc-800 bg-zinc-900/40 p-3">
-              <div className="flex items-center justify-between mb-2">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-300">
-                  Loot Detectado ao Redor ({nearbyLootOnly.length})
-                </h3>
-                <span className="text-[11px] text-zinc-400">Raio 4.5m</span>
+            {/* Itens próximos */}
+            <div className="clean-subpanel p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between text-[11px] tracking-widest text-zinc-400 uppercase">
+                <span>Ao Redor ({nearbyLootOnly.length})</span>
+                <span>4.5m</span>
               </div>
-              <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
+              <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
                 {nearbyLootOnly.length === 0 && (
-                  <p className="text-xs text-zinc-500 py-6 text-center">
-                    Nenhum item ou Sprite ao alcance. Aproxime-se de loot no chão.
-                  </p>
+                  <p className="text-xs text-zinc-600 py-8 text-center">Nenhum item ao alcance.</p>
                 )}
                 {nearbyLootOnly.map((item) => {
                   const chosen = previewSelectedIds.has(item.id);
                   return (
                     <div
                       key={item.id}
-                      className={`flex items-center justify-between border px-2.5 py-1.5 text-xs ${
+                      className={`flex items-center justify-between rounded-md border px-3 py-2 text-xs ${
                         chosen
-                          ? 'border-emerald-400 bg-emerald-950/30'
-                          : 'border-zinc-800 bg-zinc-950/60'
+                          ? 'border-emerald-400/45 bg-emerald-950/25'
+                          : 'border-white/8 bg-white/[0.02]'
                       }`}
                     >
                       <div>
-                        <div className="font-semibold" style={{ color: RARITY_COLORS[item.rarity] }}>
-                          {item.category === 'sprite' ? '★ ' : ''}
-                          {item.name}
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className="w-2 h-2 rounded-full shrink-0"
+                            style={{ backgroundColor: RARITY_COLORS[item.rarity] }}
+                          />
+                          <span className="font-medium text-zinc-100">{item.name}</span>
                         </div>
-                        <div className="text-[11px] text-zinc-400">
-                          {item.weight} kg · <span className="text-amber-300">{item.value} pts</span>
+                        <div className="text-[11px] text-zinc-400 mt-0.5 tabular-nums">
+                          {item.weight}kg · <span className="text-emerald-400">${item.value}</span>
                         </div>
                       </div>
                       <span
-                        className={`text-[10px] px-1.5 py-0.5 border ${
-                          chosen
-                            ? 'border-emerald-400 text-emerald-300 bg-emerald-900/40'
-                            : 'border-zinc-700 text-zinc-500'
+                        className={`text-[10px] font-bold ${
+                          chosen ? 'text-emerald-400' : 'text-zinc-600'
                         }`}
                       >
-                        {chosen ? 'ÓTIMO (PD)' : 'IGNORAR'}
+                        {chosen ? 'ÓTIMO' : '—'}
                       </span>
                     </div>
                   );
@@ -202,31 +197,28 @@ export const InventoryScannerModal: React.FC<Props> = ({
             </div>
           </div>
 
-          {/* Barra de ação Knapsack */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800 bg-zinc-900 px-4 py-3">
-            <div className="text-xs">
-              <span className="text-zinc-400">Solução Ótima Calculada: </span>
-              <strong className="text-emerald-300">{previewResult.maxValue} pts</strong>{' '}
-              <span className="text-zinc-400">
-                ({previewResult.totalWeight}/{backpackCapacity} kg)
-              </span>
+          {/* Rodapé de ação */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 px-5 py-3.5 text-xs">
+            <div className="text-zinc-400 tabular-nums">
+              Ótimo: <strong className="text-emerald-400">${previewResult.maxValue}</strong>{' '}
+              ({previewResult.totalWeight}/{backpackCapacity}kg)
               {deltaValue > 0 && (
-                <span className="ml-2 text-amber-300 font-bold">(+{deltaValue} pts de ganho!)</span>
+                <span className="ml-2 text-amber-300 font-bold">+${deltaValue}</span>
               )}
             </div>
 
             <div className="flex items-center gap-2">
               <button
                 onClick={() => setDpInspectorOpen(true)}
-                className="flex items-center gap-1.5 border border-emerald-500/60 bg-zinc-950 px-3 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-950/40 cursor-pointer"
+                className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-xs text-zinc-200 hover:bg-white/10 cursor-pointer"
               >
-                <Table2 className="w-4 h-4" /> Inspector da Tabela DP
+                <Table2 className="w-3.5 h-3.5 text-emerald-400" /> Tabela DP
               </button>
               <button
                 onClick={onOptimize}
-                className="flex items-center gap-1.5 bg-emerald-500 px-4 py-2 text-xs font-bold text-black hover:bg-emerald-400 cursor-pointer"
+                className="flex items-center gap-1.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 px-4 py-2 font-repo text-xs font-bold text-black cursor-pointer transition"
               >
-                <Zap className="w-4 h-4" /> Otimizar Mochila (Knapsack 0/1)
+                <Zap className="w-3.5 h-3.5" /> OTIMIZAR
               </button>
             </div>
           </div>
