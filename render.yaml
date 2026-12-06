@@ -1,0 +1,13 @@
+# Blueprint do Render para o servidor Colyseus.
+# No painel do Render: New → Blueprint → selecione este repositório.
+services:
+  - type: web
+    name: spritebreach-server
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build --workspace=shared && npm run build --workspace=server
+    startCommand: npm start --workspace=server
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
