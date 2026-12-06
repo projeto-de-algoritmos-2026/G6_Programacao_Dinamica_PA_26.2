@@ -34,6 +34,7 @@ Abra <http://localhost:5173>, escolha um nickname e clique em **Modo Solo / Trei
 | `npm test` | Roda todos os testes (Vitest) de `shared/` e `server/` |
 | `npm run typecheck` | Checagem de tipos dos três pacotes |
 | `npm run build` | Build de produção (`shared` → `server` → `client`) |
+| `npm run audit` / `npm run check` | Auditoria de performance e integridade de assets (áudio, luzes dinâmicas, GLBs) |
 | `npm run dev:server` / `npm run dev:client` | Sobe só um dos lados |
 
 Para apontar o cliente para outro servidor, defina `VITE_SERVER_URL` (ex.: `VITE_SERVER_URL=wss://meu-servidor.com npm run dev:client`).
@@ -85,17 +86,7 @@ Onde aparece no jogo:
 
 ### Catálogo de itens
 
-| Item | Peso | Valor |
-| :-- | --: | --: |
-| Água de Amêndoa | 2 | 50 |
-| Fita VHS Anômala | 3 | 85 |
-| Sprite de Ar | 3 | 120 |
-| Sprite de Água | 4 | 140 |
-| Sprite de Luz | 4 | 165 |
-| Lâmpada Fluorescente | 5 | 155 |
-| Bateria Industrial | 6 | 190 |
-| Sprite Liminal Mítico | 7 | 350 |
-| Cubo Liminal | 8 | 310 |
+Peso, valor e raridade de cada item (relíquias, Sprites, rádios colecionáveis) ficam em [`shared/src/items/catalog.ts`](./shared/src/items/catalog.ts) (`LOOT_CATALOG`). Os pesos são inteiros, como o Knapsack 0/1 exige.
 
 ---
 
@@ -126,5 +117,6 @@ O servidor só envia a **seed** do mapa e o estado dinâmico. O cliente gera o m
 ## Contribuindo
 
 - Crie uma branch a partir da `main` (`feat/...`, `fix/...`, `test/...`, `chore/...`) e abra um Pull Request.
-- O CI ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml)) roda typecheck, testes e build em todo PR.
+- O CI ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml)) roda typecheck, testes, a auditoria de assets e o build em todo PR.
+- Regras de arquitetura e invariantes de performance: [`AGENTS.md`](./AGENTS.md).
 - Commits e PRs em português.
