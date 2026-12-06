@@ -97,6 +97,10 @@ interface GameStoreState {
   reloading: boolean;
   crosshairBloom: number;
   currentZone: BackroomsZone;
+  /** Fora da zona segura da Tempestade (tomando dano). */
+  inStorm: boolean;
+  /** Metros até voltar para dentro da zona segura (0 quando dentro). */
+  stormDistance: number;
   timeRemaining: number;
   phase: 'active' | 'blackout' | 'ended';
   backpackCapacity: number;
@@ -164,6 +168,8 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   reloading: false,
   crosshairBloom: 0,
   currentZone: 0,
+  inStorm: false,
+  stormDistance: 0,
   timeRemaining: 360,
   phase: 'active',
   backpackCapacity: 20,

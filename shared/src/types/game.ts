@@ -22,6 +22,12 @@ export const GAME_CONSTANTS = {
   EXTRACTION_COUNTDOWN_SEC: 12,
   RAID_DURATION_SEC: 420,
   TICK_RATE_HZ: 20,
+  /** Últimos segundos da raid: fase de Apagão, quando a Tempestade fecha. */
+  BLACKOUT_DURATION_SEC: 120,
+  /** Raio final da zona segura no fim da raid. */
+  STORM_END_RADIUS: 24,
+  /** Dano por segundo para quem fica fora da zona segura. */
+  STORM_DAMAGE_PER_SEC: 6,
 } as const;
 
 export type Rarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary' | 'mythic';
