@@ -774,6 +774,9 @@ export class GameEngine {
     if (!this.room || !state) return;
     const myId = this.room.sessionId;
 
+    // Além dessa distância a névoa já apagou tudo: não desenha nem anima.
+    const viewDist = this.getViewDistance();
+
     // 1. Jogadores (com animação articulada baseada em velocidade real)
     const activePlayers = new Set<string>();
     state.players.forEach((p: any, id: string) => {
@@ -814,6 +817,11 @@ export class GameEngine {
       }
       entry.prevX = entry.rig.root.position.x;
       entry.prevZ = entry.rig.root.position.z;
+
+      const hidden =
+        id !== myId && Math.hypot(p.x - this.controller.x, p.z - this.controller.z) > viewDist;
+      entry.rig.root.visible = !hidden;
+      if (hidden) return;
 
       entry.rig.setWeapon((p.weaponId || 'pistol') as WeaponId, (p.weaponRarity || 'common') as Rarity);
       entry.rig.setCarriedSprite(p.carriedSpriteType || '');
@@ -967,7 +975,8 @@ export class GameEngine {
       }
       this.entityPrevStates.set(id, entState);
 
-      if (distToMe <= 78) {
+      entry.rig.root.visible = distToMe <= viewDist;
+      if (entry.rig.root.visible && distToMe <= 78) {
         entry.rig.update(dtSec, timeSec, entState, entry.smoothedSpeed, distToMe);
       }
     });
@@ -1032,6 +1041,7 @@ export class GameEngine {
         this.worldItemRigs.set(id, tracked);
       }
       const itemDist = Math.hypot(item.x - this.controller.x, item.z - this.controller.z);
+      tracked.rig.root.visible = itemDist <= viewDist;
       if (itemDist <= 28) {
         tracked.rig.update(dtSec, timeSec);
       }
@@ -1206,6 +1216,17 @@ export class GameEngine {
       adsActive: this.controller.ads,
       fps: this.fpsCounter.value,
     });
+  }
+
+  /**
+   * Distância a partir da qual a névoa (FogExp2) deixa menos de 0,5% de
+   * visibilidade: exp(-(d·densidade)²) = 0,005 → d ≈ 2,3 / densidade.
+   * Varia por zona: ~32 m no breu do Level 6, ~150 m nos níveis a céu aberto.
+   */
+  private getViewDistance(): number {
+    const fog = this.scene.fog as THREE.FogExp2 | null;
+    if (!fog || fog.density <= 0) return this.camera.far;
+    return Math.min(this.camera.far, 2.3 / fog.density);
   }
 
   private triggerWeaponReload(durationMs: number, now: number): void {
