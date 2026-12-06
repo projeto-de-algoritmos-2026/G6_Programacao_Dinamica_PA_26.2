@@ -71,7 +71,18 @@ function batchToGeometry(batch: QuadBatch): THREE.BufferGeometry {
   return geo;
 }
 
-const ALL_ZONES: BackroomsZone[] = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+/**
+ * A geometria do labirinto é agrupada em blocos de CHUNK_CELLS × CHUNK_CELLS
+ * células (uma malha por material por bloco), cada um com bounding sphere
+ * própria. Com uma malha por zona, a do Level 0 (o anel externo) envolvia o
+ * mapa inteiro e nunca era descartada pelo frustum culling.
+ *
+ * 16 células = 64 m: blocos menores cortariam mais triângulos, mas
+ * aumentariam demais o número de draw calls.
+ */
+export const CHUNK_CELLS = 16;
+
+type BatchKind = 'wall' | 'floor' | 'ceiling';
 
 export class BackroomsBuilder {
   public readonly group = new THREE.Group();
@@ -96,40 +107,17 @@ export class BackroomsBuilder {
       return map.zones[gz * size + gx] as BackroomsZone;
     };
 
-    const wallBatches: Record<BackroomsZone, QuadBatch> = {
-      0: createBatch(),
-      1: createBatch(),
-      2: createBatch(),
-      3: createBatch(),
-      4: createBatch(),
-      5: createBatch(),
-      6: createBatch(),
-      7: createBatch(),
-      8: createBatch(),
+    // chave: tipo|zona|blocoX|blocoZ
+    const batches = new Map<string, { kind: BatchKind; zone: BackroomsZone; batch: QuadBatch }>();
+    const batchFor = (kind: BatchKind, zone: BackroomsZone, gx: number, gz: number): QuadBatch => {
+      const key = `${kind}|${zone}|${Math.floor(gx / CHUNK_CELLS)}|${Math.floor(gz / CHUNK_CELLS)}`;
+      let entry = batches.get(key);
+      if (!entry) {
+        entry = { kind, zone, batch: createBatch() };
+        batches.set(key, entry);
+      }
+      return entry.batch;
     };
-    const floorBatches: Record<BackroomsZone, QuadBatch> = {
-      0: createBatch(),
-      1: createBatch(),
-      2: createBatch(),
-      3: createBatch(),
-      4: createBatch(),
-      5: createBatch(),
-      6: createBatch(),
-      7: createBatch(),
-      8: createBatch(),
-    };
-    const ceilingBatches: Record<BackroomsZone, QuadBatch> = {
-      0: createBatch(),
-      1: createBatch(),
-      2: createBatch(),
-      3: createBatch(),
-      4: createBatch(),
-      5: createBatch(),
-      6: createBatch(),
-      7: createBatch(),
-      8: createBatch(),
-    };
-
     const zoneWalkableCells: Record<BackroomsZone, WalkableCell[]> = {
       0: [],
       1: [],
@@ -171,6 +159,7 @@ export class BackroomsBuilder {
         if (map.walls[i] === 1) continue;
 
         const zone = map.zones[i] as BackroomsZone;
+        const wallBatch = batchFor('wall', zone, gx, gz);
         const arch = ZONE_ARCHITECTURE[zone];
         const hWall = arch.wallHeight;
         const x0 = gx * cs;
@@ -187,7 +176,7 @@ export class BackroomsBuilder {
         const nS = isSolid(gx, gz + 1) ? 1 : 0;
         const cornerAO = (a: number, b: number) => (a + b >= 2 ? 0.64 : a + b === 1 ? 0.8 : 1.0);
         pushQuadWithAO(
-          floorBatches[zone],
+          batchFor('floor', zone, gx, gz),
           [x0, 0, z1],
           [x1, 0, z1],
           [x1, 0, z0],
@@ -200,7 +189,7 @@ export class BackroomsBuilder {
         // Teto (-Y) por zona (Level 94 campo de trigo e Level 188 pátio têm céu aberto!)
         if (!arch.openSky) {
           pushQuadWithAO(
-            ceilingBatches[zone],
+            batchFor('ceiling', zone, gx, gz),
             [x0, hWall, z0],
             [x1, hWall, z0],
             [x1, hWall, z1],
@@ -224,7 +213,7 @@ export class BackroomsBuilder {
 
         for (const nb of neighbors) {
           if (nb.solid) {
-            emitWallFace(wallBatches[zone], nb.dir, x0, x1, z0, z1, 0, hWall, wallAO);
+            emitWallFace(wallBatch, nb.dir, x0, x1, z0, z1, 0, hWall, wallAO);
           } else {
             // Se a célula vizinha tem teto mais baixo (ex.: transição Dead Mall 7.7m -> Lobby 3.6m
             // ou Campo/Pátio aberto -> corredor fechado), emite a fachada superior sobre a abertura!
@@ -233,7 +222,7 @@ export class BackroomsBuilder {
             if (!nbArch.openSky && (arch.openSky || hWall > nbArch.wallHeight + 0.05)) {
               const fasciaTop = arch.openSky ? Math.max(hWall, nbArch.wallHeight + 1.8) : hWall;
               emitWallFace(
-                wallBatches[zone],
+                wallBatch,
                 nb.dir,
                 x0,
                 x1,
@@ -427,23 +416,16 @@ export class BackroomsBuilder {
       8: applyPS1Material(new THREE.MeshLambertMaterial({ color: 0xcbd0c8 })),
     };
 
-    ALL_ZONES.forEach((z) => {
-      if (wallBatches[z].indices.length > 0) {
-        const mesh = new THREE.Mesh(batchToGeometry(wallBatches[z]), wallMats[z]);
-        mesh.frustumCulled = true;
-        this.group.add(mesh);
-      }
-      if (floorBatches[z].indices.length > 0) {
-        const mesh = new THREE.Mesh(batchToGeometry(floorBatches[z]), floorMats[z]);
-        mesh.frustumCulled = true;
-        this.group.add(mesh);
-      }
-      if (ceilingBatches[z].indices.length > 0) {
-        const mesh = new THREE.Mesh(batchToGeometry(ceilingBatches[z]), ceilingMats[z]);
-        mesh.frustumCulled = true;
-        this.group.add(mesh);
-      }
-    });
+    for (const { kind, zone, batch } of batches.values()) {
+      if (batch.indices.length === 0) continue;
+      const material = kind === 'wall' ? wallMats[zone] : kind === 'floor' ? floorMats[zone] : ceilingMats[zone];
+      const mesh = new THREE.Mesh(batchToGeometry(batch), material);
+      mesh.frustumCulled = true;
+      // o labirinto é estático: a matriz é calculada uma vez só
+      mesh.matrixAutoUpdate = false;
+      mesh.updateMatrix();
+      this.group.add(mesh);
+    }
 
     // Estruturas e decorações instanciadas por zona (SRP -> ZoneDecorBuilder)
     this.decor.buildAll(this.group, map, zoneWalkableCells, rng);
