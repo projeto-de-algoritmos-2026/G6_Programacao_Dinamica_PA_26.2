@@ -33,5 +33,8 @@ jobs:
       - name: Testes (Vitest)
         run: npm test
 
+      - name: Auditoria de performance e assets
+        run: npm run audit
+
       - name: Build de produção
         run: npm run build
