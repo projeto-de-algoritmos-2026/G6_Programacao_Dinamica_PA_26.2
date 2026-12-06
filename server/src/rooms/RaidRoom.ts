@@ -839,7 +839,7 @@ export class RaidRoom extends Room<RaidState> {
         if (player.shield < GAME_CONSTANTS.MAX_SHIELD) {
           player.shield = Math.min(
             GAME_CONSTANTS.MAX_SHIELD,
-            Math.round(player.shield + GAME_CONSTANTS.SHIELD_REGEN_PER_SEC * dtSec * 10) / 10,
+            Math.round((player.shield + GAME_CONSTANTS.SHIELD_REGEN_PER_SEC * dtSec) * 10) / 10,
           );
         }
       }
