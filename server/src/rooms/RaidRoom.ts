@@ -30,6 +30,7 @@ import {
   type StartExtractionMessage,
   type WeaponId,
 } from '@spritebreach/shared';
+import { BotBrain } from '../ai/BotBrain.js';
 import { EntityManager } from '../ai/EntityManager.js';
 import {
   BackpackItemSchema,
@@ -73,7 +74,7 @@ export class RaidRoom extends Room<RaidState> {
   private map!: BackroomsMap;
   private entityManager = new EntityManager();
   private playerRuntime = new Map<string, PlayerRuntime>();
-  private botTimers = new Map<string, { targetX: number; targetZ: number; nextDecisionAt: number }>();
+  private botBrain = new BotBrain();
   private itemSeq = 0;
   private raidStartTime = Date.now();
 
@@ -268,7 +269,6 @@ export class RaidRoom extends Room<RaidState> {
       signalPresence: new Map(),
       capturedSignals: new Set(),
     });
-    this.botTimers.set(id, { targetX: spawn.x, targetZ: spawn.z, nextDecisionAt: 0 });
   }
 
   private handleInput(playerId: string, msg: PlayerInputMessage): void {
@@ -393,8 +393,24 @@ export class RaidRoom extends Room<RaidState> {
 
   private handleShoot(client: Client, msg: ShootMessage): void {
     const shooter = this.state.players.get(client.sessionId);
-    const rt = this.playerRuntime.get(client.sessionId);
-    if (!shooter || !rt || !shooter.alive || shooter.extracted) return;
+    if (!shooter) return;
+    this.fireWeapon(shooter, msg.dirX, msg.dirZ, { client, ads: msg.ads });
+  }
+
+  /**
+   * Disparo autoritativo (jogadores e bots): cadência, spread, raycast contra
+   * paredes e acerto em jogadores/entidades. `client` é quem recebe o
+   * hit_feedback e fica de fora do broadcast do efeito (bots não têm client);
+   * `ads` reduz o spread (mira com precisão).
+   */
+  private fireWeapon(
+    shooter: PlayerSchema,
+    dirX: number,
+    dirZ: number,
+    { client, ads = false }: { client?: Client; ads?: boolean } = {},
+  ): void {
+    const rt = this.playerRuntime.get(shooter.id);
+    if (!rt || !shooter.alive || shooter.extracted) return;
 
     const weapon = WEAPONS[(shooter.weaponId as WeaponId) || 'pistol'];
     const now = Date.now();
@@ -405,10 +421,10 @@ export class RaidRoom extends Room<RaidState> {
     this.entityManager.alertInRadius(this.state, shooter.x, shooter.z, 26, now);
 
     const baseDamage = getWeaponDamage(weapon.id, (shooter.weaponRarity as Rarity) || 'common');
-    const dirLen = Math.hypot(msg.dirX, msg.dirZ) || 1;
-    const baseDx = msg.dirX / dirLen;
-    const baseDz = msg.dirZ / dirLen;
-    const effSpread = weapon.spread * (msg.ads ? weapon.adsSpreadMul : 1.0);
+    const dirLen = Math.hypot(dirX, dirZ) || 1;
+    const baseDx = dirX / dirLen;
+    const baseDz = dirZ / dirLen;
+    const effSpread = weapon.spread * (ads ? weapon.adsSpreadMul : 1.0);
 
     for (let p = 0; p < weapon.pellets; p++) {
       const spreadAngle = (Math.random() - 0.5) * effSpread * 2;
@@ -439,7 +455,7 @@ export class RaidRoom extends Room<RaidState> {
 
       if (hitTarget) {
         this.applyDamageToPlayer(hitTarget, baseDamage, shooter);
-        client.send('hit_feedback', { targetType: 'player', damage: baseDamage });
+        client?.send('hit_feedback', { targetType: 'player', damage: baseDamage });
         continue;
       }
 
@@ -481,9 +497,9 @@ export class RaidRoom extends Room<RaidState> {
             ent.z = pushed.z;
           }
           const fatal = ent.hp <= 0;
-          client.send('hit_feedback', { targetType: 'entity', damage: hitRes.finalDamage });
+          client?.send('hit_feedback', { targetType: 'entity', damage: hitRes.finalDamage });
           if (hitRes.toast) {
-            client.send('toast', hitRes.toast);
+            client?.send('toast', hitRes.toast);
           }
           // Notifica todos os clientes do impacto de sangue e possível morte agonizante!
           this.broadcast('entity_hit', {
@@ -512,7 +528,7 @@ export class RaidRoom extends Room<RaidState> {
         dz: baseDz,
         weaponId: weapon.id,
       },
-      { except: client },
+      client ? { except: client } : undefined,
     );
   }
 
@@ -560,9 +576,18 @@ export class RaidRoom extends Room<RaidState> {
   }
 
   private handlePickup(client: Client, msg: PickupItemMessage): void {
-    const player = this.state.players.get(client.sessionId);
-    const rt = this.playerRuntime.get(client.sessionId);
-    const wItem = this.state.worldItems.get(msg.worldItemId);
+    this.pickupItem(client.sessionId, msg.worldItemId, (toast) => client.send('toast', toast));
+  }
+
+  /** Coleta autoritativa (jogadores e bots): raio de interação, troca de arma e capacidade da mochila. */
+  private pickupItem(
+    playerId: string,
+    worldItemId: string,
+    notify?: (toast: { type: string; message: string }) => void,
+  ): void {
+    const player = this.state.players.get(playerId);
+    const rt = this.playerRuntime.get(playerId);
+    const wItem = this.state.worldItems.get(worldItemId);
     if (!player || !rt || !wItem || !player.alive || player.extracted) return;
 
     const dist = Math.hypot(wItem.x - player.x, wItem.z - player.z);
@@ -596,7 +621,7 @@ export class RaidRoom extends Room<RaidState> {
 
     const currentWeight = this.getBackpackWeight(player);
     if (currentWeight + entry.weight > player.backpackCapacity) {
-      client.send('toast', {
+      notify?.({
         type: 'warning',
         message: 'Mochila cheia! Abra o Scanner [Tab] para otimizar com Knapsack 0/1.',
       });
@@ -1093,30 +1118,24 @@ export class RaidRoom extends Room<RaidState> {
   private updateBots(dtSec: number, now: number): void {
     const center = (GAME_CONSTANTS.GRID_SIZE * GAME_CONSTANTS.CELL_SIZE) / 2;
     this.state.players.forEach((bot) => {
-      if (!bot.isBot || !bot.alive || bot.extracted) return;
-      const bt = this.botTimers.get(bot.id);
-      if (!bt) return;
-
-      if (now >= bt.nextDecisionAt || Math.hypot(bt.targetX - bot.x, bt.targetZ - bot.z) < 1.2) {
-        bt.nextDecisionAt = now + 3500;
-        const angle = Math.atan2(center - bot.z, center - bot.x) + (Math.random() - 0.5) * 1.4;
-        bt.targetX = bot.x + Math.cos(angle) * 10;
-        bt.targetZ = bot.z + Math.sin(angle) * 10;
+      if (!bot.isBot) return;
+      if (!bot.alive || bot.extracted) {
+        this.botBrain.forget(bot.id);
+        return;
       }
-
-      const dx = bt.targetX - bot.x;
-      const dz = bt.targetZ - bot.z;
-      const dist = Math.hypot(dx, dz) || 1;
-      bot.yaw = Math.atan2(-(dx / dist), -(dz / dist));
-
-      const next = resolveCircleGridCollision(
-        this.map,
-        bot.x + (dx / dist) * 4.2 * dtSec,
-        bot.z + (dz / dist) * 4.2 * dtSec,
-        GAME_CONSTANTS.PLAYER_RADIUS,
+      this.botBrain.update(
+        bot,
+        {
+          state: this.state,
+          map: this.map,
+          now,
+          stormRadius: this.state.stormRadius,
+          stormCenter: { x: center, z: center },
+          fire: (b, dx, dz) => this.fireWeapon(b, dx, dz),
+          pickup: (b, itemId) => this.pickupItem(b.id, itemId),
+        },
+        dtSec,
       );
-      bot.x = next.x;
-      bot.z = next.z;
     });
   }
 
