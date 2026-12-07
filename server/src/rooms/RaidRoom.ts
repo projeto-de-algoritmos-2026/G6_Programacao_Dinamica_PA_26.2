@@ -10,15 +10,20 @@ import {
   generateSignalEvents,
   getStormCenter,
   getWeaponDamage,
+  gridToWorld,
   LOOT_CATALOG,
+  mulberry32,
   resolveCircleGridCollision,
   solveKnapsack01,
   solveWeightedIntervalScheduling,
   WEAPONS,
+  worldToGrid,
   type ActivateSpriteMessage,
   type BackroomsMap,
+  type BackroomsZone,
   type BackpackItemDTO,
   type DropItemMessage,
+  type EntityKind,
   type KnapsackItem,
   type OptimizeKnapsackMessage,
   type PickupItemMessage,
@@ -46,6 +51,12 @@ interface JoinOptions {
   suitColor?: string;
   soloMode?: boolean;
   seed?: number;
+  starterSpriteId?: string;
+}
+
+interface WorldSpriteRuntime {
+  homeX: number;
+  homeZ: number;
 }
 
 interface PlayerRuntime {
@@ -68,6 +79,14 @@ interface PlayerRuntime {
   /** Segundos dentro do raio do sinal sintonizado, por id de sinal. */
   signalPresence: Map<string, number>;
   capturedSignals: Set<string>;
+  regenUntil?: number;
+  stormImmuneUntil?: number;
+  ignoreOverloadUntil?: number;
+  stealthUntil?: number;
+  pveDamageBoostUntil?: number;
+  pvpDamageBoostUntil?: number;
+  weaponJammedUntil?: number;
+  slowedUntil?: number;
 }
 
 export class RaidRoom extends Room<RaidState> {
@@ -75,6 +94,17 @@ export class RaidRoom extends Room<RaidState> {
   private entityManager = new EntityManager();
   private playerRuntime = new Map<string, PlayerRuntime>();
   private botBrain = new BotBrain();
+  private worldSpriteRuntime = new Map<string, WorldSpriteRuntime>();
+  private pendingEntityRespawns: Array<{ kind: EntityKind; zone: BackroomsZone; respawnAt: number }> = [];
+  private pendingLootRespawns: Array<{
+    kind: 'loot' | 'ammo';
+    catalogId: string;
+    zone: BackroomsZone;
+    respawnAt: number;
+  }> = [];
+  private zoneWalkableCache: Map<BackroomsZone, Array<{ gx: number; gz: number }>> | null = null;
+  private entityRespawnSeq = 0;
+  private nextRespawnCheckAt = 0;
   private itemSeq = 0;
   private raidStartTime = Date.now();
 
@@ -130,6 +160,9 @@ export class RaidRoom extends Room<RaidState> {
       state.worldItems.set(item.id, item);
     }
 
+    // Popular caixas de munição escassas pelo mapa (economia de terror!)
+    this.spawnAmmoBoxes(seed);
+
     // Sinais Liminais (Weighted Interval Scheduling)
     for (const ev of generateSignalEvents(this.map)) {
       state.signals.push(this.toSignalSchema(ev));
@@ -155,6 +188,10 @@ export class RaidRoom extends Room<RaidState> {
 
     this.onMessage('shoot', (client, msg: ShootMessage) => {
       this.handleShoot(client, msg);
+    });
+
+    this.onMessage('reload_complete', (client) => {
+      this.handleReloadComplete(client);
     });
 
     this.onMessage('pickup', (client, msg: PickupItemMessage) => {
@@ -192,6 +229,32 @@ export class RaidRoom extends Room<RaidState> {
     player.x = spawn.x;
     player.y = 0;
     player.z = spawn.z;
+    player.ammo = WEAPONS.pistol.magSize;
+    player.reserveAmmo = WEAPONS.pistol.startingReserve;
+
+    const discoveredItems = new Map<string, BackpackItemDTO>();
+    const starterEntry =
+      typeof options.starterSpriteId === 'string'
+        ? LOOT_CATALOG[options.starterSpriteId]
+        : undefined;
+    if (starterEntry && starterEntry.category === 'sprite' && starterEntry.spriteType) {
+      const cd = starterEntry.cooldownSec ?? 24;
+      const starterDto: BackpackItemDTO = {
+        instanceId: `starter_${++this.itemSeq}`,
+        catalogId: starterEntry.catalogId,
+        name: starterEntry.name,
+        weight: starterEntry.weight,
+        value: starterEntry.value,
+        category: starterEntry.category,
+        rarity: starterEntry.rarity,
+        spriteType: starterEntry.spriteType,
+        cooldownRemaining: 0,
+        cooldownTotal: cd,
+      };
+      player.backpack.push(this.toBackpackSchema(starterDto));
+      discoveredItems.set(starterDto.instanceId, starterDto);
+      this.syncCarriedSprite(player);
+    }
 
     this.state.players.set(client.sessionId, player);
     this.playerRuntime.set(client.sessionId, {
@@ -207,7 +270,7 @@ export class RaidRoom extends Room<RaidState> {
       isSprinting: false,
       sprintExhausted: false,
       flashlightOn: true,
-      discoveredItems: new Map(),
+      discoveredItems,
       startedAt: Date.now(),
       stormDamageAcc: 0,
       signalPresence: new Map(),
@@ -234,20 +297,20 @@ export class RaidRoom extends Room<RaidState> {
     bot.x = spawn.x;
     bot.z = spawn.z;
     bot.weaponId = 'smg';
-    bot.weaponRarity = 'uncommon';
+    bot.weaponRarity = 'epic';
 
     // Coloca 1 Sprite na mochila do bot para recompensar quem abatê-lo!
     const bonusSprite = new BackpackItemSchema();
     bonusSprite.instanceId = `bot_item_${++this.itemSeq}`;
-    bonusSprite.catalogId = 'sprite_air';
-    bonusSprite.name = LOOT_CATALOG.sprite_air.name;
-    bonusSprite.weight = LOOT_CATALOG.sprite_air.weight;
-    bonusSprite.value = LOOT_CATALOG.sprite_air.value;
+    bonusSprite.catalogId = 'sprite_metro';
+    bonusSprite.name = LOOT_CATALOG.sprite_metro.name;
+    bonusSprite.weight = LOOT_CATALOG.sprite_metro.weight;
+    bonusSprite.value = LOOT_CATALOG.sprite_metro.value;
     bonusSprite.category = 'sprite';
-    bonusSprite.rarity = LOOT_CATALOG.sprite_air.rarity;
-    bonusSprite.spriteType = 'air';
+    bonusSprite.rarity = LOOT_CATALOG.sprite_metro.rarity;
+    bonusSprite.spriteType = 'metro';
     bot.backpack.push(bonusSprite);
-    bot.carriedSpriteType = 'air';
+    bot.carriedSpriteType = 'metro';
 
     this.state.players.set(id, bot);
     this.playerRuntime.set(id, {
@@ -300,16 +363,27 @@ export class RaidRoom extends Room<RaidState> {
       worldDz /= mag;
     }
 
-    // Slide Zero Build (C / Ctrl enquanto se move no chão)
+    const currentWeight = this.getBackpackWeight(player);
+    const ignoreOverload = now < (rt.ignoreOverloadUntil ?? 0);
+    const overWeight = ignoreOverload ? 0 : Math.max(0, currentWeight - player.backpackCapacity);
+    const overloadRatio =
+      overWeight > 0 ? Math.min(1, overWeight / GAME_CONSTANTS.BACKPACK_MAX_OVERLOAD_EXTRA) : 0;
+    const isReloading = Boolean(msg.reloading);
+    const isStealthed = now < (rt.stealthUntil ?? 0);
+    const isSlowed = now < (rt.slowedUntil ?? 0);
+
+    // Slide Zero Build (C / Ctrl enquanto se move no chão — custa mais fôlego com sobrepeso!)
+    const slideStaminaCost = overWeight > 0 ? 28 : 18;
     if (
       msg.slide &&
+      !isReloading &&
       player.isGrounded &&
       now > rt.slideUntil &&
       now > rt.slideCooldownUntil &&
-      player.stamina >= 18 &&
+      player.stamina >= slideStaminaCost &&
       mag > 0.1
     ) {
-      player.stamina -= 18;
+      player.stamina -= slideStaminaCost;
       rt.slideUntil = now + GAME_CONSTANTS.SLIDE_DURATION_MS;
       rt.slideCooldownUntil = now + GAME_CONSTANTS.SLIDE_COOLDOWN_MS;
       rt.slideDirX = worldDx;
@@ -318,7 +392,7 @@ export class RaidRoom extends Room<RaidState> {
 
     // Pulo Zero Build (Space — pode cancelar o slide com impulso!)
     if (msg.jump && player.isGrounded) {
-      player.vy = GAME_CONSTANTS.JUMP_VELOCITY;
+      player.vy = GAME_CONSTANTS.JUMP_VELOCITY * (1 - overloadRatio * 0.16);
       player.isGrounded = false;
       rt.slideUntil = 0; // cancela slide ao pular
     }
@@ -332,27 +406,43 @@ export class RaidRoom extends Room<RaidState> {
     } else if (rt.sprintExhausted && player.stamina >= (msg.sprint ? 22 : 14)) {
       rt.sprintExhausted = false;
     }
-    const canSprint = !sliding && msg.sprint && !rt.sprintExhausted && player.stamina > 1.0 && mag > 0.1;
+    const canSprint =
+      !sliding &&
+      !isReloading &&
+      msg.sprint &&
+      !rt.sprintExhausted &&
+      player.stamina > 1.0 &&
+      mag > 0.1;
 
-    let speed: number = GAME_CONSTANTS.WALK_SPEED;
+    let speed: number = GAME_CONSTANTS.WALK_SPEED * (1 - overloadRatio * 0.26);
     if (sliding) {
       const remainingRatio = Math.max(
         0.35,
         (rt.slideUntil - now) / GAME_CONSTANTS.SLIDE_DURATION_MS,
       );
-      speed = GAME_CONSTANTS.SLIDE_SPEED * remainingRatio;
+      speed = GAME_CONSTANTS.SLIDE_SPEED * remainingRatio * (1 - overloadRatio * 0.22);
       worldDx = rt.slideDirX;
       worldDz = rt.slideDirZ;
     } else if (canSprint) {
-      speed = GAME_CONSTANTS.SPRINT_SPEED;
-      player.stamina = Math.max(0, player.stamina - 20 * dt);
+      speed = GAME_CONSTANTS.SPRINT_SPEED * (1 - overloadRatio * 0.28);
+      const drainPerSec = overWeight > 0 ? 20 + 28 * overloadRatio : 20;
+      player.stamina = Math.max(0, player.stamina - drainPerSec * dt);
       if (player.stamina <= 1.0) rt.sprintExhausted = true;
     } else {
-      player.stamina = Math.min(GAME_CONSTANTS.MAX_STAMINA, player.stamina + 18 * dt);
+      const regenPerSec = overWeight > 0 ? 18 - 7 * overloadRatio : 18;
+      player.stamina = Math.min(GAME_CONSTANTS.MAX_STAMINA, player.stamina + regenPerSec * dt);
+    }
+
+    if (isReloading) {
+      speed *= 0.82;
+    }
+
+    if (isSlowed) {
+      speed *= 0.56;
     }
 
     if (now < player.speedBoostUntil) {
-      speed *= 1.35;
+      speed *= 1.42;
     }
 
     // Física vertical (gravidade + aterrissagem)
@@ -371,14 +461,44 @@ export class RaidRoom extends Room<RaidState> {
     rt.vx = worldDx * speed;
     rt.vz = worldDz * speed;
 
-    // Ruído de movimento: correr, dar slide ou pular alerta o Bacteria (cego que caça pelo som!).
-    // Andar normalmente em silêncio (sem Shift/Slide/Pulo) NÃO emite alerta!
-    if ((sliding || msg.jump) && now - rt.lastNoiseAt > 350) {
+    // Ruído de movimento: correr, dar slide ou pular alerta predadores acústicos;
+    // com SOBREPESO (> capacidade da mochila), até passos normais ressoam e atraem monstros de longe!
+    // Com Passo Fantasma (stealth), ZERO ruído emitido!
+    if (isStealthed) {
+      // Silêncio absoluto
+    } else if ((sliding || msg.jump) && now - rt.lastNoiseAt > 350) {
       rt.lastNoiseAt = now;
-      this.entityManager.alertInRadius(this.state, player.x, player.z, 28, now, undefined, true);
+      this.entityManager.alertInRadius(
+        this.state,
+        player.x,
+        player.z,
+        overWeight > 0 ? 36 + overloadRatio * 10 : 28,
+        now,
+        undefined,
+        overWeight === 0,
+      );
     } else if (sprintingNow && now - rt.lastNoiseAt > 450) {
       rt.lastNoiseAt = now;
-      this.entityManager.alertInRadius(this.state, player.x, player.z, 24, now, undefined, true);
+      this.entityManager.alertInRadius(
+        this.state,
+        player.x,
+        player.z,
+        overWeight > 0 ? 34 + overloadRatio * 12 : 24,
+        now,
+        undefined,
+        overWeight === 0,
+      );
+    } else if (overWeight > 0 && mag > 0.15 && now - rt.lastNoiseAt > 780) {
+      rt.lastNoiseAt = now;
+      this.entityManager.alertInRadius(
+        this.state,
+        player.x,
+        player.z,
+        16 + overloadRatio * 14,
+        now,
+        undefined,
+        false,
+      );
     }
 
     const next = resolveCircleGridCollision(
@@ -415,6 +535,14 @@ export class RaidRoom extends Room<RaidState> {
     const weapon = WEAPONS[(shooter.weaponId as WeaponId) || 'pistol'];
     const now = Date.now();
     if (now - rt.lastShotAt < weapon.fireRateMs * 0.85) return;
+    if (!shooter.isBot && now < (rt.weaponJammedUntil ?? 0)) {
+      client?.send('toast', { type: 'warning', message: 'ARMA TRAVADA por EMP! Aguarde...' });
+      return;
+    }
+    if (!shooter.isBot) {
+      if (shooter.ammo <= 0) return;
+      shooter.ammo = Math.max(0, shooter.ammo - 1);
+    }
     rt.lastShotAt = now;
 
     // Tiros alertam entidades próximas nas Backrooms
@@ -454,8 +582,10 @@ export class RaidRoom extends Room<RaidState> {
       });
 
       if (hitTarget) {
-        this.applyDamageToPlayer(hitTarget, baseDamage, shooter);
-        client?.send('hit_feedback', { targetType: 'player', damage: baseDamage });
+        const pvpMul = now < (rt.pvpDamageBoostUntil ?? 0) ? 1.35 : 1.0;
+        const pvpDmg = Math.round(baseDamage * pvpMul);
+        this.applyDamageToPlayer(hitTarget, pvpDmg, shooter);
+        client?.send('hit_feedback', { targetType: 'player', damage: pvpDmg });
         continue;
       }
 
@@ -477,20 +607,23 @@ export class RaidRoom extends Room<RaidState> {
       if (hitEntityId) {
         const ent = this.state.entities.get(hitEntityId);
         if (ent) {
+          const pveBoosted = now < (rt.pveDamageBoostUntil ?? 0);
+          const boostedDmg = pveBoosted ? Math.round(baseDamage * 1.65) : baseDamage;
           const hitRes = this.entityManager.onEntityDamaged(
             this.state,
             hitEntityId,
             shooter,
-            baseDamage,
+            boostedDmg,
             now,
           );
           ent.hp = Math.max(0, ent.hp - hitRes.finalDamage);
-          // Empurrão físico proporcional à arma (especialmente forte na Shotgun 12G!)
-          if (ent.hp > 0 && weapon.knockback > 0) {
+          // Empurrão físico proporcional à arma (dobrado com Munição Sagrada!)
+          const effKnock = weapon.knockback * (pveBoosted ? 2.0 : 1.0);
+          if (ent.hp > 0 && effKnock > 0) {
             const pushed = resolveCircleGridCollision(
               this.map,
-              ent.x + dx * weapon.knockback,
-              ent.z + dz * weapon.knockback,
+              ent.x + dx * effKnock,
+              ent.z + dz * effKnock,
               0.48,
             );
             ent.x = pushed.x;
@@ -511,8 +644,11 @@ export class RaidRoom extends Room<RaidState> {
             fatal,
           });
           if (fatal) {
-            // Monstros não dropam mais loot — apenas agonizam e desintegram no cliente!
+            // Monstros não dropam loot — agonizam no cliente e agendam respawn fora de visão!
+            const deadKind = ent.kind as EntityKind;
+            const deadZone = this.getZoneAtWorld(ent.x, ent.z);
             this.state.entities.delete(hitEntityId);
+            this.scheduleEntityRespawn(deadKind, deadZone, now);
           }
         }
       }
@@ -558,21 +694,34 @@ export class RaidRoom extends Room<RaidState> {
     }
   }
 
+  private spawnDroppedLoot(bp: BackpackItemSchema, x: number, z: number): void {
+    const w = new WorldItemSchema();
+    w.id = this.dropIdFor(bp.instanceId);
+    w.kind = 'loot';
+    w.catalogId = bp.catalogId;
+    w.x = x;
+    w.z = z;
+    w.isSprite = bp.category === 'sprite';
+    w.spriteType = bp.spriteType;
+    w.cooldownRemaining = bp.cooldownRemaining;
+    w.cooldownTotal = bp.cooldownTotal;
+    w.aiState = w.isSprite && bp.cooldownRemaining > 0 ? 'sleep' : 'idle';
+    w.ownerDrop = true;
+    this.state.worldItems.set(w.id, w);
+    this.worldSpriteRuntime?.set(w.id, { homeX: w.x, homeZ: w.z });
+  }
+
   private dropAllBackpackItems(player: PlayerSchema): void {
     for (const bp of player.backpack) {
-      const w = new WorldItemSchema();
-      w.id = this.dropIdFor(bp.instanceId);
-      w.kind = 'loot';
-      w.catalogId = bp.catalogId;
-      w.x = player.x + (Math.random() - 0.5) * 1.6;
-      w.z = player.z + (Math.random() - 0.5) * 1.6;
-      w.isSprite = bp.category === 'sprite';
-      w.spriteType = bp.spriteType;
-      w.ownerDrop = true;
-      this.state.worldItems.set(w.id, w);
+      this.spawnDroppedLoot(
+        bp,
+        player.x + (Math.random() - 0.5) * 1.6,
+        player.z + (Math.random() - 0.5) * 1.6,
+      );
     }
     player.backpack.clear();
     player.carriedSpriteType = '';
+    player.carriedSpriteSleeping = false;
   }
 
   private handlePickup(client: Client, msg: PickupItemMessage): void {
@@ -593,11 +742,36 @@ export class RaidRoom extends Room<RaidState> {
     const dist = Math.hypot(wItem.x - player.x, wItem.z - player.z);
     if (dist > GAME_CONSTANTS.LOOT_INTERACT_RADIUS) return;
 
+    if (wItem.kind === 'ammo') {
+      const weapon = WEAPONS[(player.weaponId as WeaponId) || 'pistol'];
+      const maxReserve = Math.round(weapon.magSize * 3.5);
+      const before = player.reserveAmmo;
+      const grant = Math.round(weapon.pickupAmmo * 1.15);
+      player.reserveAmmo = Math.min(maxReserve, player.reserveAmmo + grant);
+      const gained = player.reserveAmmo - before;
+      this.state.worldItems.delete(wItem.id);
+      this.scheduleLootRespawn('ammo', 'ammo_box', this.getZoneAtWorld(wItem.x, wItem.z), Date.now());
+      notify?.({
+        type: 'info',
+        message:
+          gained > 0
+            ? `Munição +${gained} (${weapon.name})`
+            : `Munição cheia (${weapon.name})`,
+      });
+      return;
+    }
+
     if (wItem.kind === 'weapon') {
       const prevId = player.weaponId;
       const prevRarity = player.weaponRarity;
+      const newW = WEAPONS[(wItem.weaponId as WeaponId) || 'pistol'];
       player.weaponId = wItem.weaponId;
       player.weaponRarity = wItem.weaponRarity;
+      player.ammo = newW.magSize;
+      player.reserveAmmo = Math.min(
+        Math.round(newW.magSize * 3),
+        Math.max(newW.pickupAmmo, Math.round(player.reserveAmmo * 0.5) + Math.round(newW.pickupAmmo * 0.65)),
+      );
       // Troca arma no chão pela anterior
       wItem.weaponId = prevId;
       wItem.weaponRarity = prevRarity;
@@ -616,14 +790,66 @@ export class RaidRoom extends Room<RaidState> {
       category: entry.category,
       rarity: entry.rarity,
       spriteType: entry.spriteType,
+      cooldownRemaining: wItem.cooldownRemaining,
+      cooldownTotal: wItem.cooldownTotal || entry.cooldownSec || 0,
     };
     rt.discoveredItems.set(dto.instanceId, dto);
 
     const currentWeight = this.getBackpackWeight(player);
-    if (currentWeight + entry.weight > player.backpackCapacity) {
+    // Bots respeitam a capacidade normal; humanos podem carregar sobrepeso com penalidades!
+    const maxOverloadWeight = player.isBot
+      ? player.backpackCapacity
+      : player.backpackCapacity + GAME_CONSTANTS.BACKPACK_MAX_OVERLOAD_EXTRA;
+
+    // Regra de 1 Sprite equipado por vez: se já tiver um Sprite na mochila, troca diretamente!
+    if (entry.category === 'sprite') {
+      const existingSpriteIndices: number[] = [];
+      let freedWeight = 0;
+      for (let i = 0; i < player.backpack.length; i++) {
+        const bp = player.backpack[i];
+        if (bp && bp.category === 'sprite') {
+          existingSpriteIndices.push(i);
+          freedWeight += bp.weight;
+        }
+      }
+
+      if (existingSpriteIndices.length > 0) {
+        if (currentWeight - freedWeight + entry.weight > maxOverloadWeight) {
+          notify?.({
+            type: 'warning',
+            message: 'Mochila no limite extremo para trocar de Sprite! Use o Scanner [Tab].',
+          });
+          return;
+        }
+
+        const droppedNames: string[] = [];
+        for (let k = existingSpriteIndices.length - 1; k >= 0; k--) {
+          const idx = existingSpriteIndices[k];
+          const oldSprite = player.backpack[idx];
+          if (oldSprite) {
+            droppedNames.push(oldSprite.name);
+            this.spawnDroppedLoot(oldSprite, wItem.x, wItem.z);
+          }
+          player.backpack.splice(idx, 1);
+        }
+
+        player.backpack.push(this.toBackpackSchema(dto));
+        this.syncCarriedSprite(player);
+        this.state.worldItems.delete(wItem.id);
+        this.worldSpriteRuntime?.delete(wItem.id);
+        notify?.({
+          type: 'info',
+          message: `Sprite trocado: ${droppedNames[0]} ⇄ ${entry.name}`,
+        });
+        return;
+      }
+    }
+
+    const nextWeight = currentWeight + entry.weight;
+    if (nextWeight > maxOverloadWeight) {
       notify?.({
         type: 'warning',
-        message: 'Mochila cheia! Abra o Scanner [Tab] para otimizar com Knapsack 0/1.',
+        message: `Limite extremo de carga (${maxOverloadWeight}kg)! Otimize no Scanner [Tab].`,
       });
       return;
     }
@@ -631,6 +857,19 @@ export class RaidRoom extends Room<RaidState> {
     player.backpack.push(this.toBackpackSchema(dto));
     this.syncCarriedSprite(player);
     this.state.worldItems.delete(wItem.id);
+    this.worldSpriteRuntime?.delete(wItem.id);
+
+    // Relíquias e consumíveis normais (não drops de jogador, não sprites/rádios únicos) dão respawn fora de visão!
+    if (!wItem.ownerDrop && entry.category !== 'sprite' && !entry.isRadio) {
+      this.scheduleLootRespawn('loot', entry.catalogId, this.getZoneAtWorld(wItem.x, wItem.z), Date.now());
+    }
+
+    if (!player.isBot && nextWeight > player.backpackCapacity) {
+      notify?.({
+        type: 'alert',
+        message: `SOBREPESO (${nextWeight}/${player.backpackCapacity}kg)! Passos pesados atraem monstros — use [Tab] Knapsack!`,
+      });
+    }
   }
 
   private handleDropItem(client: Client, msg: DropItemMessage): void {
@@ -642,16 +881,11 @@ export class RaidRoom extends Room<RaidState> {
 
     const item = player.backpack[idx];
     if (!item) return;
-    const w = new WorldItemSchema();
-    w.id = this.dropIdFor(item.instanceId);
-    w.kind = 'loot';
-    w.catalogId = item.catalogId;
-    w.x = player.x + (Math.random() - 0.5) * 1.0;
-    w.z = player.z + (Math.random() - 0.5) * 1.0;
-    w.isSprite = item.category === 'sprite';
-    w.spriteType = item.spriteType;
-    w.ownerDrop = true;
-    this.state.worldItems.set(w.id, w);
+    this.spawnDroppedLoot(
+      item,
+      player.x + (Math.random() - 0.5) * 1.0,
+      player.z + (Math.random() - 0.5) * 1.0,
+    );
 
     player.backpack.splice(idx, 1);
     this.syncCarriedSprite(player);
@@ -670,8 +904,13 @@ export class RaidRoom extends Room<RaidState> {
 
     const candidates: KnapsackItem[] = [];
     const worldSourceMap = new Map<string, WorldItemSchema>();
+    const cooldownSnapshot = new Map<string, { remaining: number; total: number }>();
 
     for (const bp of player.backpack) {
+      cooldownSnapshot.set(bp.instanceId, {
+        remaining: bp.cooldownRemaining,
+        total: bp.cooldownTotal,
+      });
       const dto: KnapsackItem = {
         id: bp.instanceId,
         catalogId: bp.catalogId,
@@ -693,6 +932,10 @@ export class RaidRoom extends Room<RaidState> {
       const entry = LOOT_CATALOG[wItem.catalogId];
       if (!entry) continue;
 
+      cooldownSnapshot.set(wItem.id, {
+        remaining: wItem.cooldownRemaining,
+        total: wItem.cooldownTotal || entry.cooldownSec || 0,
+      });
       const dto: KnapsackItem = {
         id: wItem.id,
         catalogId: entry.catalogId,
@@ -723,16 +966,11 @@ export class RaidRoom extends Room<RaidState> {
     const selectedIds = new Set(result.selectedItems.map((s) => s.id));
     for (const bp of [...player.backpack]) {
       if (!selectedIds.has(bp.instanceId)) {
-        const drop = new WorldItemSchema();
-        drop.id = this.dropIdFor(bp.instanceId);
-        drop.kind = 'loot';
-        drop.catalogId = bp.catalogId;
-        drop.x = player.x + (Math.random() - 0.5) * 1.2;
-        drop.z = player.z + (Math.random() - 0.5) * 1.2;
-        drop.isSprite = bp.category === 'sprite';
-        drop.spriteType = bp.spriteType;
-        drop.ownerDrop = true;
-        this.state.worldItems.set(drop.id, drop);
+        this.spawnDroppedLoot(
+          bp,
+          player.x + (Math.random() - 0.5) * 1.2,
+          player.z + (Math.random() - 0.5) * 1.2,
+        );
       }
     }
 
@@ -741,7 +979,9 @@ export class RaidRoom extends Room<RaidState> {
     for (const chosen of result.selectedItems) {
       if (worldSourceMap.has(chosen.id)) {
         this.state.worldItems.delete(chosen.id);
+        this.worldSpriteRuntime?.delete(chosen.id);
       }
+      const cd = cooldownSnapshot.get(chosen.id);
       player.backpack.push(
         this.toBackpackSchema({
           instanceId: chosen.id,
@@ -752,6 +992,8 @@ export class RaidRoom extends Room<RaidState> {
           category: chosen.category,
           rarity: chosen.rarity,
           spriteType: chosen.spriteType,
+          cooldownRemaining: cd?.remaining ?? 0,
+          cooldownTotal: cd?.total ?? 0,
         }),
       );
     }
@@ -772,67 +1014,345 @@ export class RaidRoom extends Room<RaidState> {
 
     const idx = msg.instanceId
       ? player.backpack.findIndex((i) => i.instanceId === msg.instanceId && i.category === 'sprite')
-      : player.backpack.findIndex((i) => i.category === 'sprite');
-    if (idx === -1) return;
+      : player.backpack.findIndex((i) => i.category === 'sprite' && i.cooldownRemaining <= 0);
+
+    if (idx === -1) {
+      const sleeping = player.backpack.find((i) => i.category === 'sprite' && i.cooldownRemaining > 0);
+      if (sleeping) {
+        client.send('toast', {
+          type: 'warning',
+          message: `${sleeping.name} está dormindo! Aguarde ${Math.ceil(sleeping.cooldownRemaining)}s.`,
+        });
+      }
+      return;
+    }
 
     const sprite = player.backpack[idx];
     if (!sprite) return;
-    const now = Date.now();
+    if (sprite.cooldownRemaining > 0) {
+      client.send('toast', {
+        type: 'warning',
+        message: `${sprite.name} está dormindo (${Math.ceil(sprite.cooldownRemaining)}s)!`,
+      });
+      return;
+    }
 
-    if (sprite.spriteType === 'water') {
-      player.hp = Math.min(GAME_CONSTANTS.MAX_HP, player.hp + 50);
-      player.shield = GAME_CONSTANTS.MAX_SHIELD;
-      client.send('toast', { type: 'info', message: 'Sprite Poolrooms ativado: +50 HP & Shield cheio!' });
-    } else if (sprite.spriteType === 'hazmat') {
-      player.hp = Math.min(GAME_CONSTANTS.MAX_HP, player.hp + 45);
-      player.shield = Math.min(GAME_CONSTANTS.MAX_SHIELD, player.shield + 45);
-      client.send('toast', { type: 'info', message: 'Sprite Hazmat A-Sync: Descontaminação (+45 HP / +45 Shield)!' });
-    } else if (sprite.spriteType === 'neru') {
-      player.shield = Math.min(GAME_CONSTANTS.MAX_SHIELD, player.shield + 45);
-      player.stamina = GAME_CONSTANTS.MAX_STAMINA;
-      player.speedBoostUntil = now + 5000;
-      this.broadcast('sprite_flash', { x: player.x, z: player.z, color: '#facc15' });
+    const now = Date.now();
+    const cd = LOOT_CATALOG[sprite.catalogId]?.cooldownSec ?? 24;
+    const rt = this.playerRuntime.get(player.id);
+
+    const findRivalsInRadius = (maxRadius: number): PlayerSchema[] => {
+      const list: PlayerSchema[] = [];
+      this.state.players.forEach((other) => {
+        if (other.id === player.id || !other.alive || other.extracted) return;
+        if (Math.hypot(other.x - player.x, other.z - player.z) <= maxRadius) {
+          list.push(other);
+        }
+      });
+      return list;
+    };
+
+    const findClosestRival = (): { rival: PlayerSchema; dist: number } | null => {
+      let best: PlayerSchema | null = null;
+      let bestDist = Infinity;
+      this.state.players.forEach((other) => {
+        if (other.id === player.id || !other.alive || other.extracted) return;
+        const d = Math.hypot(other.x - player.x, other.z - player.z);
+        if (d < bestDist) {
+          bestDist = d;
+          best = other;
+        }
+      });
+      return best ? { rival: best, dist: bestDist } : null;
+    };
+
+    const cardinalDir = (dx: number, dz: number): string => {
+      const ang = (Math.atan2(dx, -dz) * 180) / Math.PI;
+      const dirs = ['Norte', 'Nordeste', 'Leste', 'Sudeste', 'Sul', 'Sudoeste', 'Oeste', 'Noroeste'];
+      const idxDir = ((Math.round(ang / 45) % 8) + 8) % 8;
+      return dirs[idxDir] ?? 'Norte';
+    };
+
+    // ===== 6 SPRITES DE SOBREVIVÊNCIA =====
+    if (sprite.spriteType === 'lobby') {
+      player.hp = Math.min(GAME_CONSTANTS.MAX_HP, player.hp + 40);
+      player.shield = Math.min(GAME_CONSTANTS.MAX_SHIELD, player.shield + 35);
+      if (rt) rt.stormImmuneUntil = now + 8000;
       client.send('toast', {
         type: 'info',
-        message: 'Sprite Neru (404): Sinal fantasma do celular (+45 Shield, Stamina & 5s Speed)!',
+        message: `[SOBREVIVÊNCIA] ${sprite.name}: +40 HP, +35 Shield & 8s imune ao Apagão!`,
       });
-    } else if (sprite.spriteType === 'pipe') {
+    } else if (sprite.spriteType === 'warehouse') {
+      const wDef = WEAPONS[(player.weaponId as WeaponId) || 'pistol'];
+      player.ammo = wDef.magSize;
+      player.reserveAmmo = Math.min(Math.round(wDef.magSize * 3.5), player.reserveAmmo + wDef.magSize);
+      player.stamina = Math.min(GAME_CONSTANTS.MAX_STAMINA, player.stamina + 50);
+      client.send('toast', {
+        type: 'info',
+        message: `[SOBREVIVÊNCIA] ${sprite.name}: Pente cheio + ${wDef.magSize} balas reserva & +50 Stamina!`,
+      });
+    } else if (sprite.spriteType === 'pool') {
+      player.hp = Math.min(GAME_CONSTANTS.MAX_HP, player.hp + 25);
+      if (rt) {
+        rt.regenUntil = now + 8000;
+        rt.sprintExhausted = false;
+      }
+      client.send('toast', {
+        type: 'info',
+        message: `[SOBREVIVÊNCIA] ${sprite.name}: +25 HP + regeneração contínua (8 HP/s por 8s)!`,
+      });
+    } else if (sprite.spriteType === 'run') {
       player.stamina = GAME_CONSTANTS.MAX_STAMINA;
-      player.speedBoostUntil = now + 5000;
-      client.send('toast', { type: 'info', message: 'Sprite Operário: Overdrive de vapor (Stamina + 5s Speed)!' });
-    } else if (sprite.spriteType === 'party') {
-      player.shield = GAME_CONSTANTS.MAX_SHIELD;
-      player.speedBoostUntil = now + 5000;
-      client.send('toast', { type: 'info', message: 'Sprite Festeiro =) ativado: Shield cheio + 5s Speed!' });
-    } else if (sprite.spriteType === 'air') {
-      player.stamina = GAME_CONSTANTS.MAX_STAMINA;
-      player.speedBoostUntil = now + 6000;
-      client.send('toast', { type: 'info', message: 'Sprite Enfermeiro ! ativado: Adrenalina (Stamina + 6s Turbo Speed)!' });
-    } else if (sprite.spriteType === 'scarecrow') {
-      player.hp = Math.min(GAME_CONSTANTS.MAX_HP, player.hp + 50);
-      player.stamina = GAME_CONSTANTS.MAX_STAMINA;
-      client.send('toast', { type: 'info', message: 'Sprite Espantalho ativado: +50 HP & Stamina cheia!' });
-    } else if (sprite.spriteType === 'light') {
-      const stunned = this.entityManager.stunInRadius(this.state, player.x, player.z, 18, now, 5500);
+      player.speedBoostUntil = now + 7000;
+      if (rt) {
+        rt.ignoreOverloadUntil = now + 7000;
+        rt.sprintExhausted = false;
+      }
+      this.broadcast('sprite_flash', { x: player.x, z: player.z, color: '#ef4444' });
+      client.send('toast', {
+        type: 'info',
+        message: `[SOBREVIVÊNCIA] ${sprite.name}: Adrenalina 7s (+42% Vel + ignora SOBREPESO)!`,
+      });
+    } else if (sprite.spriteType === 'motion') {
+      if (rt) rt.stealthUntil = now + 7000;
+      this.broadcast('sprite_flash', { x: player.x, z: player.z, color: '#84cc16' });
+      client.send('toast', {
+        type: 'info',
+        message: `[SOBREVIVÊNCIA] ${sprite.name}: Passo Fantasma! 7s invisível e silencioso para monstros.`,
+      });
+    } else if (sprite.spriteType === 'office') {
+      let boostedExt = false;
+      for (const ext of this.state.extractions) {
+        if (ext.status === 'counting' && Math.hypot(ext.x - player.x, ext.z - player.z) <= 18) {
+          ext.countdown = Math.max(0.5, ext.countdown - 4);
+          boostedExt = true;
+        }
+      }
+      if (boostedExt) {
+        client.send('toast', {
+          type: 'info',
+          message: `[SOBREVIVÊNCIA] ${sprite.name}: Hack de Fenda! Extração acelerada em -4s!`,
+        });
+      } else {
+        player.shield = Math.min(GAME_CONSTANTS.MAX_SHIELD, player.shield + 35);
+        let nearExt: { x: number; z: number; dist: number } | null = null;
+        for (const ext of this.state.extractions) {
+          const d = Math.hypot(ext.x - player.x, ext.z - player.z);
+          if (!nearExt || d < nearExt.dist) nearExt = { x: ext.x, z: ext.z, dist: d };
+        }
+        const dirText = nearExt
+          ? `Fenda mais próxima: ${Math.round(nearExt.dist)}m a ${cardinalDir(nearExt.x - player.x, nearExt.z - player.z)}`
+          : 'Escudo reforçado';
+        client.send('toast', {
+          type: 'info',
+          message: `[SOBREVIVÊNCIA] ${sprite.name}: +35 Shield · ${dirText}!`,
+        });
+      }
+
+    // ===== 6 SPRITES DE PvE (CAÇA & CONTROLE DE MONSTROS) =====
+    } else if (sprite.spriteType === 'arcade') {
+      const stunned = this.entityManager.stunInRadius(this.state, player.x, player.z, 20, now, 6500);
+      this.broadcast('sprite_flash', { x: player.x, z: player.z, color: '#a855f7' });
+      client.send('toast', {
+        type: 'info',
+        message: `[PvE] ${sprite.name}: Pulso EMP! ${stunned} entidade(s) atordoada(s) por 6.5s!`,
+      });
+    } else if (sprite.spriteType === 'sunroom') {
+      const res = this.entityManager.damageAndStunInRadius(
+        this.state,
+        player.x,
+        player.z,
+        15,
+        140,
+        2000,
+        now,
+        (entityId, ex, ez, dirX, dirZ, fatal) => {
+          const hitEnt = this.state.entities.get(entityId);
+          if (fatal && hitEnt) {
+            this.scheduleEntityRespawn(hitEnt.kind as EntityKind, this.getZoneAtWorld(ex, ez), now);
+          }
+          this.broadcast('entity_hit', { entityId, x: ex, z: ez, dirX, dirZ, fatal });
+        },
+      );
       this.broadcast('sprite_flash', { x: player.x, z: player.z, color: '#fde047' });
       client.send('toast', {
         type: 'info',
-        message: `Sprite CRT-Luz ativado! ${stunned} entidade(s) atordoada(s).`,
+        message: `[PvE] ${sprite.name}: Explosão Solar! 140 dano em ${res.hit} entidade(s) (${res.killed} abatida(s))!`,
       });
-    } else {
-      // liminal_gold (Sprite Porteiro 188 — Hotel Courtyard Mítico!)
-      player.shield = GAME_CONSTANTS.MAX_SHIELD;
-      player.stamina = GAME_CONSTANTS.MAX_STAMINA;
-      player.speedBoostUntil = now + 5000;
-      const stunned = this.entityManager.stunInRadius(this.state, player.x, player.z, 12, now, 4000);
-      this.broadcast('sprite_flash', { x: player.x, z: player.z, color: '#facc15' });
+    } else if (sprite.spriteType === 'abyss') {
+      const pushed = this.entityManager.repelInRadius(this.state, this.map, player.x, player.z, 14, 10, 6000, now);
+      this.broadcast('sprite_flash', { x: player.x, z: player.z, color: '#06b6d4' });
       client.send('toast', {
         type: 'info',
-        message: `Sprite Porteiro 188 ativado! Chave-Mestra (+Shield, Speed & ${stunned} entidade(s) atordoada(s))!`,
+        message: `[PvE] ${sprite.name}: Onda Abissal! ${pushed} entidade(s) arremessada(s) em fuga!`,
+      });
+    } else if (sprite.spriteType === 'kitty') {
+      const fwdX = -Math.sin(player.yaw);
+      const fwdZ = -Math.cos(player.yaw);
+      const decoyX = Math.max(4, Math.min(this.map.size * this.map.cellSize - 4, player.x + fwdX * 18));
+      const decoyZ = Math.max(4, Math.min(this.map.size * this.map.cellSize - 4, player.z + fwdZ * 18));
+      const lured = this.entityManager.lureToPoint(this.state, player.x, player.z, decoyX, decoyZ, 34, now, 9000);
+      this.broadcast('sprite_flash', { x: decoyX, z: decoyZ, color: '#f472b6' });
+      client.send('toast', {
+        type: 'info',
+        message: `[PvE] ${sprite.name}: Isca Pastel lançada! ${lured} entidade(s) desviada(s) para longe.`,
+      });
+    } else if (sprite.spriteType === 'mall') {
+      const calmed = this.entityManager.pacifyInRadius(this.state, player.x, player.z, 24);
+      if (rt) rt.stealthUntil = Math.max(rt.stealthUntil ?? 0, now + 6000);
+      this.broadcast('sprite_flash', { x: player.x, z: player.z, color: '#d6b68c' });
+      client.send('toast', {
+        type: 'info',
+        message: `[PvE] ${sprite.name}: Amnésia Sépia! ${calmed} entidade(s) perderam sua memória (6s oculto).`,
+      });
+    } else if (sprite.spriteType === 'suburb') {
+      if (rt) rt.pveDamageBoostUntil = now + 10000;
+      this.broadcast('sprite_flash', { x: player.x, z: player.z, color: '#fbbf24' });
+      client.send('toast', {
+        type: 'info',
+        message: `[PvE] ${sprite.name}: Munição Sagrada ativa! +65% dano contra monstros e 2x recuo por 10s!`,
+      });
+
+    // ===== 5 SPRITES DE PvP (COMBATE, SABOTAGEM & CAÇA A RIVAIS) =====
+    } else if (sprite.spriteType === 'window') {
+      const rivals = findRivalsInRadius(18);
+      for (const rival of rivals) {
+        const rrt = this.playerRuntime.get(rival.id);
+        if (rrt) rrt.slowedUntil = Math.max(rrt.slowedUntil ?? 0, now + 3500);
+        const rClient = this.clients.find((c) => c.sessionId === rival.id);
+        rClient?.send('pvp_effect', { kind: 'flashbang', durationMs: 3500 });
+        rClient?.send('toast', {
+          type: 'alert',
+          message: `CEGO! ${player.nickname} detonou Flashbang 188 em você!`,
+        });
+      }
+      this.broadcast('sprite_flash', { x: player.x, z: player.z, color: '#ffffff' });
+      client.send('toast', {
+        type: 'info',
+        message:
+          rivals.length > 0
+            ? `[PvP] ${sprite.name}: Flashbang cegou ${rivals.length} rival(is) por 3.5s!`
+            : `[PvP] ${sprite.name}: Clarão 188 detonado (nenhum rival em 18m).`,
+      });
+    } else if (sprite.spriteType === 'fun') {
+      const target = findClosestRival();
+      if (target) {
+        const lured = this.entityManager.lureToPoint(
+          this.state,
+          target.rival.x,
+          target.rival.z,
+          target.rival.x,
+          target.rival.z,
+          42,
+          now,
+          11000,
+        );
+        const rClient = this.clients.find((c) => c.sessionId === target.rival.id);
+        rClient?.send('pvp_effect', { kind: 'baited', durationMs: 4000 });
+        rClient?.send('toast', {
+          type: 'alert',
+          message: `CAOS FESTIVO! ${player.nickname} atraiu ${lured} monstro(s) direto pra sua posição!`,
+        });
+        this.broadcast('sprite_flash', { x: target.rival.x, z: target.rival.z, color: '#facc15' });
+        client.send('toast', {
+          type: 'info',
+          message: `[PvP] ${sprite.name}: ${lured} monstro(s) jogado(s) em cima de ${target.rival.nickname} (${Math.round(target.dist)}m)!`,
+        });
+      } else {
+        client.send('toast', {
+          type: 'warning',
+          message: `[PvP] ${sprite.name}: Nenhum jogador rival vivo no mapa para atrair monstros.`,
+        });
+      }
+    } else if (sprite.spriteType === 'hotel') {
+      if (rt) rt.pvpDamageBoostUntil = now + 10000;
+      const target = findClosestRival();
+      this.broadcast('sprite_flash', { x: player.x, z: player.z, color: '#f59e0b' });
+      if (target) {
+        const dir = cardinalDir(target.rival.x - player.x, target.rival.z - player.z);
+        client.send('toast', {
+          type: 'alert',
+          message: `[PvP] ${sprite.name}: ALVO ${target.rival.nickname} a ${Math.round(target.dist)}m (${dir}) · +35% dano PvP (10s)!`,
+        });
+      } else {
+        client.send('toast', {
+          type: 'info',
+          message: `[PvP] ${sprite.name}: +35% dano PvP por 10s (nenhum rival detectado).`,
+        });
+      }
+    } else if (sprite.spriteType === 'metro') {
+      const rivals = findRivalsInRadius(22);
+      for (const rival of rivals) {
+        const rrt = this.playerRuntime.get(rival.id);
+        if (rrt) {
+          rrt.weaponJammedUntil = Math.max(rrt.weaponJammedUntil ?? 0, now + 3000);
+          rrt.slowedUntil = Math.max(rrt.slowedUntil ?? 0, now + 4000);
+          rrt.flashlightOn = false;
+        }
+        const rClient = this.clients.find((c) => c.sessionId === rival.id);
+        rClient?.send('pvp_effect', { kind: 'jammed', durationMs: 3500 });
+        rClient?.send('toast', {
+          type: 'alert',
+          message: `SINAL VERMELHO! ${player.nickname} travou sua arma e desligou sua lanterna!`,
+        });
+      }
+      this.broadcast('sprite_flash', { x: player.x, z: player.z, color: '#ef4444' });
+      client.send('toast', {
+        type: 'info',
+        message:
+          rivals.length > 0
+            ? `[PvP] ${sprite.name}: Sabotou ${rivals.length} rival(is) (arma travada 3s + lanterna apagada)!`
+            : `[PvP] ${sprite.name}: Pulso EMP disparado (nenhum rival em 22m).`,
+      });
+    } else {
+      // end (Sprite Disquete Real — The End Mítico Supremo PvP + Híbrido!)
+      const rivals = findRivalsInRadius(20);
+      let stolenHp = 0;
+      let stolenShield = 0;
+      for (const rival of rivals) {
+        const prevHp = rival.hp;
+        const prevSh = rival.shield;
+        this.applyDamageToPlayer(rival, 35, player);
+        stolenHp += Math.max(0, prevHp - rival.hp);
+        stolenShield += Math.max(0, prevSh - rival.shield);
+        const rClient = this.clients.find((c) => c.sessionId === rival.id);
+        rClient?.send('pvp_effect', { kind: 'siphoned', durationMs: 2500 });
+        rClient?.send('toast', {
+          type: 'alert',
+          message: `SIFÃO DO FIM! ${player.nickname} drenou sua vida e escudo!`,
+        });
+      }
+      const pveRes = this.entityManager.damageAndStunInRadius(
+        this.state,
+        player.x,
+        player.z,
+        14,
+        90,
+        2500,
+        now,
+        (entityId, ex, ez, dirX, dirZ, fatal) => {
+          const hitEnt = this.state.entities.get(entityId);
+          if (fatal && hitEnt) {
+            this.scheduleEntityRespawn(hitEnt.kind as EntityKind, this.getZoneAtWorld(ex, ez), now);
+          }
+          this.broadcast('entity_hit', { entityId, x: ex, z: ez, dirX, dirZ, fatal });
+        },
+      );
+      const healHp = rivals.length > 0 ? Math.max(25, stolenHp) : 45;
+      const healSh = rivals.length > 0 ? Math.max(20, stolenShield) : 30;
+      player.hp = Math.min(GAME_CONSTANTS.MAX_HP, player.hp + healHp);
+      player.shield = Math.min(GAME_CONSTANTS.MAX_SHIELD, player.shield + healSh);
+      player.speedBoostUntil = now + 4000;
+      this.broadcast('sprite_flash', { x: player.x, z: player.z, color: '#34d399' });
+      client.send('toast', {
+        type: 'info',
+        message: `[PvP] ${sprite.name}: Sifão drenou ${rivals.length} rival(is), feriu ${pveRes.hit} entidade(s) (+${Math.round(healHp)} HP, +${Math.round(healSh)} Sh)!`,
       });
     }
 
-    player.backpack.splice(idx, 1);
+    // Sprite NÃO é gasto: ele dorme e entra em cooldown!
+    sprite.cooldownRemaining = cd;
+    sprite.cooldownTotal = cd;
     this.syncCarriedSprite(player);
   }
 
@@ -872,21 +1392,48 @@ export class RaidRoom extends Room<RaidState> {
     }
     this.state.stormRadius = computeStormRadius(this.state.timeRemaining);
 
-    // Overshield regenerável & dano do Apagão
+    // Overshield regenerável, cooldown de Sprites dormindo & dano do Apagão
     this.state.players.forEach((player) => {
       if (!player.alive || player.extracted) return;
+
+      let spriteWokeUp = false;
+      let wokeName = '';
+      for (const item of player.backpack) {
+        if (item.category === 'sprite' && item.cooldownRemaining > 0) {
+          item.cooldownRemaining = Math.max(0, item.cooldownRemaining - dtSec);
+          if (item.cooldownRemaining === 0) {
+            spriteWokeUp = true;
+            wokeName = item.name;
+          }
+        }
+      }
+      if (spriteWokeUp) {
+        this.syncCarriedSprite(player);
+        if (!player.isBot && wokeName) {
+          const client = this.clients.find((c) => c.sessionId === player.id);
+          client?.send('toast', { type: 'info', message: `${wokeName} acordou e está pronto [Q]!` });
+        }
+      }
+
       const rt = this.playerRuntime.get(player.id);
-      if (rt && now - rt.lastDamageAt >= GAME_CONSTANTS.SHIELD_REGEN_DELAY_MS) {
-        if (player.shield < GAME_CONSTANTS.MAX_SHIELD) {
-          player.shield = Math.min(
-            GAME_CONSTANTS.MAX_SHIELD,
-            Math.round((player.shield + GAME_CONSTANTS.SHIELD_REGEN_PER_SEC * dtSec) * 10) / 10,
-          );
+      if (rt) {
+        if (now < (rt.regenUntil ?? 0) && player.hp < GAME_CONSTANTS.MAX_HP) {
+          player.hp = Math.min(GAME_CONSTANTS.MAX_HP, Math.round((player.hp + 8 * dtSec) * 10) / 10);
+        }
+        const stormImmune = now < (rt.stormImmuneUntil ?? 0);
+        if (stormImmune || now - rt.lastDamageAt >= GAME_CONSTANTS.SHIELD_REGEN_DELAY_MS) {
+          if (player.shield < GAME_CONSTANTS.MAX_SHIELD) {
+            const regenRate = GAME_CONSTANTS.SHIELD_REGEN_PER_SEC * (stormImmune ? 2.0 : 1.0);
+            player.shield = Math.min(
+              GAME_CONSTANTS.MAX_SHIELD,
+              Math.round((player.shield + regenRate * dtSec) * 10) / 10,
+            );
+          }
         }
       }
 
       const distCenter = Math.hypot(player.x - stormCenter.x, player.z - stormCenter.z);
-      if (rt && distCenter > this.state.stormRadius) {
+      if (rt && distCenter > this.state.stormRadius && !(now < (rt.stormImmuneUntil ?? 0))) {
         const storm = accumulateStormDamage(rt.stormDamageAcc, dtSec);
         rt.stormDamageAcc = storm.accumulator;
         if (storm.damage > 0) this.applyDamageToPlayer(player, storm.damage);
@@ -895,8 +1442,17 @@ export class RaidRoom extends Room<RaidState> {
       }
     });
 
-    // Sinais Liminais: sintonia, presença e captura
+    // Sinais Liminais: sintonia, presença e captura (Weighted Interval Scheduling)
     this.updateSignals(GAME_CONSTANTS.RAID_DURATION_SEC - this.state.timeRemaining, dtSec);
+
+    // Atualizar cooldown e comportamento de Sprites livres no mapa (fogem ou são atraídos por entidades)
+    this.updateWorldSprites(dtSec);
+
+    // Respawn dinâmico de inimigos abatidos e loot coletado em locais fora da visão de todos os jogadores
+    if (now >= this.nextRespawnCheckAt) {
+      this.nextRespawnCheckAt = now + 1500;
+      this.processPendingRespawns(now);
+    }
 
     // Atualizar bots simples
     this.updateBots(dtSec, now);
@@ -916,6 +1472,7 @@ export class RaidRoom extends Room<RaidState> {
           vz: prt?.vz ?? 0,
           isSprinting: prt?.isSprinting ?? false,
           isSliding: Boolean(p?.isSliding),
+          isStealthed: now < (prt?.stealthUntil ?? 0),
         };
       },
       (target, dmg) => {
@@ -1157,8 +1714,353 @@ export class RaidRoom extends Room<RaidState> {
   }
 
   private syncCarriedSprite(player: PlayerSchema): void {
-    const firstSprite = player.backpack.find((i) => i.category === 'sprite');
-    player.carriedSpriteType = firstSprite ? firstSprite.spriteType : '';
+    const awakeSprite = player.backpack.find(
+      (i) => i.category === 'sprite' && i.cooldownRemaining <= 0,
+    );
+    const chosen = awakeSprite ?? player.backpack.find((i) => i.category === 'sprite');
+    player.carriedSpriteType = chosen ? chosen.spriteType : '';
+    player.carriedSpriteSleeping = Boolean(chosen && chosen.cooldownRemaining > 0);
+  }
+
+  /**
+   * Atualiza cooldown e IA dos Sprites no mundo:
+   * - Dormindo: permanece imóvel em descanso ('sleep').
+   * - Foge ('flee'): corre para longe de entidades ativas próximas (contornando paredes).
+   * - Atraído ('attract'): vai até entidades próximas e orbita curioso ao redor.
+   */
+  public updateWorldSprites(dtSec: number): void {
+    const activeEntities: Array<{ x: number; z: number }> = [];
+    this.state.entities.forEach((ent) => {
+      if (ent.hp > 0 && ent.state !== 'stunned') {
+        activeEntities.push({ x: ent.x, z: ent.z });
+      }
+    });
+
+    this.state.worldItems.forEach((item) => {
+      if (!item.isSprite) return;
+
+      if (item.cooldownRemaining > 0) {
+        item.cooldownRemaining = Math.max(0, item.cooldownRemaining - dtSec);
+        if (item.cooldownRemaining > 0) {
+          item.aiState = 'sleep';
+          return;
+        }
+      }
+
+      if (!this.map || activeEntities.length === 0) {
+        item.aiState = 'idle';
+        return;
+      }
+
+      let rt = this.worldSpriteRuntime.get(item.id);
+      if (!rt) {
+        rt = { homeX: item.x, homeZ: item.z };
+        this.worldSpriteRuntime.set(item.id, rt);
+      }
+
+      const behavior = LOOT_CATALOG[item.catalogId]?.spriteBehavior ?? 'flee';
+      const detectRadius = behavior === 'flee' ? 13.5 : 14.5;
+
+      let nearest: { x: number; z: number } | null = null;
+      let nearestDist = Infinity;
+      for (const ent of activeEntities) {
+        const d = Math.hypot(ent.x - item.x, ent.z - item.z);
+        if (d < detectRadius && d < nearestDist) {
+          nearestDist = d;
+          nearest = ent;
+        }
+      }
+
+      if (!nearest) {
+        item.aiState = 'idle';
+        return;
+      }
+
+      const dxToEnt = nearest.x - item.x;
+      const dzToEnt = nearest.z - item.z;
+      const invD = 1 / Math.max(0.001, nearestDist);
+      const dirToEntX = dxToEnt * invD;
+      const dirToEntZ = dzToEnt * invD;
+
+      if (behavior === 'flee') {
+        let moveX = -dirToEntX;
+        let moveZ = -dirToEntZ;
+
+        // Leash suave para não fugir para fora da área/tempestade
+        const homeDx = rt.homeX - item.x;
+        const homeDz = rt.homeZ - item.z;
+        const homeDist = Math.hypot(homeDx, homeDz);
+        if (homeDist > 20) {
+          moveX = moveX * 0.65 + (homeDx / homeDist) * 0.35;
+          moveZ = moveZ * 0.65 + (homeDz / homeDist) * 0.35;
+          const len = Math.hypot(moveX, moveZ) || 1;
+          moveX /= len;
+          moveZ /= len;
+        }
+
+        const speed =
+          item.spriteType === 'run'
+            ? 5.2
+            : item.spriteType === 'metro' || item.spriteType === 'kitty'
+              ? 4.7
+              : 4.1;
+        const step = speed * dtSec;
+        let best = resolveCircleGridCollision(
+          this.map,
+          item.x + moveX * step,
+          item.z + moveZ * step,
+          0.35,
+        );
+        let bestScore = Math.hypot(best.x - nearest.x, best.z - nearest.z);
+        const moved = Math.hypot(best.x - item.x, best.z - item.z);
+
+        // Se travou na parede, tenta ângulos laterais para contornar o corredor
+        if (moved < step * 0.3) {
+          for (const ang of [1.05, -1.05, 1.85, -1.85]) {
+            const cos = Math.cos(ang);
+            const sin = Math.sin(ang);
+            const rx = moveX * cos - moveZ * sin;
+            const rz = moveX * sin + moveZ * cos;
+            const cand = resolveCircleGridCollision(
+              this.map,
+              item.x + rx * step,
+              item.z + rz * step,
+              0.35,
+            );
+            const score = Math.hypot(cand.x - nearest.x, cand.z - nearest.z);
+            if (score > bestScore && Math.hypot(cand.x - item.x, cand.z - item.z) > moved) {
+              best = cand;
+              bestScore = score;
+            }
+          }
+        }
+
+        item.x = best.x;
+        item.z = best.z;
+        item.aiState = 'flee';
+      } else {
+        // Atraído por entidades: aproxima-se e orbita curioso a ~2.6m
+        let moveX = dirToEntX;
+        let moveZ = dirToEntZ;
+        let speed = 3.7;
+        if (nearestDist <= 2.7) {
+          moveX = -dirToEntZ;
+          moveZ = dirToEntX;
+          speed = 2.5;
+        }
+        const next = resolveCircleGridCollision(
+          this.map,
+          item.x + moveX * speed * dtSec,
+          item.z + moveZ * speed * dtSec,
+          0.35,
+        );
+        item.x = next.x;
+        item.z = next.z;
+        item.aiState = 'attract';
+      }
+    });
+  }
+
+  private handleReloadComplete(client: Client): void {
+    const player = this.state.players.get(client.sessionId);
+    if (!player || !player.alive || player.extracted) return;
+    const weapon = WEAPONS[(player.weaponId as WeaponId) || 'pistol'];
+    const missing = Math.max(0, weapon.magSize - player.ammo);
+    if (missing <= 0 || player.reserveAmmo <= 0) return;
+    const load = Math.min(missing, player.reserveAmmo);
+    player.ammo += load;
+    player.reserveAmmo -= load;
+  }
+
+  private spawnAmmoBoxes(seed: number): void {
+    const rng = mulberry32(seed ^ 0xa330c1);
+    const size = this.map.size;
+    const walkable: Array<{ gx: number; gz: number }> = [];
+    for (let gz = 2; gz < size - 2; gz++) {
+      for (let gx = 2; gx < size - 2; gx++) {
+        if (this.map.walls[gz * size + gx] === 0) {
+          walkable.push({ gx, gz });
+        }
+      }
+    }
+    if (walkable.length === 0) return;
+
+    const placed: Array<{ gx: number; gz: number }> = [];
+    const targetCount = 26;
+    let guard = 0;
+    while (placed.length < targetCount && guard < 1200) {
+      guard++;
+      const c = walkable[Math.floor(rng() * walkable.length)];
+      if (placed.some((p) => Math.hypot(p.gx - c.gx, p.gz - c.gz) < 16)) continue;
+      placed.push(c);
+      const wPos = gridToWorld(c.gx, c.gz, this.map.cellSize);
+      const item = new WorldItemSchema();
+      item.id = `wammo_${++this.itemSeq}`;
+      item.kind = 'ammo';
+      item.catalogId = 'ammo_box';
+      item.x = wPos.x;
+      item.z = wPos.z;
+      this.state.worldItems.set(item.id, item);
+    }
+  }
+
+  private getZoneAtWorld(x: number, z: number): BackroomsZone {
+    if (!this.map) return 0;
+    const g = worldToGrid(x, z, this.map.cellSize);
+    const gx = Math.max(0, Math.min(this.map.size - 1, g.gx));
+    const gz = Math.max(0, Math.min(this.map.size - 1, g.gz));
+    return this.map.zones[gz * this.map.size + gx] as BackroomsZone;
+  }
+
+  private ensureZoneWalkableCache(): Map<BackroomsZone, Array<{ gx: number; gz: number }>> {
+    if (this.zoneWalkableCache) return this.zoneWalkableCache;
+    const cache = new Map<BackroomsZone, Array<{ gx: number; gz: number }>>();
+    const size = this.map.size;
+    for (let gz = 2; gz < size - 2; gz++) {
+      for (let gx = 2; gx < size - 2; gx++) {
+        const idx = gz * size + gx;
+        if (this.map.walls[idx] !== 0) continue;
+        const z = this.map.zones[idx] as BackroomsZone;
+        let arr = cache.get(z);
+        if (!arr) {
+          arr = [];
+          cache.set(z, arr);
+        }
+        arr.push({ gx, gz });
+      }
+    }
+    this.zoneWalkableCache = cache;
+    return cache;
+  }
+
+  public scheduleEntityRespawn(kind: EntityKind, zone: BackroomsZone, now: number): void {
+    if (!this.pendingEntityRespawns) this.pendingEntityRespawns = [];
+    this.pendingEntityRespawns.push({
+      kind,
+      zone,
+      respawnAt: now + 26000 + Math.random() * 14000,
+    });
+  }
+
+  public scheduleLootRespawn(
+    kind: 'loot' | 'ammo',
+    catalogId: string,
+    zone: BackroomsZone,
+    now: number,
+  ): void {
+    if (!this.pendingLootRespawns) this.pendingLootRespawns = [];
+    const delayMs = kind === 'ammo' ? 28000 + Math.random() * 14000 : 36000 + Math.random() * 20000;
+    this.pendingLootRespawns.push({
+      kind,
+      catalogId,
+      zone,
+      respawnAt: now + delayMs,
+    });
+  }
+
+  /**
+   * Encontra um ponto caminhável na zona onde NENHUM jogador vivo está por perto
+   * e NENHUM jogador possui linha de visão direta (castRayGrid bloqueado por parede).
+   */
+  public findHiddenRespawnPoint(
+    zone: BackroomsZone,
+    minPlayerDist: number,
+    minEntityDist = 0,
+  ): { x: number; z: number } | null {
+    if (!this.map) return null;
+    const cache = this.ensureZoneWalkableCache();
+    const pool = cache.get(zone) ?? cache.get(0) ?? [];
+    if (pool.length === 0) return null;
+
+    const alivePlayers: PlayerSchema[] = [];
+    this.state.players.forEach((p) => {
+      if (p.alive && !p.extracted) alivePlayers.push(p);
+    });
+
+    for (let attempt = 0; attempt < 90; attempt++) {
+      const cand = pool[Math.floor(Math.random() * pool.length)];
+      const pos = gridToWorld(cand.gx, cand.gz, this.map.cellSize);
+
+      let hiddenFromAll = true;
+      for (const p of alivePlayers) {
+        const dx = pos.x - p.x;
+        const dz = pos.z - p.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < minPlayerDist) {
+          hiddenFromAll = false;
+          break;
+        }
+        // Até 56m de distância, exige parede obstruindo a linha de visão!
+        if (dist < 56) {
+          const ray = castRayGrid(this.map, p.x, p.z, dx / dist, dz / dist, dist - 0.35, 0.2);
+          if (!ray.hit) {
+            hiddenFromAll = false;
+            break;
+          }
+        }
+      }
+      if (!hiddenFromAll) continue;
+
+      if (minEntityDist > 0) {
+        let tooCloseToEntity = false;
+        this.state.entities.forEach((ent) => {
+          if (Math.hypot(ent.x - pos.x, ent.z - pos.z) < minEntityDist) {
+            tooCloseToEntity = true;
+          }
+        });
+        if (tooCloseToEntity) continue;
+      }
+
+      return pos;
+    }
+
+    return null;
+  }
+
+  public processPendingRespawns(now: number): void {
+    if (!this.map) return;
+
+    if (this.pendingEntityRespawns && this.pendingEntityRespawns.length > 0) {
+      for (let i = this.pendingEntityRespawns.length - 1; i >= 0; i--) {
+        const job = this.pendingEntityRespawns[i];
+        if (!job || now < job.respawnAt) continue;
+        const pos = this.findHiddenRespawnPoint(job.zone, 24, 14);
+        if (!pos) {
+          job.respawnAt = now + 4500;
+          continue;
+        }
+        this.entityRespawnSeq = (this.entityRespawnSeq ?? 0) + 1;
+        this.entityManager.spawnSingleEntity(
+          this.state,
+          `ent_resp_${this.entityRespawnSeq}`,
+          job.kind,
+          pos.x,
+          pos.z,
+          this.entityRespawnSeq,
+        );
+        this.pendingEntityRespawns.splice(i, 1);
+      }
+    }
+
+    if (this.pendingLootRespawns && this.pendingLootRespawns.length > 0) {
+      for (let i = this.pendingLootRespawns.length - 1; i >= 0; i--) {
+        const job = this.pendingLootRespawns[i];
+        if (!job || now < job.respawnAt) continue;
+        const pos = this.findHiddenRespawnPoint(job.zone, 18, 0);
+        if (!pos) {
+          job.respawnAt = now + 4500;
+          continue;
+        }
+        const item = new WorldItemSchema();
+        item.id = `${job.kind === 'ammo' ? 'wammo' : 'witem'}_resp_${++this.itemSeq}`;
+        item.kind = job.kind;
+        item.catalogId = job.catalogId;
+        item.x = pos.x;
+        item.z = pos.z;
+        this.state.worldItems.set(item.id, item);
+        this.pendingLootRespawns.splice(i, 1);
+      }
+    }
   }
 
   private toBackpackSchema(dto: BackpackItemDTO): BackpackItemSchema {
@@ -1171,6 +2073,8 @@ export class RaidRoom extends Room<RaidState> {
     s.category = dto.category;
     s.rarity = dto.rarity;
     s.spriteType = dto.spriteType ?? '';
+    s.cooldownRemaining = dto.cooldownRemaining ?? 0;
+    s.cooldownTotal = dto.cooldownTotal ?? 0;
     return s;
   }
 

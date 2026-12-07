@@ -10,6 +10,7 @@ import {
   worldToGrid,
   ZONE_ARCHITECTURE,
   type BackroomsMap,
+  type BackroomsZone,
   type BackpackItemDTO,
   type EntityKind,
   type Rarity,
@@ -26,6 +27,7 @@ import {
   ZONE_LIGHT_PRESETS,
 } from './CombatFx.js';
 import {
+  buildWeapon3D,
   createEntityRig,
   createPlayerRig,
   createWorldPickupRig,
@@ -36,6 +38,7 @@ import {
 } from './ModelRegistry.js';
 import { PlayerController } from './PlayerController.js';
 import { PS1Renderer } from './PS1Renderer.js';
+import { PsychologicalHorrorDirector } from './PsychologicalHorrorDirector.js';
 
 interface TrackedPlayer {
   rig: PlayerRig;
@@ -59,26 +62,34 @@ interface TrackedEntity {
   bleedTimer: number;
   bleedDropAcc: number;
   hitFlinch: number;
+  farUpdateAcc: number;
 }
 
 export class GameEngine {
   private ps1: PS1Renderer;
   private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.12, 150);
-  // Lanterna tática forte saindo direto da arma/protagonista + luz de rebote curta
-  private flashlight = new THREE.SpotLight(0xfff6dc, 42, 46, Math.PI / 3.7, 0.42, 1.15);
+  private camera = new THREE.PerspectiveCamera(74, window.innerWidth / window.innerHeight, 0.08, 150);
+  private fpWeaponPivot = new THREE.Group();
+  private fpWeaponMesh: THREE.Group | null = null;
+  private fpWeaponKey = '';
+  private fpRecoilKick = 0;
+  private closestAggressiveDist = Infinity;
+  private closestAnyEntityDist = Infinity;
+  // Lanterna tática forte saindo direto da arma/protagonista + luz de rebote curta (essencial no breu!)
+  private flashlight = new THREE.SpotLight(0xfff6dc, 56, 54, Math.PI / 3.8, 0.44, 1.08);
   private flashlightTarget = new THREE.Object3D();
-  private flashlightBounce = new THREE.PointLight(0xfff4d4, 3.2, 9, 1.4);
-  private flickerLight = new THREE.PointLight(0xfff2be, 2.2, 16, 1.8);
+  private flashlightBounce = new THREE.PointLight(0xfff4d4, 3.6, 10, 1.35);
+  private flickerLight = new THREE.PointLight(0xfff2be, 1.4, 14, 1.9);
   // Luz dinâmica reutilizável ÚNICA para entidade/rádio mais próximo (elimina recompilação de shaders!)
   private accentLight = new THREE.PointLight(0xffb454, 0, 10, 1.6);
-  private hemiLight = new THREE.HemisphereLight(0xfff4cc, 0x3b3422, 1.1);
-  private dirLight = new THREE.DirectionalLight(0xfff2d0, 0.68);
-  private fillLight = new THREE.DirectionalLight(0xcbd5e1, 0.3);
+  private hemiLight = new THREE.HemisphereLight(0xd9c88b, 0x1e1a0d, 0.52);
+  private dirLight = new THREE.DirectionalLight(0xfff2d0, 0.28);
+  private fillLight = new THREE.DirectionalLight(0x94a3b8, 0.12);
   private audio = new AudioEngine();
   private controller: PlayerController;
   private builder: BackroomsBuilder | null = null;
   private map: BackroomsMap | null = null;
+  private psychHorror: PsychologicalHorrorDirector;
 
   private room: RaidConnection | null = null;
 
@@ -106,8 +117,16 @@ export class GameEngine {
   private lastShotAt = 0;
   private muzzleLightUntil = 0;
   private trackedWeaponKey = '';
-  private currentAmmo = 12;
+  private currentAmmo = 10;
+  private reserveAmmo = 20;
   private reloadUntil = 0;
+  private lastNoAmmoToastAt = 0;
+  private lastHeavyBreathAt = 0;
+  private lastChaseZoomAt = 0;
+  private localBlackoutElapsed = -1;
+  private localBlackoutDuration = 6.4;
+  private localBlackoutCooldownUntil = 0;
+  private localBlackoutPopped = false;
   private crosshairBloom = 0;
   private lastLocalMoveX = 0;
   private lastLocalMoveZ = 0;
@@ -127,6 +146,19 @@ export class GameEngine {
   private entityVocalCooldowns = new Map<string, number>();
   private entityPrevStates = new Map<string, string>();
   private entityStepAccum = new Map<string, number>();
+  private bloodFxLevel = 0;
+  private clawSlashLevel = 0;
+  private terrorFxPulse = 0;
+  private flashbangLevel = 0;
+  private weaponJammedUntil = 0;
+  private lastStaticSfxAt = 0;
+  private lastWhisperSfxAt = 0;
+  private lastMaloBreathSfxAt = 0;
+  private lastTerrorStingAt = 0;
+  private lastTinnitusSfxAt = 0;
+  private lastGlitchSfxAt = 0;
+  private lastDryFireSfxAt = 0;
+  private lastEncounterUiPushAt = 0;
   private fpsCounter = { frames: 0, lastReset: performance.now(), value: 60 };
   private disposed = false;
 
@@ -141,12 +173,15 @@ export class GameEngine {
     this.scene.background = new THREE.Color(0x2e2814);
     this.fx = new CombatFxPool(this.scene);
     this.deaths = new EntityDeathController(this.scene, this.fx);
+    this.psychHorror = new PsychologicalHorrorDirector();
 
     // Iluminação natural liminal equilibrada (adaptada dinamicamente por zona!)
     this.dirLight.position.set(18, 34, 14);
     this.fillLight.position.set(-16, 20, -18);
     this.scene.add(this.hemiLight, this.dirLight, this.fillLight);
 
+    this.scene.add(this.camera);
+    this.camera.add(this.fpWeaponPivot);
     this.scene.add(this.flashlight);
     this.scene.add(this.flashlightTarget);
     this.scene.add(this.flashlightBounce);
@@ -166,6 +201,11 @@ export class GameEngine {
         this.audio.playFlashlightToggle(on);
         useGameStore.getState().updateHud({ flashlightOn: on });
       },
+      onToggleCameraMode: (mode) => {
+        useGameStore
+          .getState()
+          .pushToast('info', mode === 'first' ? 'Câmera: 1ª Pessoa [V]' : 'Câmera: 3ª Pessoa [V]');
+      },
       onPointerLockChange: (locked) => {
         useGameStore.getState().updateHud({ pointerLocked: locked });
       },
@@ -174,13 +214,26 @@ export class GameEngine {
     window.addEventListener('resize', this.handleResize);
   }
 
+  private getZoneAtWorld(x: number, z: number): BackroomsZone {
+    if (!this.map) return 0;
+    const gPos = worldToGrid(x, z, this.map.cellSize);
+    const gx = Math.max(0, Math.min(this.map.size - 1, gPos.gx));
+    const gz = Math.max(0, Math.min(this.map.size - 1, gPos.gz));
+    return this.map.zones[gz * this.map.size + gx] as BackroomsZone;
+  }
+
   private handleResize = (): void => {
     this.camera.aspect = window.innerWidth / window.innerHeight;
     this.camera.updateProjectionMatrix();
     this.ps1.resize();
   };
 
-  async connect(nickname: string, suitColor: string, soloMode: boolean): Promise<void> {
+  async connect(
+    nickname: string,
+    suitColor: string,
+    soloMode: boolean,
+    starterSpriteId?: string,
+  ): Promise<void> {
     const store = useGameStore.getState();
     store.setConnecting(true, null);
     this.audio.unlock();
@@ -188,7 +241,12 @@ export class GameEngine {
     try {
       // Pré-carrega todos os modelos 3D reais (.glb) antes de spawnar jogadores e monstros
       await preloadAllModels();
-      const room = await RaidConnection.join({ nickname, suitColor, soloMode });
+      const room = await RaidConnection.join({
+        nickname,
+        suitColor,
+        soloMode,
+        starterSpriteId,
+      });
       this.room = room;
       store.updateHud({ playerId: room.sessionId });
 
@@ -240,6 +298,29 @@ export class GameEngine {
         this.tmpVecA.set(fx.x, 1.2, fx.z);
         this.tmpVecB.set(fx.x + 4, 1.5, fx.z);
         this.fx.spawnTracer(this.tmpVecA, this.tmpVecB, 0xfde047);
+      });
+
+      room.onMessage('pvp_effect', (fx) => {
+        if (fx.kind === 'flashbang') {
+          this.flashbangLevel = 1.0;
+          this.audio.playEncounterFx('fx_tinnitus', 0.65);
+        } else if (fx.kind === 'jammed') {
+          this.weaponJammedUntil = performance.now() + (fx.durationMs ?? 3000);
+          this.controller.flashlightOn = false;
+          this.flashlight.visible = false;
+          this.flashlightBounce.visible = false;
+          useGameStore.getState().updateHud({ flashlightOn: false });
+          this.terrorFxPulse = Math.max(this.terrorFxPulse, 0.8);
+          this.audio.playEncounterFx('fx_camera_glitch', 0.65);
+          this.audio.playDryFire();
+        } else if (fx.kind === 'baited') {
+          this.terrorFxPulse = 1.0;
+          this.controller.triggerChaseZoom();
+          this.audio.playEncounterFx('fx_chase_sting', 0.68);
+        } else if (fx.kind === 'siphoned') {
+          this.bloodFxLevel = Math.min(1, this.bloodFxLevel + 0.9);
+          this.audio.playEncounterFx('fx_claw_screen', 0.54);
+        }
       });
 
       room.onMessage('entity_hit', (hit) => {
@@ -339,18 +420,37 @@ export class GameEngine {
   public activateSpriteById(instanceId: string): void {
     const bp = useGameStore.getState().backpack;
     const item = bp.find((i) => i.instanceId === instanceId);
+    if (item && (item.cooldownRemaining ?? 0) > 0) {
+      useGameStore
+        .getState()
+        .pushToast(
+          'warning',
+          `${item.name} está dormindo (${Math.ceil(item.cooldownRemaining!)}s para acordar).`,
+        );
+      return;
+    }
     this.audio.playSpriteActivate(item?.spriteType);
     this.room?.send('activate_sprite', { instanceId });
   }
 
   private activateFirstSprite(): void {
     const bp = useGameStore.getState().backpack;
-    const first = bp.find((i) => i.category === 'sprite');
-    if (!first) {
-      useGameStore.getState().pushToast('warning', 'Nenhum Sprite na mochila para ativar.');
+    const awake = bp.find((i) => i.category === 'sprite' && (i.cooldownRemaining ?? 0) <= 0);
+    if (!awake) {
+      const sleeping = bp.find((i) => i.category === 'sprite');
+      if (sleeping) {
+        useGameStore
+          .getState()
+          .pushToast(
+            'warning',
+            `${sleeping.name} está dormindo (${Math.ceil(sleeping.cooldownRemaining ?? 0)}s).`,
+          );
+      } else {
+        useGameStore.getState().pushToast('warning', 'Nenhum Sprite na mochila para ativar.');
+      }
       return;
     }
-    this.activateSpriteById(first.instanceId);
+    this.activateSpriteById(awake.instanceId);
   }
 
   private toggleScanner(): void {
@@ -390,7 +490,9 @@ export class GameEngine {
 
     if (store.nearbyLoot.length > 0) {
       const target = store.nearbyLoot[0];
-      if (target.spriteType) {
+      if (target.kind === 'ammo') {
+        this.audio.playAmmoPickup();
+      } else if (target.spriteType) {
         this.audio.playSpriteChirp();
       } else if (LOOT_CATALOG[target.catalogId]?.isRadio) {
         this.audio.playRadioPickup();
@@ -425,7 +527,24 @@ export class GameEngine {
           const input = this.controller.sampleInput();
           this.lastLocalMoveX = input.moveX;
           this.lastLocalMoveZ = input.moveZ;
-          this.controller.predictStep(this.map, input, dtSec, me.stamina);
+
+          let bpWeight = 0;
+          if (me.backpack) {
+            for (const bp of me.backpack) bpWeight += bp.weight || 0;
+          }
+          const overWeight = Math.max(0, bpWeight - (me.backpackCapacity || GAME_CONSTANTS.BACKPACK_CAPACITY));
+          const overloadRatio =
+            overWeight > 0 ? Math.min(1, overWeight / GAME_CONSTANTS.BACKPACK_MAX_OVERLOAD_EXTRA) : 0;
+          const isReloadingNow = this.reloadUntil > 0;
+
+          this.controller.predictStep(
+            this.map,
+            input,
+            dtSec,
+            me.stamina,
+            overloadRatio,
+            isReloadingNow,
+          );
 
           const drift = Math.hypot(me.x - this.controller.x, me.z - this.controller.z);
           if (drift > 2.2) {
@@ -443,39 +562,67 @@ export class GameEngine {
               moveX: input.moveX,
               moveZ: input.moveZ,
               yaw: input.yaw,
-              sprint: input.sprint && !input.ads,
+              sprint: input.sprint && !input.ads && !isReloadingNow,
               jump: input.jump,
               slide: input.slide,
               flashlightOn: this.controller.flashlightOn,
+              reloading: isReloadingNow,
             });
           }
 
-          // Sincroniza carregador quando troca de arma + finaliza recarga automática
+          // Sincroniza carregador e munição reserva autoritativa do servidor + recarga sob pressão
           const equippedId = (me.weaponId as WeaponId) || 'pistol';
           const wDef = WEAPONS[equippedId];
           const wKey = `${equippedId}:${me.weaponRarity || 'common'}`;
+          if (typeof me.reserveAmmo === 'number') {
+            this.reserveAmmo = me.reserveAmmo;
+          }
           if (wKey !== this.trackedWeaponKey) {
             this.trackedWeaponKey = wKey;
-            this.currentAmmo = wDef.magSize;
+            this.currentAmmo = typeof me.ammo === 'number' ? me.ammo : wDef.magSize;
             this.reloadUntil = 0;
+          } else if (this.reloadUntil === 0 && typeof me.ammo === 'number' && now - this.lastShotAt > 260) {
+            this.currentAmmo = me.ammo;
           }
           if (this.reloadUntil > 0 && now >= this.reloadUntil) {
             this.reloadUntil = 0;
-            this.currentAmmo = wDef.magSize;
-            this.audio.playPickup();
+            const load = Math.min(wDef.magSize - this.currentAmmo, this.reserveAmmo);
+            if (load > 0) {
+              this.currentAmmo += load;
+              this.reserveAmmo = Math.max(0, this.reserveAmmo - load);
+              this.room.send('reload_complete', {});
+              this.audio.playAmmoPickup();
+            }
           }
           this.crosshairBloom = Math.max(0, this.crosshairBloom - dtSec * 3.8);
 
           // Atualiza câmera e zona ANTES do disparo para que mira e ponta do cano estejam 100% sincronizados!
-          const gPos = worldToGrid(this.controller.x, this.controller.z, this.map.cellSize);
-          const zone = getZoneAtGrid(gPos.gx, gPos.gz, this.map.size);
+          const zone = this.getZoneAtWorld(this.controller.x, this.controller.z);
           const zoneArch = ZONE_ARCHITECTURE[zone];
           const maxCamY = zoneArch.openSky ? 7.5 : zoneArch.wallHeight - 0.36;
-          this.controller.updateOverShoulderCamera(this.camera, this.map, maxCamY);
+          this.controller.updateOverShoulderCamera(this.camera, this.map, maxCamY, timeSec, dtSec);
+          this.ps1.setChasePulse(this.controller.getChasePulse());
+          this.updateFirstPersonWeapon(equippedId, (me.weaponRarity || 'common') as Rarity, dtSec, timeSec);
 
           if (input.firing && this.reloadUntil === 0) {
-            if (this.currentAmmo <= 0) {
-              this.triggerWeaponReload(wDef.reloadMs, now);
+            if (now < this.weaponJammedUntil) {
+              if (now - this.lastDryFireSfxAt > 280) {
+                this.lastDryFireSfxAt = now;
+                this.audio.playDryFire();
+              }
+            } else if (this.currentAmmo <= 0) {
+              if (now - this.lastDryFireSfxAt > 300) {
+                this.lastDryFireSfxAt = now;
+                this.audio.playDryFire();
+              }
+              if (this.reserveAmmo > 0) {
+                this.triggerWeaponReload(wDef.reloadMs, now);
+              } else if (now - this.lastNoAmmoToastAt > 2600) {
+                this.lastNoAmmoToastAt = now;
+                useGameStore
+                  .getState()
+                  .pushToast('warning', 'Sem munição! Procure caixas de munição ou fuja!');
+              }
             } else if (now - this.lastShotAt >= wDef.fireRateMs) {
               this.lastShotAt = now;
               this.currentAmmo = Math.max(0, this.currentAmmo - 1);
@@ -484,8 +631,16 @@ export class GameEngine {
               this.camera.getWorldDirection(this.tmpVecA);
 
               // Sincroniza posição/rotação/mira do protagonista ANTES de ler a ponta exata do cano
+              this.fpRecoilKick = Math.min(1, this.fpRecoilKick + (wDef.id === 'shotgun' ? 0.95 : 0.45));
               const myEntry = this.playerRigs.get(this.room.sessionId);
-              if (myEntry) {
+              if (this.controller.cameraMode === 'first') {
+                this.camera.updateMatrixWorld(true);
+                this.tmpVecD.set(this.controller.ads ? 0.0 : 0.16, -0.14, -0.58).applyMatrix4(this.camera.matrixWorld);
+                this.tmpVecE.set(0.22, -0.16, -0.34).applyMatrix4(this.camera.matrixWorld);
+                const rX = Math.cos(this.controller.yaw);
+                const rZ = -Math.sin(this.controller.yaw);
+                this.fx.spawnShellCasing(this.tmpVecE, rX, rZ, wDef.id === 'shotgun');
+              } else if (myEntry) {
                 myEntry.rig.root.position.set(this.controller.x, this.controller.y, this.controller.z);
                 myEntry.rig.root.rotation.y = this.controller.yaw;
                 myEntry.rig.triggerRecoil(wDef.id);
@@ -579,8 +734,8 @@ export class GameEngine {
                 }
               }
 
-              // Recarga automática ao esvaziar o pente
-              if (this.currentAmmo <= 0) {
+              // Recarga automática ao esvaziar o pente (se houver munição reserva!)
+              if (this.currentAmmo <= 0 && this.reserveAmmo > 0) {
                 this.triggerWeaponReload(wDef.reloadMs, now);
               }
             }
@@ -600,9 +755,82 @@ export class GameEngine {
             0,
           );
 
-          this.ps1.updateZoneAtmosphere(this.scene, zone, state.phase === 'blackout', timeSec);
+          // Apagão localizado de sala + estouro de fluorescentes quando uma entidade entra por perto!
+          let localBlackoutFactor = 0;
+          let localLightMul = 1;
+          if (
+            !zoneArch.openSky &&
+            state.phase !== 'blackout' &&
+            this.localBlackoutElapsed < 0 &&
+            now >= this.localBlackoutCooldownUntil &&
+            this.closestAnyEntityDist < 16.5
+          ) {
+            this.localBlackoutElapsed = 0;
+            this.localBlackoutDuration = 5.4 + Math.random() * 2.6;
+            this.localBlackoutPopped = false;
+          }
+          if (this.localBlackoutElapsed >= 0) {
+            if (zoneArch.openSky || state.phase === 'blackout') {
+              this.localBlackoutElapsed = -1;
+            } else {
+              this.localBlackoutElapsed += dtSec;
+              const t = this.localBlackoutElapsed;
+              const dur = this.localBlackoutDuration;
+              if (t < 0.75) {
+                const strobe = Math.sin(t * 72) * Math.cos(t * 31) > 0.05 ? 1.05 : 0.14;
+                localLightMul = strobe;
+                localBlackoutFactor = strobe < 0.5 ? 0.55 : 0.08;
+              } else if (t < dur - 0.75) {
+                if (!this.localBlackoutPopped) {
+                  this.localBlackoutPopped = true;
+                  const ceilY = Math.min(4.6, zoneArch.wallHeight - 0.12);
+                  this.audio.playLocalBulbBlackout(this.controller.x, ceilY, this.controller.z);
+                  this.tmpVecE.set(
+                    this.controller.x + this.tmpVecA.x * 2.2,
+                    ceilY,
+                    this.controller.z + this.tmpVecA.z * 2.2,
+                  );
+                  this.fx.spawnImpact(this.tmpVecE, false);
+                }
+                localLightMul = 0.06;
+                localBlackoutFactor = 1.0;
+              } else if (t < dur) {
+                const rec = (t - (dur - 0.75)) / 0.75;
+                const stutter = Math.sin(t * 58) > -0.15 ? 0.35 + rec * 0.65 : 0.12;
+                localLightMul = stutter;
+                localBlackoutFactor = 1 - stutter;
+              } else {
+                this.localBlackoutElapsed = -1;
+                this.localBlackoutCooldownUntil = now + 22000 + Math.random() * 14000;
+              }
+            }
+          }
 
-          // Foley de movimento: passos por tipo de piso, slide e aterrissagem
+          this.ps1.updateZoneAtmosphere(
+            this.scene,
+            zone,
+            state.phase === 'blackout',
+            timeSec,
+            localBlackoutFactor,
+          );
+          this.builder?.setCeilingLightFactor(
+            zone,
+            state.phase === 'blackout' ? 0.05 : localLightMul,
+          );
+
+          // Passos distantes ultra-sutis ao fundo (sem alucinações visuais ou batidas falsas!)
+          this.psychHorror.update(
+            now,
+            dtSec,
+            timeSec,
+            this.map,
+            this.audio,
+            this.controller.x,
+            this.controller.z,
+            this.closestAggressiveDist,
+          );
+
+          // Foley de movimento: passos por tipo de piso, slide e aterrissagem (mais pesados em sobrepeso!)
           if (!this.hasFootOrigin) {
             this.prevFootX = this.controller.x;
             this.prevFootZ = this.controller.z;
@@ -626,11 +854,17 @@ export class GameEngine {
 
           if (this.controller.isGrounded && !this.controller.isSliding && movedDist > 0.002) {
             this.stepDistAccum += movedDist;
-            const stride = this.controller.isSprinting ? 2.45 : 2.05;
+            const stride = overWeight > 0 ? 1.85 : this.controller.isSprinting ? 2.45 : 2.05;
             if (this.stepDistAccum >= stride) {
               this.stepDistAccum = 0;
-              this.audio.playFootstep(zone, this.controller.isSprinting);
+              this.audio.playFootstep(zone, this.controller.isSprinting, overWeight > 0);
             }
+          }
+
+          // Respiração pesada ofegante quando carregando mais peso do que a mochila aguenta!
+          if (overWeight > 0 && movedDist > 0.01 && now - this.lastHeavyBreathAt > 6800) {
+            this.lastHeavyBreathAt = now;
+            this.audio.playEncounterFx('fx_heavy_breath', 0.36 + overloadRatio * 0.22);
           }
 
           // Feedback visceral de dano recebido (distingue escudo absorvendo, escudo quebrando e dano na vida!)
@@ -641,6 +875,16 @@ export class GameEngine {
               this.lastHurtSfxAt = now;
               const shieldBroke = this.prevShield > 0.5 && me.shield <= 0.5;
               this.audio.playPlayerHurt(shieldBroke, hitHp);
+              if (hitHp) {
+                const hpLoss = this.prevHp - me.hp;
+                this.bloodFxLevel = Math.min(1, this.bloodFxLevel + 0.85);
+                this.clawSlashLevel = 1.0;
+                this.audio.playEncounterFx('fx_claw_screen', 0.56);
+                if ((hpLoss >= 22 || me.hp <= 28) && now - this.lastTinnitusSfxAt > 9000) {
+                  this.lastTinnitusSfxAt = now;
+                  this.audio.playEncounterFx('fx_tinnitus', 0.42);
+                }
+              }
             }
           }
           this.prevHp = me.hp;
@@ -652,60 +896,81 @@ export class GameEngine {
             this.audio.playStaminaGasp();
           }
 
-          // Iluminação natural por zona (suavemente interpolada para cada ambiente das Backrooms!)
+          // Iluminação sombria por zona + corte dinâmico em apagões localizados de sala!
           const lp =
             state.phase === 'blackout'
               ? BLACKOUT_LIGHT_PRESET
               : ZONE_LIGHT_PRESETS[zone] ?? ZONE_LIGHT_PRESETS[0];
           this.tmpSkyCol.setHex(lp.sky);
           this.tmpGroundCol.setHex(lp.ground);
+          const targetHemi =
+            state.phase === 'blackout'
+              ? lp.hemi
+              : THREE.MathUtils.lerp(BLACKOUT_LIGHT_PRESET.hemi, lp.hemi, localLightMul);
+          const targetDir =
+            state.phase === 'blackout'
+              ? lp.dir
+              : THREE.MathUtils.lerp(BLACKOUT_LIGHT_PRESET.dir, lp.dir, localLightMul);
+          const lightRate = localBlackoutFactor > 0.05 ? 0.24 : 0.06;
           this.hemiLight.color.lerp(this.tmpSkyCol, 0.06);
           this.hemiLight.groundColor.lerp(this.tmpGroundCol, 0.06);
-          this.hemiLight.intensity = THREE.MathUtils.lerp(this.hemiLight.intensity, lp.hemi, 0.06);
-          this.dirLight.intensity = THREE.MathUtils.lerp(this.dirLight.intensity, lp.dir, 0.06);
+          this.hemiLight.intensity = THREE.MathUtils.lerp(this.hemiLight.intensity, targetHemi, lightRate);
+          this.dirLight.intensity = THREE.MathUtils.lerp(this.dirLight.intensity, targetDir, lightRate);
 
-          // Luz ambiente superior dinâmica por zona (forte em espaços claros, quase apagada no breu!)
+          // Luz ambiente superior reduzida por zona (apaga quase totalmente em apagões localizados!)
           this.flickerLight.position.set(
             this.controller.x,
             zoneArch.openSky ? 5.2 : Math.min(5.2, zoneArch.wallHeight - 0.35),
             this.controller.z,
           );
           if (state.phase === 'blackout') {
-            this.flickerLight.intensity = 0.2;
+            this.flickerLight.intensity = 0.08;
           } else if (zone === 1) {
-            // Level 1 — The Dead Mall: claraboia clara e fria de shopping vazio
-            this.flickerLight.color.setHex(0xe0f2fe);
-            this.flickerLight.intensity = 3.2;
+            this.flickerLight.color.setHex(0xcbd5e1);
+            this.flickerLight.intensity = 1.05 * localLightMul;
           } else if (zone === 2) {
-            // Level 2 — Pipe Dreams: lâmpada industrial âmbar fraca piscando nos túneis escuros
-            this.flickerLight.color.setHex(0xd97706);
-            const pipeGlitch = Math.sin(timeSec * 19.0) * Math.sin(timeSec * 6.3);
-            this.flickerLight.intensity = pipeGlitch > 0.72 ? 1.25 : 0.45;
+            this.flickerLight.color.setHex(0xfbcfe8);
+            this.flickerLight.intensity = 1.35 * localLightMul;
           } else if (zone === 3) {
-            // Level 37 — Poolrooms: claridade aquática radiante
             this.flickerLight.color.setHex(0xa5f3fc);
-            this.flickerLight.intensity = 3.4;
+            this.flickerLight.intensity = 1.65 * localLightMul;
           } else if (zone === 5) {
-            // Level ! — Run For Your Life: alarme hospitalar vermelho estroboscópico
             this.flickerLight.color.setHex(0xff1e1e);
-            this.flickerLight.intensity = 1.9 + Math.sin(timeSec * 8.5) * 1.5;
+            this.flickerLight.intensity = (1.1 + Math.sin(timeSec * 8.5) * 0.95) * localLightMul;
           } else if (zone === 6) {
-            // Level 94 — Motion (Wheat Field): luz difusa clara de céu aberto
             this.flickerLight.color.setHex(0xf0fdf4);
-            this.flickerLight.intensity = 3.1;
+            this.flickerLight.intensity = 1.85;
           } else if (zone === 7) {
-            // Level 6 — Lights Out: quase breu total, só flashes ocasionais de CRT vermelho!
-            this.flickerLight.color.setHex(0xdc2626);
-            const crtGlitch = Math.sin(timeSec * 29.0) * Math.cos(timeSec * 7.7);
-            this.flickerLight.intensity = crtGlitch > 0.82 ? 1.15 : 0.12;
-          } else if (zone === 8) {
-            // Level 188 — The Courtyard: claridade nublada de pátio aberto
-            this.flickerLight.color.setHex(0xf5f5ee);
-            this.flickerLight.intensity = 3.0;
+            this.flickerLight.color.setHex(Math.sin(timeSec * 3) > 0 ? 0x38bdf8 : 0xf472b6);
+            this.flickerLight.intensity = 1.2 * localLightMul;
+          } else if (zone === 8 || zone === 11) {
+            this.flickerLight.color.setHex(zone === 11 ? 0xdbe2ea : 0xe8e8df);
+            this.flickerLight.intensity = 1.7;
+          } else if (zone === 9) {
+            this.flickerLight.color.setHex(0xdbeafe);
+            this.flickerLight.intensity = 1.2 * localLightMul;
+          } else if (zone === 10) {
+            this.flickerLight.color.setHex(0xfde68a);
+            this.flickerLight.intensity = 0.85 * localLightMul;
+          } else if (zone === 12) {
+            this.flickerLight.color.setHex(0x38bdf8);
+            this.flickerLight.intensity = 0.48;
+          } else if (zone === 13) {
+            this.flickerLight.color.setHex(0xfef9c3);
+            this.flickerLight.intensity = 1.35 * localLightMul;
+          } else if (zone === 14) {
+            this.flickerLight.color.setHex(0xf59e0b);
+            this.flickerLight.intensity = 0.62;
+          } else if (zone === 15) {
+            this.flickerLight.color.setHex(0xfde68a);
+            this.flickerLight.intensity = 1.25 * localLightMul;
+          } else if (zone === 16) {
+            this.flickerLight.color.setHex(0xfff5a8);
+            this.flickerLight.intensity = 1.9;
           } else {
             this.flickerLight.color.setHex(zone === 4 ? 0xffd6eb : 0xfff2c2);
             const glitch = Math.sin(timeSec * 37.0) * Math.sin(timeSec * 11.3);
-            this.flickerLight.intensity = glitch > 0.88 ? 0.65 : 2.4;
+            this.flickerLight.intensity = (glitch > 0.85 ? 0.25 : 1.25) * localLightMul;
           }
           // Pulso breve de clarão do tiro usando a luz já existente (ZERO PointLight novo!)
           if (now < this.muzzleLightUntil) {
@@ -728,7 +993,7 @@ export class GameEngine {
             state.phase === 'blackout',
           );
 
-          if (me.carriedSpriteType && now - this.lastSpriteChirpAt > 10500) {
+          if (me.carriedSpriteType && !me.carriedSpriteSleeping && now - this.lastSpriteChirpAt > 10500) {
             this.lastSpriteChirpAt = now;
             this.audio.playSpriteChirp();
           }
@@ -736,7 +1001,9 @@ export class GameEngine {
 
         this.syncSceneFromState(state, now, timeSec, dtSec);
         if (me && me.alive && !me.extracted) {
-          this.updateFlashlight();
+          this.updateFlashlight(timeSec);
+        } else {
+          this.fpWeaponPivot.visible = false;
         }
         if (now - this.lastHudSyncAt >= 90) {
           this.lastHudSyncAt = now;
@@ -753,12 +1020,63 @@ export class GameEngine {
     this.rafId = requestAnimationFrame(tick);
   }
 
-  private updateFlashlight(): void {
+  private updateFirstPersonWeapon(
+    weaponId: WeaponId,
+    rarity: Rarity,
+    dtSec: number,
+    timeSec: number,
+  ): void {
+    const isFp = this.controller.cameraMode === 'first';
+    this.fpWeaponPivot.visible = isFp;
+    if (!isFp) return;
+
+    const key = `${weaponId}:${rarity}`;
+    if (key !== this.fpWeaponKey) {
+      this.fpWeaponKey = key;
+      if (this.fpWeaponMesh) {
+        this.fpWeaponPivot.remove(this.fpWeaponMesh);
+      }
+      this.fpWeaponMesh = buildWeapon3D(weaponId, rarity);
+      this.fpWeaponPivot.add(this.fpWeaponMesh);
+    }
+
+    this.fpRecoilKick = Math.max(0, this.fpRecoilKick - dtSec * 6.2);
+    const moveRatio = THREE.MathUtils.clamp(
+      this.controller.currentSpeed / GAME_CONSTANTS.SPRINT_SPEED,
+      0,
+      1,
+    );
+    const swayFreq = this.controller.isSprinting ? 11.5 : 7.6;
+    const swayX = Math.cos(timeSec * swayFreq * 0.5) * 0.012 * moveRatio * (this.controller.ads ? 0.25 : 1);
+    const swayY = Math.sin(timeSec * swayFreq) * 0.01 * moveRatio * (this.controller.ads ? 0.25 : 1);
+    const breathY = Math.sin(timeSec * 2.1) * 0.004;
+    const reloadDip = this.reloadUntil > 0 ? -0.14 : 0;
+
+    const targetX = this.controller.ads ? 0.0 : 0.21;
+    const targetY = (this.controller.ads ? -0.15 : -0.21) + reloadDip;
+    const targetZ = (this.controller.ads ? -0.34 : -0.44) + this.fpRecoilKick * 0.085;
+
+    this.fpWeaponPivot.position.set(
+      THREE.MathUtils.lerp(this.fpWeaponPivot.position.x, targetX + swayX, 0.25),
+      THREE.MathUtils.lerp(this.fpWeaponPivot.position.y, targetY + swayY + breathY, 0.25),
+      THREE.MathUtils.lerp(this.fpWeaponPivot.position.z, targetZ, 0.32),
+    );
+    this.fpWeaponPivot.rotation.set(
+      this.fpRecoilKick * 0.16 + (this.reloadUntil > 0 ? -0.45 : 0),
+      this.controller.ads ? 0 : -0.05,
+      this.reloadUntil > 0 ? 0.38 : this.controller.isSprinting && !this.controller.ads ? 0.14 : 0,
+    );
+  }
+
+  private updateFlashlight(timeSec: number): void {
     this.camera.getWorldDirection(this.tmpVecA);
 
-    // Lanterna sai diretamente da ponta da arma / frente do protagonista!
+    // Lanterna sai da arma em 1ª pessoa ou do cano do protagonista em 3ª pessoa
     const myEntry = this.room ? this.playerRigs.get(this.room.sessionId) : undefined;
-    if (myEntry) {
+    if (this.controller.cameraMode === 'first') {
+      this.tmpVecB.set(0.14, -0.12, -0.22).applyMatrix4(this.camera.matrixWorld);
+      this.flashlight.position.copy(this.tmpVecB);
+    } else if (myEntry) {
       myEntry.rig.getMuzzleWorldPosition(this.flashlight.position);
       this.flashlight.position.addScaledVector(this.tmpVecA, 0.12);
     } else {
@@ -772,9 +1090,21 @@ export class GameEngine {
       );
     }
 
+    // Interferência eletromagnética de terror: a lanterna falha/pisca quando um monstro agressivo chega perto!
+    if (this.controller.flashlightOn && this.closestAggressiveDist < 12.0) {
+      const prox = 1 - this.closestAggressiveDist / 12.0;
+      const flickerWave = Math.sin(timeSec * 43.0) * Math.sin(timeSec * 17.3);
+      const dropout = flickerWave > 0.68 - prox * 0.42 ? 0.1 : 1.0;
+      this.flashlight.intensity = 56 * dropout;
+      this.flashlightBounce.intensity = 3.6 * dropout;
+    } else {
+      this.flashlight.intensity = 56;
+      this.flashlightBounce.intensity = 3.6;
+    }
+
     this.flashlightTarget.position.copy(this.camera.position).addScaledVector(this.tmpVecA, 22);
 
-    // Pequeno rebote de luz logo à frente da lanterna para iluminar o protagonista e o corredor próximo
+    // Pequeno rebote de luz logo à frente da lanterna para iluminar o corredor próximo
     this.flashlightBounce.position
       .copy(this.flashlight.position)
       .addScaledVector(this.tmpVecA, 1.4);
@@ -806,9 +1136,11 @@ export class GameEngine {
       }
 
       if (id === myId) {
+        entry.rig.root.visible = this.controller.cameraMode === 'third';
         entry.rig.root.position.set(this.controller.x, this.controller.y, this.controller.z);
         entry.rig.root.rotation.y = this.controller.yaw;
       } else {
+        entry.rig.root.visible = true;
         entry.rig.root.position.x = THREE.MathUtils.lerp(entry.rig.root.position.x, p.x, 0.25);
         entry.rig.root.position.y = THREE.MathUtils.lerp(entry.rig.root.position.y, p.y || 0, 0.28);
         entry.rig.root.position.z = THREE.MathUtils.lerp(entry.rig.root.position.z, p.z, 0.25);
@@ -834,7 +1166,7 @@ export class GameEngine {
       if (hidden) return;
 
       entry.rig.setWeapon((p.weaponId || 'pistol') as WeaponId, (p.weaponRarity || 'common') as Rarity);
-      entry.rig.setCarriedSprite(p.carriedSpriteType || '');
+      entry.rig.setCarriedSprite(p.carriedSpriteType || '', Boolean(p.carriedSpriteSleeping));
       entry.rig.updateAnimation(
         dtSec,
         timeSec,
@@ -859,8 +1191,14 @@ export class GameEngine {
     // 2. Entidades PvE (com distância de atualização + luz única reutilizável!)
     const activeEntities = new Set<string>();
     let closestEntityDist = Infinity;
+    let closestAggroDist = Infinity;
     let closestAccentTarget: { x: number; y: number; z: number; color: number; intensity: number; dist: number } | null = null;
     let anyChasingClose = false;
+    let maxStaticFx = 0;
+    let maxEyesFx = 0;
+    let maxMaloBreathFx = 0;
+    let maxFrostFx = 0;
+    let maxPartyGlitchFx = 0;
     state.entities.forEach((ent: any, id: string) => {
       if (ent.hp <= 0) return;
       activeEntities.add(id);
@@ -870,6 +1208,9 @@ export class GameEngine {
         const rig = createEntityRig(kind);
         rig.root.position.set(ent.x, 0, ent.z);
         this.scene.add(rig.root);
+        // Pose inicial imediata no spawn (ZERO monstros aparecendo em T/A-pose mesmo ao longe!)
+        const spawnDist = Math.hypot(ent.x - this.controller.x, ent.z - this.controller.z);
+        rig.update(0.016, timeSec, ent.state || 'patrol', 0, spawnDist);
         entry = {
           rig,
           kind,
@@ -879,6 +1220,7 @@ export class GameEngine {
           bleedTimer: 0,
           bleedDropAcc: 0,
           hitFlinch: 0,
+          farUpdateAcc: 0,
         };
         this.entityRigs.set(id, entry);
       }
@@ -925,21 +1267,31 @@ export class GameEngine {
 
       const distToMe = Math.hypot(ent.x - this.controller.x, ent.z - this.controller.z);
       const entState: string = ent.state || 'patrol';
+      const isAggressive =
+        entState === 'chase' ||
+        entState === 'lunge' ||
+        entState === 'attack' ||
+        entState === 'windup';
 
       // Passos 3D espaciais dos monstros proporcionais ao deslocamento real de cada espécie!
-      if (distToMe <= 28 && movedStepDist > 0.004 && entState !== 'stunned') {
+      if (distToMe <= 28 && movedStepDist > 0.004 && entState !== 'stunned' && entState !== 'submerged') {
         const stride =
-          kind === 'inverted_crawler' || kind === 'the_locust'
+          kind === 'inverted_crawler' ||
+          kind === 'the_locust' ||
+          kind === 'porcelain_spider' ||
+          kind === 'teke_teke'
             ? 1.15
-            : kind === 'mannequin'
+            : kind === 'mannequin' || kind === 'hound'
               ? 1.35
-              : kind === 'boiled_one'
-                ? 2.05
-                : 1.75;
+              : kind === 'siren_head' || kind === 'tiny_leviathan'
+                ? 2.8
+                : kind === 'boiled_one' || kind === 'party_host'
+                  ? 2.05
+                  : 1.75;
         const acc = (this.entityStepAccum.get(id) ?? 0) + movedStepDist;
         if (acc >= stride) {
           this.entityStepAccum.set(id, acc - stride);
-          this.audio.playEntityFootstep(kind, ent.x, ent.z, entState === 'chase');
+          this.audio.playEntityFootstep(kind, ent.x, ent.z, isAggressive);
         } else {
           this.entityStepAccum.set(id, acc);
         }
@@ -947,50 +1299,160 @@ export class GameEngine {
       if (distToMe < closestEntityDist) {
         closestEntityDist = distToMe;
       }
-      if (entState === 'chase' && distToMe < 18) {
+      if (isAggressive && distToMe < 18) {
         anyChasingClose = true;
+      }
+      if (isAggressive && distToMe < closestAggroDist) {
+        closestAggroDist = distToMe;
+      }
+
+      // Efeitos sensoriais na tela por arquétipo de entidade (estática VHS, olhos nos cantos, bafo da MalO)
+      if (distToMe < 19) {
+        if (
+          kind === 'road_stalker' ||
+          kind === 'alternate_stalker' ||
+          kind === 'boiled_one' ||
+          kind === 'camhead' ||
+          kind === 'glitch_phantom' ||
+          kind === 'siren_head' ||
+          kind === 'duller' ||
+          kind === 'shadow_crowd' ||
+          kind === 'memory_phantom' ||
+          kind === 'animation_head'
+        ) {
+          const sLv = Math.max(0, 1 - distToMe / 18) * (isAggressive ? 1.0 : 0.55);
+          if (sLv > maxStaticFx) maxStaticFx = sLv;
+        }
+        if (
+          kind === 'watcher' ||
+          kind === 'kitty_stalker' ||
+          kind === 'alternate_stalker' ||
+          kind === 'weeping_angel' ||
+          kind === 'mannequin' ||
+          kind === 'cartoon_cat' ||
+          kind === 'sleep_reaper' ||
+          kind === 'duller' ||
+          kind === 'malo_entity' ||
+          kind === 'road_stalker'
+        ) {
+          const activeStare = entState === 'stalk' || entState === 'windup' || isAggressive;
+          const eLv = Math.max(0, 1 - distToMe / 19) * (activeStare ? 1.0 : 0.35);
+          if (eLv > maxEyesFx) maxEyesFx = eLv;
+        }
+        if (kind === 'malo_entity' && distToMe < 12) {
+          const mLv = Math.max(0, 1 - distToMe / 12) * (entState === 'windup' || isAggressive ? 1.0 : 0.72);
+          if (mLv > maxMaloBreathFx) maxMaloBreathFx = mLv;
+        }
+        if (
+          kind === 'ningen' ||
+          kind === 'abyssal_angler' ||
+          kind === 'tiny_leviathan' ||
+          kind === 'drowned_husk' ||
+          kind === 'wendigo'
+        ) {
+          const fLv = Math.max(0, 1 - distToMe / 18) * (isAggressive ? 1.0 : 0.55);
+          if (fLv > maxFrostFx) maxFrostFx = fLv;
+        }
+        if (
+          kind === 'partygoer' ||
+          kind === 'party_host' ||
+          kind === 'kitty_stalker' ||
+          kind === 'stitched_plush' ||
+          kind === 'cartoon_cat'
+        ) {
+          const pLv = Math.max(0, 1 - distToMe / 16) * (isAggressive ? 1.0 : 0.48);
+          if (pLv > maxPartyGlitchFx) maxPartyGlitchFx = pLv;
+        }
       }
 
       if (distToMe < 16 && (!closestAccentTarget || distToMe < closestAccentTarget.dist)) {
         const accentHex =
-          kind === 'boiled_one'
+          kind === 'boiled_one' || kind === 'scp_939' || kind === 'scp_610'
             ? 0xdc2626
-            : kind === 'partygoer'
-              ? entState === 'chase' ? 0xef4444 : 0xfacc15
-              : kind === 'watcher'
-                ? 0xdce8ff
-                : 0xeef5f0;
+            : kind === 'partygoer' || kind === 'party_host'
+              ? isAggressive ? 0xef4444 : 0xf472b6
+              : kind === 'abyssal_angler' || kind === 'deathmoth_queen'
+                ? 0xfef08a
+                : kind === 'watcher' || kind === 'ningen'
+                  ? 0xdce8ff
+                  : 0xeef5f0;
         closestAccentTarget = {
           x: entry.rig.root.position.x,
           y: 2.1,
           z: entry.rig.root.position.z,
           color: accentHex,
-          intensity: entState === 'stunned' ? 0.2 : entState === 'chase' ? 2.1 : 1.15,
+          intensity: entState === 'stunned' || entState === 'submerged' ? 0.2 : isAggressive ? 2.1 : 1.15,
           dist: distToMe,
         };
       }
 
       // Vocalizações 3D espaciais únicas por entidade (susto ao travar perseguição + murmúrios na patrulha)
       const prevState = this.entityPrevStates.get(id) ?? 'patrol';
+      const prevAggressive =
+        prevState === 'chase' ||
+        prevState === 'lunge' ||
+        prevState === 'attack' ||
+        prevState === 'windup';
       const nextAllowedAt = this.entityVocalCooldowns.get(id) ?? 0;
-      const justLockedChase = prevState !== 'chase' && entState === 'chase';
+      const justLockedChase = !prevAggressive && isAggressive;
 
-      const maxVocalDist = 22;
-      if (entState === 'chase' && distToMe <= maxVocalDist && (justLockedChase || now >= nextAllowedAt)) {
-        this.audio.playEntityVocal(kind, ent.x, ent.z, true);
-        this.entityVocalCooldowns.set(id, now + 4400 + Math.random() * 3200);
-      } else if (entState === 'patrol' && distToMe <= 16 && now >= nextAllowedAt) {
-        this.audio.playEntityVocal(kind, ent.x, ent.z, false);
-        this.entityVocalCooldowns.set(id, now + 8500 + Math.random() * 7500);
+      const isLongRangeVocal =
+        kind === 'siren_head' ||
+        kind === 'tiny_leviathan' ||
+        kind === 'ningen' ||
+        kind === 'wendigo' ||
+        kind === 'sleep_reaper' ||
+        kind === 'false_hydra' ||
+        kind === 'boiled_one';
+      const maxChaseVocalDist = isLongRangeVocal ? 46 : 28;
+      const maxStalkVocalDist = isLongRangeVocal
+        ? 38
+        : kind === 'malo_entity' ||
+            kind === 'bridge_worm' ||
+            kind === 'scp_939' ||
+            kind === 'alternate_stalker' ||
+            kind === 'kitty_stalker'
+          ? 24
+          : 18;
+      const justEnteredAttack = prevState !== 'attack' && prevState !== 'lunge' && (entState === 'attack' || entState === 'lunge');
+      if (justEnteredAttack && distToMe <= 16) {
+        this.audio.playEntityVocal(kind, ent.x, ent.z, true, 'attack');
+      } else if (isAggressive && distToMe <= maxChaseVocalDist && (justLockedChase || now >= nextAllowedAt)) {
+        this.audio.playEntityVocal(kind, ent.x, ent.z, true, 'chase');
+        this.entityVocalCooldowns.set(id, now + 4200 + Math.random() * 3400);
+        if (justLockedChase && distToMe <= 23 && now - this.lastChaseZoomAt > 5200) {
+          this.lastChaseZoomAt = now;
+          this.lastTerrorStingAt = now;
+          this.terrorFxPulse = 1.0;
+          this.controller.triggerChaseZoom();
+          this.audio.playEncounterFx('fx_chase_sting', 0.74);
+        } else if (justLockedChase && distToMe <= 13 && now - this.lastTerrorStingAt > 6500) {
+          this.lastTerrorStingAt = now;
+          this.terrorFxPulse = 1.0;
+          this.audio.playEncounterFx('fx_terror_sting', 0.58);
+        }
+      } else if ((entState === 'patrol' || entState === 'stalk') && distToMe <= maxStalkVocalDist && now >= nextAllowedAt) {
+        this.audio.playEntityVocal(kind, ent.x, ent.z, false, 'patrol');
+        this.entityVocalCooldowns.set(id, now + 7800 + Math.random() * 7200);
       }
       this.entityPrevStates.set(id, entState);
 
       entry.rig.root.visible = distToMe <= viewDist;
       if (entry.rig.root.visible && distToMe <= 78) {
+        entry.farUpdateAcc = 0;
         entry.rig.update(dtSec, timeSec, entState, entry.smoothedSpeed, distToMe);
+      } else if (distToMe <= 152) {
+        // Entidades distantes ainda visíveis no horizonte (ex.: Siren Head, Ningen) animam em ~12 Hz (ZERO estátua!)
+        entry.farUpdateAcc += dtSec;
+        if (entry.farUpdateAcc >= 0.08) {
+          entry.rig.update(entry.farUpdateAcc, timeSec, entState, entry.smoothedSpeed, distToMe);
+          entry.farUpdateAcc = 0;
+        }
       }
     });
 
+    this.closestAggressiveDist = closestAggroDist;
+    this.closestAnyEntityDist = closestEntityDist;
     const meState = state.players?.get(myId);
     if (meState && meState.alive && !meState.extracted) {
       this.audio.updateTerrorState(
@@ -998,6 +1460,46 @@ export class GameEngine {
         anyChasingClose,
         meState.hp / GAME_CONSTANTS.MAX_HP,
       );
+
+      // Decaimento suave + disparos sonoros reais de encontro (com cooldown para nunca poluir)
+      this.bloodFxLevel = Math.max(0, this.bloodFxLevel - dtSec * 0.55);
+      this.clawSlashLevel = Math.max(0, this.clawSlashLevel - dtSec * 2.2);
+      this.terrorFxPulse = Math.max(0, this.terrorFxPulse - dtSec * 1.65);
+      this.flashbangLevel = Math.max(0, this.flashbangLevel - dtSec * 0.32);
+
+      if (maxStaticFx > 0.34 && now - this.lastStaticSfxAt > 4200) {
+        this.lastStaticSfxAt = now;
+        this.audio.playEncounterFx('fx_vhs_static', Math.min(0.62, 0.24 + maxStaticFx * 0.42));
+      }
+      if ((maxStaticFx > 0.58 || maxPartyGlitchFx > 0.55) && now - this.lastGlitchSfxAt > 5600) {
+        this.lastGlitchSfxAt = now;
+        this.audio.playEncounterFx('fx_camera_glitch', 0.46);
+      }
+      if (maxEyesFx > 0.42 && now - this.lastWhisperSfxAt > 6800) {
+        this.lastWhisperSfxAt = now;
+        this.audio.playEncounterFx('fx_stalker_whisper', Math.min(0.55, 0.22 + maxEyesFx * 0.36));
+      }
+      if (maxMaloBreathFx > 0.32 && now - this.lastMaloBreathSfxAt > 3600) {
+        this.lastMaloBreathSfxAt = now;
+        this.audio.playEncounterFx('fx_malo_breath', Math.min(0.66, 0.26 + maxMaloBreathFx * 0.44));
+      }
+
+      if (now - this.lastEncounterUiPushAt >= 80) {
+        this.lastEncounterUiPushAt = now;
+        useGameStore.getState().updateHud({
+          encounterFx: {
+            blood: this.bloodFxLevel,
+            clawSlash: this.clawSlashLevel,
+            staticLevel: maxStaticFx,
+            eyesLevel: maxEyesFx,
+            maloBreath: maxMaloBreathFx,
+            frostLevel: maxFrostFx,
+            partyGlitch: maxPartyGlitchFx,
+            terrorPulse: this.terrorFxPulse,
+            flashbang: this.flashbangLevel,
+          },
+        });
+      }
     }
 
     for (const [id, entry] of this.entityRigs.entries()) {
@@ -1008,7 +1510,11 @@ export class GameEngine {
           entry.rig.root.position.x,
           entry.rig.root.position.z,
           true,
+          'death',
         );
+        if (Math.hypot(entry.rig.root.position.x - this.controller.x, entry.rig.root.position.z - this.controller.z) < 16) {
+          this.audio.playEncounterFx('fx_bone_crack', 0.48);
+        }
         this.deaths.startDeath(entry.rig);
         this.entityRigs.delete(id);
         this.entityVocalCooldowns.delete(id);
@@ -1028,7 +1534,9 @@ export class GameEngine {
       const visualKey =
         item.kind === 'weapon'
           ? `weapon:${item.weaponId || 'rifle'}:${item.weaponRarity || 'common'}`
-          : `loot:${item.catalogId || ''}:${item.spriteType || ''}`;
+          : item.kind === 'ammo'
+            ? 'ammo:ammo_box'
+            : `loot:${item.catalogId || ''}:${item.spriteType || ''}`;
       let tracked = this.worldItemRigs.get(id);
       if (!tracked || tracked.visualKey !== visualKey) {
         if (tracked) {
@@ -1037,10 +1545,12 @@ export class GameEngine {
         const rarity: Rarity =
           item.kind === 'weapon'
             ? ((item.weaponRarity || 'common') as Rarity)
-            : entry?.rarity ?? 'common';
+            : item.kind === 'ammo'
+              ? 'uncommon'
+              : entry?.rarity ?? 'common';
         const rig = createWorldPickupRig(
-          item.kind,
-          item.catalogId,
+          item.kind === 'weapon' ? 'weapon' : item.kind === 'ammo' ? 'ammo' : 'loot',
+          item.catalogId || 'ammo_box',
           rarity,
           item.kind === 'weapon' ? ((item.weaponId || 'rifle') as WeaponId) : undefined,
           item.isSprite ? item.spriteType : undefined,
@@ -1050,14 +1560,27 @@ export class GameEngine {
         tracked = { rig, visualKey };
         this.worldItemRigs.set(id, tracked);
       }
+      if (item.isSprite) {
+        const prevX = tracked.rig.root.position.x;
+        const prevZ = tracked.rig.root.position.z;
+        const nx = THREE.MathUtils.lerp(prevX, item.x, 0.25);
+        const nz = THREE.MathUtils.lerp(prevZ, item.z, 0.25);
+        const mdx = nx - prevX;
+        const mdz = nz - prevZ;
+        if (mdx * mdx + mdz * mdz > 0.00004) {
+          tracked.rig.root.rotation.y = Math.atan2(mdx, mdz);
+        }
+        tracked.rig.root.position.set(nx, 0, nz);
+      }
       const itemDist = Math.hypot(item.x - this.controller.x, item.z - this.controller.z);
       tracked.rig.root.visible = itemDist <= viewDist;
       if (itemDist <= 28) {
-        tracked.rig.update(dtSec, timeSec);
+        const isSleeping = Boolean(item.isSprite && (item.aiState === 'sleep' || (item.cooldownRemaining ?? 0) > 0));
+        tracked.rig.update(dtSec, timeSec, isSleeping, item.aiState || 'idle');
       }
 
       if (item.isSprite) {
-        if (itemDist < 13 && (!closestWorldSprite || itemDist < closestWorldSprite.dist)) {
+        if (!item.cooldownRemaining && itemDist < 13 && (!closestWorldSprite || itemDist < closestWorldSprite.dist)) {
           closestWorldSprite = { x: item.x, z: item.z, dist: itemDist };
         }
       }
@@ -1250,13 +1773,27 @@ export class GameEngine {
       category: bp.category,
       rarity: bp.rarity,
       spriteType: bp.spriteType || undefined,
+      cooldownRemaining: bp.cooldownRemaining ?? 0,
+      cooldownTotal: bp.cooldownTotal ?? 0,
     }));
 
     const nearbyLoot: NearbyLootItem[] = [];
     state.worldItems.forEach((item: any, id: string) => {
       const dist = Math.hypot(item.x - this.controller.x, item.z - this.controller.z);
       if (dist <= 4.5) {
-        if (item.kind === 'weapon') {
+        if (item.kind === 'ammo') {
+          nearbyLoot.push({
+            id,
+            kind: 'ammo',
+            catalogId: 'ammo_box',
+            name: 'Caixa de Munição',
+            weight: 0,
+            value: 0,
+            category: 'consumable',
+            rarity: 'uncommon',
+            distance: dist,
+          });
+        } else if (item.kind === 'weapon') {
           const w = WEAPONS[(item.weaponId as WeaponId) || 'pistol'];
           nearbyLoot.push({
             id,
@@ -1282,6 +1819,7 @@ export class GameEngine {
               category: cat.category,
               rarity: cat.rarity,
               spriteType: cat.spriteType,
+              aiState: item.aiState || undefined,
               distance: dist,
             });
           }
@@ -1302,8 +1840,7 @@ export class GameEngine {
       }
     }
 
-    const gPos = worldToGrid(this.controller.x, this.controller.z, this.map.cellSize);
-    const currentZone = getZoneAtGrid(gPos.gx, gPos.gz, this.map.size);
+    const currentZone = this.getZoneAtWorld(this.controller.x, this.controller.z);
 
     const stormCenter = getStormCenter();
     const stormDistance = Math.max(
@@ -1319,6 +1856,7 @@ export class GameEngine {
       weaponId: (me.weaponId || 'pistol') as WeaponId,
       weaponRarity: (me.weaponRarity || 'common') as Rarity,
       ammo: this.currentAmmo,
+      reserveAmmo: this.reserveAmmo,
       maxAmmo: equippedW.magSize,
       reloading: this.reloadUntil > 0,
       crosshairBloom: this.crosshairBloom,
@@ -1355,7 +1893,7 @@ export class GameEngine {
   private triggerWeaponReload(durationMs: number, now: number): void {
     if (this.reloadUntil > 0) return;
     this.reloadUntil = now + durationMs;
-    this.audio.playFlashlightToggle(false);
+    this.audio.playReload();
     const myEntry = this.room ? this.playerRigs.get(this.room.sessionId) : null;
     myEntry?.rig.triggerReload(durationMs);
   }
@@ -1367,6 +1905,11 @@ export class GameEngine {
     if (!me || !me.alive || me.extracted) return;
     const wDef = WEAPONS[(me.weaponId as WeaponId) || 'pistol'];
     if (this.currentAmmo >= wDef.magSize) return;
+    if (this.reserveAmmo <= 0) {
+      this.audio.playDryFire();
+      useGameStore.getState().pushToast('warning', 'Sem munição reserva! Procure caixas de munição.');
+      return;
+    }
     this.triggerWeaponReload(wDef.reloadMs, performance.now());
   }
 
@@ -1375,6 +1918,7 @@ export class GameEngine {
     cancelAnimationFrame(this.rafId);
     window.removeEventListener('resize', this.handleResize);
     void this.room?.leave();
+    this.psychHorror.dispose();
     this.builder?.dispose();
     for (const beacon of this.signalBeacons.values()) this.disposeSignalBeacon(beacon);
     this.signalBeacons.clear();

@@ -10,6 +10,8 @@ export class BackpackItemSchema extends Schema {
   @type('string') category = 'relic';
   @type('string') rarity = 'common';
   @type('string') spriteType = '';
+  @type('float32') cooldownRemaining = 0;
+  @type('float32') cooldownTotal = 0;
 }
 
 export class PlayerSchema extends Schema {
@@ -28,7 +30,10 @@ export class PlayerSchema extends Schema {
   @type('float32') stamina: number = GAME_CONSTANTS.MAX_STAMINA;
   @type('string') weaponId = 'pistol';
   @type('string') weaponRarity = 'common';
+  @type('int16') ammo = 10;
+  @type('int16') reserveAmmo = 20;
   @type('string') carriedSpriteType = '';
+  @type('boolean') carriedSpriteSleeping = false;
   @type('int16') backpackCapacity: number = GAME_CONSTANTS.BACKPACK_CAPACITY;
   @type([BackpackItemSchema]) backpack = new ArraySchema<BackpackItemSchema>();
   @type('boolean') alive = true;
@@ -52,6 +57,9 @@ export class WorldItemSchema extends Schema {
   @type('float32') z = 0;
   @type('boolean') isSprite = false;
   @type('string') spriteType = '';
+  @type('float32') cooldownRemaining = 0;
+  @type('float32') cooldownTotal = 0;
+  @type('string') aiState = 'idle'; // 'idle' | 'flee' | 'attract' | 'sleep'
   @type('boolean') ownerDrop = false;
 }
 

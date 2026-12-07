@@ -1,4 +1,5 @@
 import { GAME_CONSTANTS, type BackroomsMap } from '@spritebreach/shared';
+import { BotBrain } from '../ai/BotBrain.js';
 import { EntityManager } from '../ai/EntityManager.js';
 import { BackpackItemSchema, PlayerSchema, RaidState, WorldItemSchema } from '../schema/RaidState.js';
 import { RaidRoom } from '../rooms/RaidRoom.js';
@@ -55,7 +56,13 @@ export function makeRoom(map: BackroomsMap = makeOpenMap()) {
   room.map = map;
   room.entityManager = new EntityManager();
   room.playerRuntime = new Map();
-  room.botTimers = new Map();
+  room.botBrain = new BotBrain();
+  room.worldSpriteRuntime = new Map();
+  room.pendingEntityRespawns = [];
+  room.pendingLootRespawns = [];
+  room.zoneWalkableCache = null;
+  room.entityRespawnSeq = 0;
+  room.nextRespawnCheckAt = 0;
   room.itemSeq = 0;
   room.raidStartTime = Date.now();
   room.clients = [] as FakeClient[];

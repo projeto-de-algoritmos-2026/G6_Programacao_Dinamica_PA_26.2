@@ -54,6 +54,7 @@ const PSX_POST_FRAG = `
   uniform vec2 uResolution;
   uniform float uTime;
   uniform float uDitherEnabled;
+  uniform float uChasePulse;
   varying vec2 vUv;
 
   float bayer4x4(vec2 p) {
@@ -88,21 +89,21 @@ const PSX_POST_FRAG = `
     vec2 pixelCoord = floor(vUv * uResolution);
     vec2 snappedUv = (pixelCoord + 0.5) / uResolution;
 
-    // Aberração cromática bem discreta (imagem limpa e nítida sem poluição visual)
-    float ca = 0.0004;
+    // Aberração cromática discreta que explode brevemente quando um monstro inicia perseguição!
+    float ca = 0.00045 + uChasePulse * 0.0055;
     vec3 col;
-    col.r = texture2D(tDiffuse, snappedUv + vec2(ca, 0.0)).r;
+    col.r = texture2D(tDiffuse, snappedUv + vec2(ca, uChasePulse * 0.0012)).r;
     col.g = texture2D(tDiffuse, snappedUv).g;
-    col.b = texture2D(tDiffuse, snappedUv - vec2(ca, 0.0)).b;
+    col.b = texture2D(tDiffuse, snappedUv - vec2(ca, uChasePulse * 0.0012)).b;
 
-    // Granulação sutil e contraste limpo
-    float grain = (hash12(pixelCoord + fract(uTime * 17.3) * 100.0) - 0.5) * 0.014;
-    col = clamp(col * 1.06 + 0.01 + grain, 0.0, 1.0);
+    // Granulação VHS/PS1 de terror
+    float grain = (hash12(pixelCoord + fract(uTime * 17.3) * 100.0) - 0.5) * (0.017 + uChasePulse * 0.028);
+    col = clamp(col * 1.02 + 0.004 + grain, 0.0, 1.0);
 
-    // Vinheta leve nas extremidades
-    vec2 dist = (vUv - 0.5) * vec2(1.08, 1.0);
-    float vig = smoothstep(1.06, 0.38, length(dist));
-    col *= mix(0.76, 1.0, vig);
+    // Vinheta densa nas extremidades (aperta ainda mais no susto de perseguição)
+    vec2 dist = (vUv - 0.5) * vec2(1.12, 1.02);
+    float vig = smoothstep(0.98 - uChasePulse * 0.14, 0.3, length(dist));
+    col *= mix(0.58 - uChasePulse * 0.24, 1.0, vig);
 
     // Scanline muito suave
     float scan = 0.978 + 0.022 * sin(pixelCoord.y * 3.14159);
@@ -120,15 +121,23 @@ const PSX_POST_FRAG = `
 `;
 
 const ZONE_FOG: Record<BackroomsZone, { color: number; density: number }> = {
-  0: { color: 0x383118, density: 0.036 }, // Level 0: neblina amarela fluorescente de escritório
-  1: { color: 0x8ea3b0, density: 0.019 }, // Level 1 — Dead Mall: névoa clara de claraboia de shopping amplo!
-  2: { color: 0x140c07, density: 0.056 }, // Level 2 — Pipe Dreams: corredor escuro e abafado de canos
-  3: { color: 0x7bc7d4, density: 0.021 }, // Level 37 — Poolrooms: vapor claro turquesa e etéreo!
-  4: { color: 0x47293b, density: 0.030 }, // Level Fun (=)): névoa pastel festiva perturbadora
-  5: { color: 0x290507, density: 0.044 }, // Level !: escuridão vermelha de alarme hospitalar
-  6: { color: 0x9ab0a5, density: 0.015 }, // Level 94 — Wheat Field: céu pálido claro e horizonte longínquo!
-  7: { color: 0x060204, density: 0.072 }, // Level 6 — Lights Out: breu quase absoluto (lanterna obrigatória!)
-  8: { color: 0x9aa097, density: 0.016 }, // Level 188 — The Courtyard: céu nublado pálido e pátio aberto!
+  0: { color: 0x171409, density: 0.064 }, // Nível 0 — O Lobby: corredores morrem na escuridão amarela
+  1: { color: 0x1d2329, density: 0.058 }, // Nível 1 — Zona Habitável: concreto úmido e breu opressivo
+  2: { color: 0x3b2235, density: 0.048 }, // Nível 974 — A Casa do Kitty: penumbra pastel sinistra
+  3: { color: 0x1d3b42, density: 0.044 }, // Nível 37 — Poolrooms: vapor escuro nas piscinas
+  4: { color: 0x1f0f19, density: 0.058 }, // Nível Fun (=)): salão sombrio com balões na névoa
+  5: { color: 0x140204, density: 0.072 }, // Nível !: escuridão vermelha de alarme
+  6: { color: 0x4b5c54, density: 0.032 }, // Nível 94 — Animação: crepúsculo denso nos trigais
+  7: { color: 0x0b0618, density: 0.054 }, // Nível 3999 — O Verdadeiro Fim: fliperama no breu cósmico
+  8: { color: 0x474c45, density: 0.036 }, // Nível 188 — O Pátio das Janelas: neblina cinza fechada
+  9: { color: 0x1c2228, density: 0.056 }, // Nível 4 — Escritório Abandonado: corredores sem fim no escuro
+  10: { color: 0x14070b, density: 0.064 }, // Nível 5 — Hotel do Terror: breu vitoriano
+  11: { color: 0x384049, density: 0.038 }, // Nível 11 — A Cidade Infinita: neblina densa silenciosa
+  12: { color: 0x030a12, density: 0.062 }, // Nível 7 — Talassofobia: oceano abissal
+  13: { color: 0x33302c, density: 0.048 }, // The End ("O Fim"): biblioteca apagada e sufocante
+  14: { color: 0x040812, density: 0.056 }, // Nível 9 — Os Subúrbios Noturnos: breu da madrugada
+  15: { color: 0x382d20, density: 0.048 }, // Nível 33 — O Shopping Infinito: penumbra sépia vazia
+  16: { color: 0x6e6238, density: 0.032 }, // Nível 150 — A Estufa Solar: névoa abafada dourada
 };
 
 export class PS1Renderer {
@@ -168,6 +177,7 @@ export class PS1Renderer {
         uResolution: { value: new THREE.Vector2(this.rtWidth, this.rtHeight) },
         uTime: { value: 0 },
         uDitherEnabled: { value: 1.0 },
+        uChasePulse: { value: 0.0 },
       },
       depthTest: false,
       depthWrite: false,
@@ -205,6 +215,10 @@ export class PS1Renderer {
     this.renderer.domElement.style.height = '100%';
   }
 
+  setChasePulse(intensity: number): void {
+    this.postMaterial.uniforms.uChasePulse.value = THREE.MathUtils.clamp(intensity, 0, 1);
+  }
+
   renderPSX(scene: THREE.Scene, camera: THREE.Camera, timeSec: number): void {
     this.postMaterial.uniforms.uTime.value = timeSec;
     this.renderer.setRenderTarget(this.renderTarget);
@@ -218,13 +232,14 @@ export class PS1Renderer {
     zone: BackroomsZone,
     isBlackout: boolean,
     timeSec: number,
+    localBlackoutLevel = 0,
   ): void {
     const fog = scene.fog as THREE.FogExp2 | null;
     if (!fog) return;
 
     if (isBlackout) {
-      fog.color.lerp(this.tmpBlackoutColor, 0.05);
-      fog.density = THREE.MathUtils.lerp(fog.density, 0.095, 0.05);
+      fog.color.lerp(this.tmpBlackoutColor, 0.06);
+      fog.density = THREE.MathUtils.lerp(fog.density, 0.132, 0.06);
       scene.background = fog.color;
       return;
     }
@@ -237,8 +252,14 @@ export class PS1Renderer {
       this.tmpZoneColor.lerp(this.tmpAlarmColor, pulse * 0.65);
     }
 
-    fog.color.lerp(this.tmpZoneColor, 0.05);
-    fog.density = THREE.MathUtils.lerp(fog.density, cfg.density, 0.05);
+    const lb = THREE.MathUtils.clamp(localBlackoutLevel, 0, 1);
+    if (lb > 0.01) {
+      this.tmpZoneColor.lerp(this.tmpBlackoutColor, lb * 0.88);
+    }
+    const targetDensity = cfg.density + lb * 0.062;
+
+    fog.color.lerp(this.tmpZoneColor, lb > 0.05 ? 0.14 : 0.05);
+    fog.density = THREE.MathUtils.lerp(fog.density, targetDensity, lb > 0.05 ? 0.14 : 0.05);
     scene.background = fog.color;
   }
 

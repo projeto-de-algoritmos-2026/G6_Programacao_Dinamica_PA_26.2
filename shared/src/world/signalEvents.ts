@@ -20,15 +20,23 @@ const SIGNAL_NAMES = [
 
 /** Itens que cada zona pode render como recompensa (temáticos de cada nível). */
 export const SIGNAL_REWARD_POOL: Record<BackroomsZone, string[]> = {
-  0: ['almond_water', 'office_keycard', 'vhs_tape', 'sprite_air'],
-  1: ['old_polaroid', 'vhs_tape', 'fluorescent_bulb', 'sprite_water'],
-  2: ['pipe_valve', 'rusty_toolbox', 'industrial_battery', 'sprite_pipe'],
-  3: ['pool_tile_relic', 'liminal_cube', 'sprite_water', 'sprite_light'],
-  4: ['party_mask', 'liminal_cube', 'sprite_party', 'vhs_tape'],
-  5: ['hospital_dossier', 'sprite_hazmat', 'sprite_liminal_gold', 'liminal_cube'],
-  6: ['wheat_talisman', 'old_polaroid', 'sprite_scarecrow'],
-  7: ['crt_capacitor', 'industrial_battery', 'sprite_neru'],
-  8: ['courtyard_key', 'liminal_cube', 'sprite_liminal_gold'],
+  0: ['almond_water', 'office_keycard', 'vhs_tape', 'sprite_lobby'],
+  1: ['rusty_toolbox', 'vhs_tape', 'fluorescent_bulb', 'sprite_warehouse'],
+  2: ['pipe_valve', 'fluorescent_bulb', 'industrial_battery', 'sprite_kitty'],
+  3: ['pool_tile_relic', 'liminal_cube', 'almond_water', 'sprite_pool'],
+  4: ['party_mask', 'liminal_cube', 'vhs_tape', 'sprite_fun'],
+  5: ['hospital_dossier', 'liminal_cube', 'industrial_battery', 'sprite_run'],
+  6: ['wheat_talisman', 'old_polaroid', 'sprite_motion'],
+  7: ['crt_capacitor', 'industrial_battery', 'sprite_arcade'],
+  8: ['courtyard_key', 'liminal_cube', 'sprite_window'],
+  9: ['office_monitor', 'office_keycard', 'almond_water', 'sprite_office'],
+  10: ['hotel_ledger', 'liminal_cube', 'sprite_hotel'],
+  11: ['city_metro_token', 'industrial_battery', 'sprite_metro'],
+  12: ['thalasso_compass', 'liminal_cube', 'sprite_abyss'],
+  13: ['crimson_censer', 'liminal_cube', 'sprite_end'],
+  14: ['porch_lantern', 'vhs_tape', 'sprite_suburb'],
+  15: ['faded_receipt', 'fluorescent_bulb', 'sprite_mall'],
+  16: ['gilded_sundial', 'almond_water', 'sprite_sunroom'],
 };
 
 /**

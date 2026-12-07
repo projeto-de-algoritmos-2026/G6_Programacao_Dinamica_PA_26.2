@@ -3,6 +3,7 @@ import { planRemainingSignalRoute } from '@spritebreach/shared';
 import { GameEngine } from './engine/GameEngine.js';
 import { useGameStore } from './store/gameStore.js';
 import { HudOverlay } from './ui/HudOverlay.js';
+import { DebugShowcaseScreen } from './ui/DebugShowcaseScreen.js';
 import { InventoryScannerModal } from './ui/InventoryScannerModal.js';
 import { LobbyStashScreen } from './ui/LobbyStashScreen.js';
 import { PostRaidReport } from './ui/PostRaidReport.js';
@@ -36,10 +37,30 @@ export const App: React.FC = () => {
     if (!containerRef.current) return;
     const engine = new GameEngine(containerRef.current);
     engineRef.current = engine;
+    if (new URLSearchParams(window.location.search).get('debug') === '1') {
+      useGameStore.getState().setScreen('debug');
+    }
     const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (e.code === 'F9' && !e.repeat) {
+        e.preventDefault();
+        const cur = useGameStore.getState().screen;
+        if (cur === 'debug') {
+          useGameStore.getState().setScreen('lobby');
+        } else {
+          if (cur === 'playing') {
+            document.exitPointerLock?.();
+            engineRef.current?.disconnect();
+            if (containerRef.current) {
+              engineRef.current = new GameEngine(containerRef.current);
+            }
+          }
+          useGameStore.getState().setScreen('debug');
+        }
+        return;
+      }
       if (e.code === 'KeyM' && !e.repeat) {
-        const tag = (e.target as HTMLElement | null)?.tagName;
-        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
         const nextMuted = !useGameStore.getState().audioMuted;
         const vol = useGameStore.getState().masterVolume;
         useGameStore.getState().setAudioSettings(vol, nextMuted);
@@ -76,6 +97,7 @@ export const App: React.FC = () => {
       stash.nickname || 'Explorer',
       stash.suitColor || '#eab308',
       soloMode,
+      stash.equippedSpriteId ?? undefined,
     );
   };
 
@@ -117,6 +139,8 @@ export const App: React.FC = () => {
           onChangeAudio={handleChangeAudio}
         />
       )}
+
+      {screen === 'debug' && <DebugShowcaseScreen onClose={() => setScreen('lobby')} />}
 
       {screen === 'playing' && (
         <HudOverlay

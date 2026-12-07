@@ -28,7 +28,8 @@ export interface KnapsackResult {
 }
 
 /**
- * Resolve o problema da Mochila 0/1 (Knapsack 0/1) via Programação Dinâmica.
+ * Resolve o problema da Mochila 0/1 (Knapsack 0/1) via Programação Dinâmica,
+ * respeitando a restrição de no máximo 1 Sprite equipado por vez (Multiple-Choice 0/1).
  * Complexidade: Tempo O(n * W) e Espaço O(n * W).
  * Mantém a matriz completa dp[i][w] e o caminho de reconstrução para o Inspector DP.
  */
@@ -41,28 +42,57 @@ export function solveKnapsack01(items: KnapsackItem[], capacity: number): Knapsa
   }));
   const n = normalized.length;
 
-  const dp: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(W + 1).fill(0));
+  // dp0[i][w]: melhor valor sem nenhum Sprite; dp1[i][w]: melhor valor com no máximo 1 Sprite
+  const dp0: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(W + 1).fill(0));
+  const dp1: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(W + 1).fill(0));
 
   for (let i = 1; i <= n; i++) {
-    const { weight, value } = normalized[i - 1];
+    const { weight, value, category } = normalized[i - 1];
+    const isSprite = category === 'sprite';
     for (let w = 0; w <= W; w++) {
-      if (weight > w) {
-        dp[i][w] = dp[i - 1][w];
+      if (isSprite) {
+        dp0[i][w] = dp0[i - 1][w];
+        dp1[i][w] =
+          weight > w ? dp1[i - 1][w] : Math.max(dp1[i - 1][w], dp0[i - 1][w - weight] + value);
+      } else if (weight > w) {
+        dp0[i][w] = dp0[i - 1][w];
+        dp1[i][w] = dp1[i - 1][w];
       } else {
-        dp[i][w] = Math.max(dp[i - 1][w], dp[i - 1][w - weight] + value);
+        dp0[i][w] = Math.max(dp0[i - 1][w], dp0[i - 1][w - weight] + value);
+        dp1[i][w] = Math.max(dp1[i - 1][w], dp1[i - 1][w - weight] + value);
       }
     }
   }
 
-  // Reconstrução (backtracking) do subconjunto ótimo
+  // Reconstrução (backtracking) do subconjunto ótimo garantindo no máximo 1 Sprite
   const selectedItems: KnapsackItem[] = [];
   const rejectedItems: KnapsackItem[] = [];
   const backtrackPath: BacktrackStep[] = [];
   let w = W;
+  let canUseSprite = true;
 
   for (let i = n; i >= 1; i--) {
     const item = normalized[i - 1];
-    const taken = w >= item.weight && dp[i][w] !== dp[i - 1][w];
+    const isSprite = item.category === 'sprite';
+    let taken = false;
+
+    if (isSprite) {
+      if (
+        canUseSprite &&
+        w >= item.weight &&
+        dp1[i][w] === dp0[i - 1][w - item.weight] + item.value &&
+        dp1[i][w] !== dp1[i - 1][w]
+      ) {
+        taken = true;
+        canUseSprite = false;
+      }
+    } else {
+      const table = canUseSprite ? dp1 : dp0;
+      if (w >= item.weight && table[i][w] !== table[i - 1][w]) {
+        taken = true;
+      }
+    }
+
     backtrackPath.push({ itemIndex: i, capacity: w, taken });
     if (taken) {
       selectedItems.push(item);
@@ -77,12 +107,12 @@ export function solveKnapsack01(items: KnapsackItem[], capacity: number): Knapsa
   backtrackPath.reverse();
 
   return {
-    maxValue: dp[n][W],
+    maxValue: dp1[n][W],
     totalWeight: selectedItems.reduce((acc, it) => acc + it.weight, 0),
     capacity: W,
     selectedItems,
     rejectedItems,
-    dpTable: dp,
+    dpTable: dp1,
     backtrackPath,
   };
 }

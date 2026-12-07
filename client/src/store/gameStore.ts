@@ -1,17 +1,30 @@
 import { create } from 'zustand';
-import type {
-  BackpackItemDTO,
-  BackroomsZone,
-  KnapsackResult,
-  RaidReport,
-  Rarity,
-  SignalWithStatus,
-  WeaponId,
+import {
+  LOOT_CATALOG,
+  type BackpackItemDTO,
+  type BackroomsZone,
+  type KnapsackResult,
+  type RaidReport,
+  type Rarity,
+  type SignalWithStatus,
+  type WeaponId,
 } from '@spritebreach/shared';
+
+export interface EncounterFxState {
+  blood: number;
+  clawSlash: number;
+  staticLevel: number;
+  eyesLevel: number;
+  maloBreath: number;
+  frostLevel: number;
+  partyGlitch: number;
+  terrorPulse: number;
+  flashbang: number;
+}
 
 export interface NearbyLootItem {
   id: string;
-  kind: 'loot' | 'weapon';
+  kind: 'loot' | 'weapon' | 'ammo';
   catalogId: string;
   name: string;
   weight: number;
@@ -19,6 +32,7 @@ export interface NearbyLootItem {
   category: 'sprite' | 'relic' | 'consumable' | 'weapon';
   rarity: Rarity;
   spriteType?: string;
+  aiState?: string;
   distance: number;
 }
 
@@ -32,6 +46,7 @@ export interface SignalHudView extends SignalWithStatus {
 export interface StashRecord {
   nickname: string;
   suitColor: string;
+  equippedSpriteId: string | null;
   credits: number;
   extractedRaids: number;
   spritesCollected: Record<string, number>;
@@ -57,12 +72,25 @@ function loadStash(): StashRecord {
     const raw = localStorage.getItem(STASH_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<StashRecord>;
+      const rawEquipped =
+        typeof parsed.equippedSpriteId === 'string' ? parsed.equippedSpriteId : null;
+      const validEquipped =
+        rawEquipped && LOOT_CATALOG[rawEquipped]?.category === 'sprite' ? rawEquipped : null;
+      const validCollected: Record<string, number> = {};
+      if (parsed.spritesCollected && typeof parsed.spritesCollected === 'object') {
+        for (const [k, v] of Object.entries(parsed.spritesCollected)) {
+          if (LOOT_CATALOG[k]?.category === 'sprite' && typeof v === 'number' && v > 0) {
+            validCollected[k] = v;
+          }
+        }
+      }
       return {
         nickname: parsed.nickname || 'Explorer_01',
         suitColor: parsed.suitColor || '#eab308',
+        equippedSpriteId: validEquipped,
         credits: parsed.credits ?? 0,
         extractedRaids: parsed.extractedRaids ?? 0,
-        spritesCollected: parsed.spritesCollected ?? {},
+        spritesCollected: validCollected,
         history: parsed.history ?? [],
       };
     }
@@ -72,6 +100,7 @@ function loadStash(): StashRecord {
   return {
     nickname: 'Explorer_01',
     suitColor: '#eab308',
+    equippedSpriteId: null,
     credits: 0,
     extractedRaids: 0,
     spritesCollected: {},
@@ -88,7 +117,7 @@ function saveStash(stash: StashRecord): void {
 }
 
 interface GameStoreState {
-  screen: 'lobby' | 'playing' | 'report';
+  screen: 'lobby' | 'playing' | 'report' | 'debug';
   connecting: boolean;
   connectionError: string | null;
   soloMode: boolean;
@@ -101,6 +130,7 @@ interface GameStoreState {
   weaponId: WeaponId;
   weaponRarity: Rarity;
   ammo: number;
+  reserveAmmo: number;
   maxAmmo: number;
   reloading: boolean;
   crosshairBloom: number;
@@ -120,6 +150,7 @@ interface GameStoreState {
   adsActive: boolean;
   fps: number;
   hitmarker: 'none' | 'player' | 'entity';
+  encounterFx: EncounterFxState;
   pointerLocked: boolean;
 
   // Sinais Liminais (Weighted Interval Scheduling)
@@ -147,10 +178,11 @@ interface GameStoreState {
   toasts: ToastNotice[];
   stash: StashRecord;
 
-  setScreen: (screen: 'lobby' | 'playing' | 'report') => void;
+  setScreen: (screen: 'lobby' | 'playing' | 'report' | 'debug') => void;
   setConnecting: (connecting: boolean, error?: string | null) => void;
   setNickname: (nickname: string) => void;
   setSuitColor: (suitColor: string) => void;
+  setEquippedSpriteId: (catalogId: string | null) => void;
   setSoloMode: (solo: boolean) => void;
   setScannerOpen: (open: boolean) => void;
   setRadarOpen: (open: boolean) => void;
@@ -179,8 +211,9 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   stamina: 100,
   weaponId: 'pistol',
   weaponRarity: 'common',
-  ammo: 12,
-  maxAmmo: 12,
+  ammo: 10,
+  reserveAmmo: 20,
+  maxAmmo: 10,
   reloading: false,
   crosshairBloom: 0,
   currentZone: 0,
@@ -197,6 +230,17 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   adsActive: false,
   fps: 60,
   hitmarker: 'none',
+  encounterFx: {
+    blood: 0,
+    clawSlash: 0,
+    staticLevel: 0,
+    eyesLevel: 0,
+    maloBreath: 0,
+    frostLevel: 0,
+    partyGlitch: 0,
+    terrorPulse: 0,
+    flashbang: 0,
+  },
   pointerLocked: false,
 
   signals: [],
@@ -241,6 +285,11 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   },
   setSuitColor: (suitColor) => {
     const stash = { ...get().stash, suitColor };
+    saveStash(stash);
+    set({ stash });
+  },
+  setEquippedSpriteId: (equippedSpriteId) => {
+    const stash = { ...get().stash, equippedSpriteId };
     saveStash(stash);
     set({ stash });
   },

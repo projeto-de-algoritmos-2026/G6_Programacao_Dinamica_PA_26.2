@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  GAME_CONSTANTS,
+  ALL_ZONES,
   mulberry32,
   ZONE_ARCHITECTURE,
   type BackroomsMap,
@@ -38,12 +38,13 @@ function pushQuadWithAO(
   normal: [number, number, number],
   uvScaleY = 1,
   ao: [number, number, number, number] = [1, 1, 1, 1],
+  uvYStart = 0,
 ): void {
   const baseVert = batch.positions.length / 3;
   const pts = [p0, p1, p2, p3];
   const uvs: Array<[number, number]> = [
-    [0, 0],
-    [1, 0],
+    [0, uvYStart],
+    [1, uvYStart],
     [1, uvScaleY],
     [0, uvScaleY],
   ];
@@ -59,6 +60,31 @@ function pushQuadWithAO(
   batch.indices.push(baseVert, baseVert + 1, baseVert + 2, baseVert, baseVert + 2, baseVert + 3);
 }
 
+/**
+ * Modo de mapeamento vertical (V) das paredes por zona:
+ * - 'single': parede arquitetural de pé-direito único (V=0 no chão, V=1 no teto; fáscias usam faixa superior limpa).
+ * - 'tiled': parede modular/multi-andar 100% periódica em Y com número exato de repetições (sem cortar janelas/azulejos).
+ */
+const ZONE_WALL_UV: Record<BackroomsZone, { mode: 'single' | 'tiled'; repeatsY: number }> = {
+  0: { mode: 'single', repeatsY: 1 },    // Level 0: rodapé + papel de parede amarelo até o teto
+  1: { mode: 'tiled', repeatsY: 1.5 },   // Level 1: blocos de concreto de galpão (5.04m)
+  2: { mode: 'single', repeatsY: 1 },    // Level 974: lambril branco + papel de parede pastel
+  3: { mode: 'tiled', repeatsY: 1.5 },   // Level 37: azulejos quadrados 16x16 (24 fiadas exatas em 6.3m)
+  4: { mode: 'single', repeatsY: 1 },    // Level Fun: rodapé + faixa festiva + parede limpa
+  5: { mode: 'single', repeatsY: 1 },    // Level !: azulejo hospitalar inferior + bate-maca vermelho + gesso
+  6: { mode: 'single', repeatsY: 1 },    // Level 94: fachada completa de casa suburbana surreal (5.94m)
+  7: { mode: 'tiled', repeatsY: 1.5 },   // Level 3999: vidraça espacial 2x2 (3 módulos exatos em 4.86m)
+  8: { mode: 'tiled', repeatsY: 3 },     // Level 188: exatamente 3 andares de janelas em 10.44m
+  9: { mode: 'single', repeatsY: 1 },    // Level 4: drywall corporativo + rodapé vinílico
+  10: { mode: 'single', repeatsY: 1 },   // Level 5: boiserie mogno + damasco bordô + sancas
+  11: { mode: 'tiled', repeatsY: 3 },    // Level 11: exatamente 3 andares de arranha-céu em 9.54m
+  12: { mode: 'tiled', repeatsY: 2 },    // Level 7: muralha oceânica de concreto úmido (2 repetições exatas)
+  13: { mode: 'single', repeatsY: 1 },   // The End: estante completa de biblioteca do piso ao teto
+  14: { mode: 'single', repeatsY: 1 },   // Level 9: fachada completa de casa suburbana noturna
+  15: { mode: 'single', repeatsY: 1 },   // Level 33: vitrine nostálgica de shopping dos anos 80
+  16: { mode: 'single', repeatsY: 1 },   // Level 150: parede de vidro e ferro forjado da estufa solar
+};
+
 function batchToGeometry(batch: QuadBatch): THREE.BufferGeometry {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(batch.positions, 3));
@@ -69,6 +95,12 @@ function batchToGeometry(batch: QuadBatch): THREE.BufferGeometry {
   geo.computeBoundingSphere();
   geo.computeBoundingBox();
   return geo;
+}
+
+function makeZoneRecord<T>(factory: (z: BackroomsZone) => T): Record<BackroomsZone, T> {
+  const rec = {} as Record<BackroomsZone, T>;
+  for (const z of ALL_ZONES) rec[z] = factory(z);
+  return rec;
 }
 
 /**
@@ -89,11 +121,12 @@ export class BackroomsBuilder {
   public readonly extractionVisuals = new Map<string, ExtractionBeaconVisual>();
 
   private decor = new ZoneDecorBuilder();
+  private ceilingMats = new Map<BackroomsZone, { mat: THREE.MeshLambertMaterial; baseEmissive: number }>();
+  private lastDimZone: BackroomsZone | null = null;
 
   build(map: BackroomsMap): void {
     const textures = createBackroomsTextures();
     const cs = map.cellSize;
-    const baseWallH = GAME_CONSTANTS.WALL_HEIGHT;
     const size = map.size;
     const rng = mulberry32(map.seed ^ 0x51a7c3);
 
@@ -118,20 +151,12 @@ export class BackroomsBuilder {
       }
       return entry.batch;
     };
-    const zoneWalkableCells: Record<BackroomsZone, WalkableCell[]> = {
-      0: [],
-      1: [],
-      2: [],
-      3: [],
-      4: [],
-      5: [],
-      6: [],
-      7: [],
-      8: [],
-    };
+    const zoneWalkableCells = makeZoneRecord<WalkableCell[]>(() => []);
 
     const emitWallFace = (
       batch: QuadBatch,
+      zone: BackroomsZone,
+      hWall: number,
       dir: 'N' | 'S' | 'W' | 'E',
       x0: number,
       x1: number,
@@ -141,15 +166,28 @@ export class BackroomsBuilder {
       yTop: number,
       ao: [number, number, number, number],
     ) => {
-      const uvY = Math.max(0.25, (yTop - yBot) / baseWallH);
+      const uvCfg = ZONE_WALL_UV[zone];
+      let vBot = 0;
+      let vTop = uvCfg.repeatsY;
+      if (yBot > 0.05) {
+        if (uvCfg.mode === 'single') {
+          // Fáscia acima de uma passagem mais baixa: usa apenas a faixa superior limpa da parede (sem rodapé flutuante!)
+          vBot = 0.52;
+          vTop = 0.96;
+        } else {
+          // Fáscia em parede modular/multi-andar: alinha perfeitamente com as fiadas da parede adjacente!
+          vBot = (yBot / hWall) * uvCfg.repeatsY;
+          vTop = (yTop / hWall) * uvCfg.repeatsY;
+        }
+      }
       if (dir === 'N') {
-        pushQuadWithAO(batch, [x0, yBot, z0], [x1, yBot, z0], [x1, yTop, z0], [x0, yTop, z0], [0, 0, 1], uvY, ao);
+        pushQuadWithAO(batch, [x0, yBot, z0], [x1, yBot, z0], [x1, yTop, z0], [x0, yTop, z0], [0, 0, 1], vTop, ao, vBot);
       } else if (dir === 'S') {
-        pushQuadWithAO(batch, [x1, yBot, z1], [x0, yBot, z1], [x0, yTop, z1], [x1, yTop, z1], [0, 0, -1], uvY, ao);
+        pushQuadWithAO(batch, [x1, yBot, z1], [x0, yBot, z1], [x0, yTop, z1], [x1, yTop, z1], [0, 0, -1], vTop, ao, vBot);
       } else if (dir === 'W') {
-        pushQuadWithAO(batch, [x0, yBot, z1], [x0, yBot, z0], [x0, yTop, z0], [x0, yTop, z1], [1, 0, 0], uvY, ao);
+        pushQuadWithAO(batch, [x0, yBot, z1], [x0, yBot, z0], [x0, yTop, z0], [x0, yTop, z1], [1, 0, 0], vTop, ao, vBot);
       } else {
-        pushQuadWithAO(batch, [x1, yBot, z0], [x1, yBot, z1], [x1, yTop, z1], [x1, yTop, z0], [-1, 0, 0], uvY, ao);
+        pushQuadWithAO(batch, [x1, yBot, z0], [x1, yBot, z1], [x1, yTop, z1], [x1, yTop, z0], [-1, 0, 0], vTop, ao, vBot);
       }
     };
 
@@ -213,7 +251,7 @@ export class BackroomsBuilder {
 
         for (const nb of neighbors) {
           if (nb.solid) {
-            emitWallFace(wallBatch, nb.dir, x0, x1, z0, z1, 0, hWall, wallAO);
+            emitWallFace(wallBatch, zone, hWall, nb.dir, x0, x1, z0, z1, 0, hWall, wallAO);
           } else {
             // Se a célula vizinha tem teto mais baixo (ex.: transição Dead Mall 7.7m -> Lobby 3.6m
             // ou Campo/Pátio aberto -> corredor fechado), emite a fachada superior sobre a abertura!
@@ -223,6 +261,8 @@ export class BackroomsBuilder {
               const fasciaTop = arch.openSky ? Math.max(hWall, nbArch.wallHeight + 1.8) : hWall;
               emitWallFace(
                 wallBatch,
+                zone,
+                hWall,
                 nb.dir,
                 x0,
                 x1,
@@ -239,113 +279,265 @@ export class BackroomsBuilder {
     }
 
     const wallMats: Record<BackroomsZone, THREE.MeshLambertMaterial> = {
-      0: applyPS1Material(new THREE.MeshLambertMaterial({ map: textures.level0Wall, vertexColors: true })),
+      0: applyPS1Material(new THREE.MeshLambertMaterial({ map: textures.zones[0].wall, vertexColors: true })),
       1: applyPS1Material(
         new THREE.MeshLambertMaterial({
-          map: textures.mallWall,
+          map: textures.zones[1].wall,
           vertexColors: true,
-          emissive: 0x262b30,
-          emissiveIntensity: 0.28,
+          emissive: 0x1a2026,
+          emissiveIntensity: 0.2,
         }),
       ),
-      2: applyPS1Material(new THREE.MeshLambertMaterial({ map: textures.level2Wall, vertexColors: true })),
+      2: applyPS1Material(
+        new THREE.MeshLambertMaterial({
+          map: textures.zones[2].wall,
+          vertexColors: true,
+          emissive: 0x3b2434,
+          emissiveIntensity: 0.24,
+        }),
+      ),
       3: applyPS1Material(
         new THREE.MeshLambertMaterial({
-          map: textures.poolWall,
+          map: textures.zones[3].wall,
           vertexColors: true,
-          emissive: 0x1e4c56,
-          emissiveIntensity: 0.28,
+          emissive: 0x385860,
+          emissiveIntensity: 0.22,
         }),
       ),
       4: applyPS1Material(
         new THREE.MeshLambertMaterial({
-          map: textures.levelFunWall,
+          map: textures.zones[4].wall,
           vertexColors: true,
-          emissive: 0x261522,
-          emissiveIntensity: 0.22,
+          emissive: 0x241c20,
+          emissiveIntensity: 0.2,
         }),
       ),
       5: applyPS1Material(
         new THREE.MeshLambertMaterial({
-          map: textures.levelRunWall,
+          map: textures.zones[5].wall,
           vertexColors: true,
-          emissive: 0x420608,
-          emissiveIntensity: 0.34,
+          emissive: 0x3a080a,
+          emissiveIntensity: 0.28,
         }),
       ),
       6: applyPS1Material(
         new THREE.MeshLambertMaterial({
-          map: textures.level94Wall,
+          map: textures.zones[6].wall,
           vertexColors: true,
-          emissive: 0x353c38,
-          emissiveIntensity: 0.32,
+          emissive: 0x2e2e26,
+          emissiveIntensity: 0.24,
         }),
       ),
       7: applyPS1Material(
         new THREE.MeshLambertMaterial({
-          map: textures.level6Wall,
+          map: textures.zones[7].wall,
           vertexColors: true,
-          emissive: 0x160304,
-          emissiveIntensity: 0.14,
+          emissive: 0x18122b,
+          emissiveIntensity: 0.34,
         }),
       ),
       8: applyPS1Material(
         new THREE.MeshLambertMaterial({
-          map: textures.level188Wall,
+          map: textures.zones[8].wall,
           vertexColors: true,
-          emissive: 0x2e2e29,
-          emissiveIntensity: 0.28,
+          emissive: 0x2a2924,
+          emissiveIntensity: 0.24,
+        }),
+      ),
+      9: applyPS1Material(
+        new THREE.MeshLambertMaterial({
+          map: textures.zones[9].wall,
+          vertexColors: true,
+          emissive: 0x24282c,
+          emissiveIntensity: 0.22,
+        }),
+      ),
+      10: applyPS1Material(
+        new THREE.MeshLambertMaterial({
+          map: textures.zones[10].wall,
+          vertexColors: true,
+          emissive: 0x241014,
+          emissiveIntensity: 0.22,
+        }),
+      ),
+      11: applyPS1Material(
+        new THREE.MeshLambertMaterial({
+          map: textures.zones[11].wall,
+          vertexColors: true,
+          emissive: 0x222830,
+          emissiveIntensity: 0.24,
+        }),
+      ),
+      12: applyPS1Material(
+        new THREE.MeshLambertMaterial({
+          map: textures.zones[12].wall,
+          vertexColors: true,
+          emissive: 0x0a1c28,
+          emissiveIntensity: 0.2,
+        }),
+      ),
+      13: applyPS1Material(
+        new THREE.MeshLambertMaterial({
+          map: textures.zones[13].wall,
+          vertexColors: true,
+          emissive: 0x26221c,
+          emissiveIntensity: 0.22,
+        }),
+      ),
+      14: applyPS1Material(
+        new THREE.MeshLambertMaterial({
+          map: textures.zones[14].wall,
+          vertexColors: true,
+          emissive: 0x1a1e2e,
+          emissiveIntensity: 0.26,
+        }),
+      ),
+      15: applyPS1Material(
+        new THREE.MeshLambertMaterial({
+          map: textures.zones[15].wall,
+          vertexColors: true,
+          emissive: 0x2e2418,
+          emissiveIntensity: 0.24,
+        }),
+      ),
+      16: applyPS1Material(
+        new THREE.MeshLambertMaterial({
+          map: textures.zones[16].wall,
+          vertexColors: true,
+          emissive: 0x423a18,
+          emissiveIntensity: 0.3,
         }),
       ),
     };
 
     const floorMats: Record<BackroomsZone, THREE.MeshLambertMaterial> = {
-      0: applyPS1Material(new THREE.MeshLambertMaterial({ map: textures.level0Floor, vertexColors: true })),
+      0: applyPS1Material(new THREE.MeshLambertMaterial({ map: textures.zones[0].floor, vertexColors: true })),
       1: applyPS1Material(
         new THREE.MeshLambertMaterial({
-          map: textures.mallFloor,
+          map: textures.zones[1].floor,
           vertexColors: true,
-          emissive: 0x242c33,
-          emissiveIntensity: 0.24,
+          emissive: 0x181c20,
+          emissiveIntensity: 0.18,
         }),
       ),
       2: applyPS1Material(
-        new THREE.MeshLambertMaterial({ map: textures.level2Wall, color: 0x574133, vertexColors: true }),
+        new THREE.MeshLambertMaterial({
+          map: textures.zones[2].floor,
+          vertexColors: true,
+          emissive: 0x321c2c,
+          emissiveIntensity: 0.22,
+        }),
       ),
       3: applyPS1Material(
         new THREE.MeshLambertMaterial({
-          map: textures.poolWall,
-          color: 0x76d9e6,
+          map: textures.zones[3].floor,
           vertexColors: true,
-          emissive: 0x184c59,
-          emissiveIntensity: 0.25,
+          emissive: 0x184852,
+          emissiveIntensity: 0.24,
         }),
       ),
       4: applyPS1Material(
-        new THREE.MeshLambertMaterial({ map: textures.level0Floor, color: 0xe3b1c2, vertexColors: true }),
+        new THREE.MeshLambertMaterial({
+          map: textures.zones[4].floor,
+          vertexColors: true,
+          emissive: 0x16182c,
+          emissiveIntensity: 0.22,
+        }),
       ),
       5: applyPS1Material(
-        new THREE.MeshLambertMaterial({ map: textures.levelRunWall, color: 0x5a1518, vertexColors: true }),
+        new THREE.MeshLambertMaterial({
+          map: textures.zones[5].floor,
+          vertexColors: true,
+          emissive: 0x2e080a,
+          emissiveIntensity: 0.26,
+        }),
       ),
       6: applyPS1Material(
         new THREE.MeshLambertMaterial({
-          map: textures.level0Floor,
-          color: 0x7d7448,
+          map: textures.zones[6].floor,
           vertexColors: true,
-          emissive: 0x262416,
-          emissiveIntensity: 0.24,
+          emissive: 0x1a2e14,
+          emissiveIntensity: 0.22,
         }),
       ),
       7: applyPS1Material(
-        new THREE.MeshLambertMaterial({ map: textures.level6Wall, color: 0x1a1415, vertexColors: true }),
+        new THREE.MeshLambertMaterial({
+          map: textures.zones[7].floor,
+          vertexColors: true,
+          emissive: 0x161028,
+          emissiveIntensity: 0.28,
+        }),
       ),
       8: applyPS1Material(
         new THREE.MeshLambertMaterial({
-          map: textures.level1Wall,
-          color: 0xaba89e,
+          map: textures.zones[8].floor,
           vertexColors: true,
-          emissive: 0x262622,
+          emissive: 0x22221e,
+          emissiveIntensity: 0.2,
+        }),
+      ),
+      9: applyPS1Material(
+        new THREE.MeshLambertMaterial({
+          map: textures.zones[9].floor,
+          vertexColors: true,
+          emissive: 0x1e2428,
+          emissiveIntensity: 0.2,
+        }),
+      ),
+      10: applyPS1Material(
+        new THREE.MeshLambertMaterial({
+          map: textures.zones[10].floor,
+          vertexColors: true,
+          emissive: 0x220c10,
+          emissiveIntensity: 0.22,
+        }),
+      ),
+      11: applyPS1Material(
+        new THREE.MeshLambertMaterial({
+          map: textures.zones[11].floor,
+          vertexColors: true,
+          emissive: 0x181c20,
+          emissiveIntensity: 0.2,
+        }),
+      ),
+      12: applyPS1Material(
+        new THREE.MeshLambertMaterial({
+          map: textures.zones[12].floor,
+          vertexColors: true,
+          emissive: 0x061622,
+          emissiveIntensity: 0.22,
+        }),
+      ),
+      13: applyPS1Material(
+        new THREE.MeshLambertMaterial({
+          map: textures.zones[13].floor,
+          vertexColors: true,
+          emissive: 0x22201c,
+          emissiveIntensity: 0.22,
+        }),
+      ),
+      14: applyPS1Material(
+        new THREE.MeshLambertMaterial({
+          map: textures.zones[14].floor,
+          vertexColors: true,
+          emissive: 0x0e1422,
+          emissiveIntensity: 0.2,
+        }),
+      ),
+      15: applyPS1Material(
+        new THREE.MeshLambertMaterial({
+          map: textures.zones[15].floor,
+          vertexColors: true,
+          emissive: 0x2c2319,
           emissiveIntensity: 0.24,
+        }),
+      ),
+      16: applyPS1Material(
+        new THREE.MeshLambertMaterial({
+          map: textures.zones[16].floor,
+          vertexColors: true,
+          emissive: 0x36341c,
+          emissiveIntensity: 0.26,
         }),
       ),
     };
@@ -353,68 +545,107 @@ export class BackroomsBuilder {
     const ceilingMats: Record<BackroomsZone, THREE.MeshLambertMaterial> = {
       0: applyPS1Material(
         new THREE.MeshLambertMaterial({
-          map: textures.level0Ceiling,
+          map: textures.zones[0].ceiling,
           vertexColors: true,
-          emissive: 0x45402d,
-          emissiveIntensity: 0.48,
+          emissive: 0x3b3626,
+          emissiveIntensity: 0.38,
         }),
       ),
       1: applyPS1Material(
         new THREE.MeshLambertMaterial({
-          color: 0xdbeaf2,
+          map: textures.zones[1].ceiling,
           vertexColors: true,
-          emissive: 0x7ca2b8,
-          emissiveIntensity: 0.65,
+          emissive: 0x1e242c,
+          emissiveIntensity: 0.26,
         }),
       ),
       2: applyPS1Material(
         new THREE.MeshLambertMaterial({
-          map: textures.level2Wall,
-          color: 0x382a22,
+          map: textures.zones[2].ceiling,
           vertexColors: true,
-          emissive: 0x0f0a07,
-          emissiveIntensity: 0.15,
+          emissive: 0x3e2636,
+          emissiveIntensity: 0.3,
         }),
       ),
       3: applyPS1Material(
         new THREE.MeshLambertMaterial({
-          map: textures.poolWall,
-          color: 0xdff8fc,
+          map: textures.zones[3].ceiling,
           vertexColors: true,
-          emissive: 0x62b4c4,
-          emissiveIntensity: 0.6,
+          emissive: 0x467884,
+          emissiveIntensity: 0.38,
         }),
       ),
       4: applyPS1Material(
         new THREE.MeshLambertMaterial({
-          map: textures.level0Ceiling,
-          color: 0xf5dbe8,
+          map: textures.zones[4].ceiling,
           vertexColors: true,
-          emissive: 0x4a2f3e,
-          emissiveIntensity: 0.45,
+          emissive: 0x342a32,
+          emissiveIntensity: 0.32,
         }),
       ),
       5: applyPS1Material(
         new THREE.MeshLambertMaterial({
-          map: textures.level0Ceiling,
-          color: 0x4a171a,
+          map: textures.zones[5].ceiling,
           vertexColors: true,
-          emissive: 0x3b070a,
-          emissiveIntensity: 0.35,
+          emissive: 0x3c080a,
+          emissiveIntensity: 0.34,
         }),
       ),
       6: applyPS1Material(new THREE.MeshLambertMaterial({ color: 0xcbd5d0 })),
       7: applyPS1Material(
         new THREE.MeshLambertMaterial({
-          map: textures.level6Wall,
-          color: 0x0e0a0b,
+          map: textures.zones[7].ceiling,
           vertexColors: true,
-          emissive: 0x050202,
-          emissiveIntensity: 0.05,
+          emissive: 0x1e1436,
+          emissiveIntensity: 0.34,
         }),
       ),
       8: applyPS1Material(new THREE.MeshLambertMaterial({ color: 0xcbd0c8 })),
+      9: applyPS1Material(
+        new THREE.MeshLambertMaterial({
+          map: textures.zones[9].ceiling,
+          vertexColors: true,
+          emissive: 0x343e46,
+          emissiveIntensity: 0.36,
+        }),
+      ),
+      10: applyPS1Material(
+        new THREE.MeshLambertMaterial({
+          map: textures.zones[10].ceiling,
+          vertexColors: true,
+          emissive: 0x261812,
+          emissiveIntensity: 0.26,
+        }),
+      ),
+      11: applyPS1Material(new THREE.MeshLambertMaterial({ color: 0xc3ccd4 })),
+      12: applyPS1Material(new THREE.MeshLambertMaterial({ color: 0x0b1f2e })),
+      13: applyPS1Material(
+        new THREE.MeshLambertMaterial({
+          map: textures.zones[13].ceiling,
+          vertexColors: true,
+          emissive: 0x363430,
+          emissiveIntensity: 0.36,
+        }),
+      ),
+      14: applyPS1Material(new THREE.MeshLambertMaterial({ color: 0x0a1020 })),
+      15: applyPS1Material(
+        new THREE.MeshLambertMaterial({
+          map: textures.zones[15].ceiling,
+          vertexColors: true,
+          emissive: 0x453824,
+          emissiveIntensity: 0.38,
+        }),
+      ),
+      16: applyPS1Material(new THREE.MeshLambertMaterial({ color: 0xf7e7a8 })),
     };
+
+    ALL_ZONES.forEach((z) => {
+      // Reduz emissivo base das superfícies para que a escuridão seja real e a lanterna indispensável!
+      wallMats[z].emissiveIntensity *= 0.32;
+      floorMats[z].emissiveIntensity *= 0.32;
+      ceilingMats[z].emissiveIntensity *= 0.45;
+      this.ceilingMats.set(z, { mat: ceilingMats[z], baseEmissive: ceilingMats[z].emissiveIntensity });
+    });
 
     for (const { kind, zone, batch } of batches.values()) {
       if (batch.indices.length === 0) continue;
@@ -506,6 +737,21 @@ export class BackroomsBuilder {
     });
     this.group.clear();
     this.extractionVisuals.clear();
+    this.ceilingMats.clear();
+    this.lastDimZone = null;
+  }
+
+  /** Escurece o emissivo das luminárias do teto na zona atual durante apagões localizados/globais. */
+  setCeilingLightFactor(zone: BackroomsZone, lightFactor: number): void {
+    if (this.lastDimZone !== null && this.lastDimZone !== zone) {
+      const prev = this.ceilingMats.get(this.lastDimZone);
+      if (prev) prev.mat.emissiveIntensity = prev.baseEmissive;
+    }
+    const cur = this.ceilingMats.get(zone);
+    if (cur) {
+      cur.mat.emissiveIntensity = cur.baseEmissive * THREE.MathUtils.clamp(lightFactor, 0.04, 1);
+      this.lastDimZone = zone;
+    }
   }
 
   update(timeSec: number): void {

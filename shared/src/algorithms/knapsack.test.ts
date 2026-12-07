@@ -45,11 +45,11 @@ describe('solveKnapsack01', () => {
 
   it('mantém consistência entre backtracking, itens selecionados e dpTable', () => {
     const items: KnapsackItem[] = [
-      makeItem('sprite_water', 4, 140),
-      makeItem('sprite_air', 3, 120),
-      makeItem('sprite_light', 4, 165),
+      makeItem('sprite_pool', 4, 140),
+      makeItem('sprite_run', 3, 120),
+      makeItem('sprite_arcade', 4, 165),
       makeItem('cubo_liminal', 8, 310),
-      makeItem('sprite_liminal_gold', 7, 350),
+      makeItem('sprite_end', 7, 350),
       makeItem('vhs', 3, 85),
     ];
 
@@ -87,5 +87,24 @@ describe('solveKnapsack01', () => {
     const summary = computeRaidEfficiency(190, discovered, 10);
     expect(summary.optimalValue).toBe(330); // a + b = 330 (w=4+6=10)
     expect(summary.efficiencyPct).toBe(58);
+  });
+
+  it('respeita limite de no máximo 1 Sprite na mochila durante otimização', () => {
+    const items: KnapsackItem[] = [
+      { id: 'sp_a', name: 'Sprite A', weight: 3, value: 180, category: 'sprite', rarity: 'epic', spriteType: 'pool' },
+      { id: 'sp_b', name: 'Sprite B', weight: 4, value: 250, category: 'sprite', rarity: 'epic', spriteType: 'kitty' },
+      { id: 'sp_c', name: 'Sprite C', weight: 3, value: 160, category: 'sprite', rarity: 'legendary', spriteType: 'run' },
+      makeItem('relic_1', 4, 120),
+      makeItem('relic_2', 5, 140),
+    ];
+
+    const res = solveKnapsack01(items, 12);
+    const chosenSprites = res.selectedItems.filter((i) => i.category === 'sprite');
+    expect(chosenSprites).toHaveLength(1);
+    // Ótimo global com no máx. 1 Sprite: sp_a(3,180) + relic_1(4,120) + relic_2(5,140) = 440 (w=12)
+    expect(chosenSprites[0].id).toBe('sp_a');
+    expect(res.maxValue).toBe(440);
+    expect(res.totalWeight).toBe(12);
+    expect(res.dpTable[items.length][12]).toBe(440);
   });
 });

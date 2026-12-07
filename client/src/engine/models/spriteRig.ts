@@ -4,7 +4,7 @@ import { applyPS1Material } from '../PS1Renderer.js';
 import { attachSpriteAccessories } from './spriteAccessories.js';
 
 // ============================================================================
-// FORTNITE CHAPTER 6 SPRITES TEMÁTICOS & COLLAB (9 ÁREAS DAS BACKROOMS!)
+// 14 SPRITES EXCLUSIVOS — 1 POR ZONA DAS BACKROOMS (REFEITOS DO ZERO)
 // ============================================================================
 
 interface SpritePalette {
@@ -19,195 +19,369 @@ interface SpritePalette {
   emblemColor: string;
   emblemGlow: string;
   eyeColor?: string;
-  hideEyes?: boolean; // quando uma máscara/visor 3D já desenha os olhos (air/liminal_gold)
+  blushColor?: string;
   translucent?: boolean;
   opacity?: number;
 }
 
 const SPRITE_PALETTE: Record<SpriteType, SpritePalette> = {
-  hazmat: {
-    gradBottom: '#ca8a04',
+  lobby: {
+    gradBottom: '#a16207',
     gradMid: '#eab308',
-    gradTop: '#fde047',
-    sheen: 'rgba(254, 249, 195, 0.45)',
+    gradTop: '#fef08a',
+    sheen: 'rgba(254, 249, 195, 0.5)',
     emissiveHex: 0xca8a04,
-    emissiveIntensity: 0.28,
-    limbBottomHex: 0x18181b, // botinhas pretas do traje Hazmat!
-    armHex: 0x18181b, // luvinhas pretas Hazmat!
-    emblemColor: '#18181b',
-    emblemGlow: 'rgba(250, 204, 21, 0.5)',
-  },
-  neru: {
-    gradBottom: '#1c1d24', // saia/base preta com barra amarela Akita Neru!
-    gradMid: '#3f4250', // blusa cinza-grafite
-    gradTop: '#fff7e6', // rostinho claro fofo
-    sheen: 'rgba(250, 204, 21, 0.32)',
-    emissiveHex: 0xeab308,
-    emissiveIntensity: 0.24,
-    limbBottomHex: 0x18181f,
-    armHex: 0x262834, // manguinhas escuras com punho amarelo!
-    emblemColor: '#facc15',
-    emblemGlow: 'rgba(250, 204, 21, 0.65)',
-    eyeColor: '#ca8a04',
-  },
-  pipe: {
-    gradBottom: '#78350f',
-    gradMid: '#b45309',
-    gradTop: '#d97706',
-    sheen: 'rgba(254, 215, 170, 0.4)',
-    emissiveHex: 0xb45309,
-    emissiveIntensity: 0.28,
-    limbBottomHex: 0x451a03,
-    armHex: 0x92400e,
-    emblemColor: '#fef08a',
-    emblemGlow: 'rgba(251, 146, 60, 0.55)',
-  },
-  water: {
-    gradBottom: '#2dd4bf',
-    gradMid: '#0284c7',
-    gradTop: '#3b82f6',
-    sheen: 'rgba(224, 247, 255, 0.55)',
-    emissiveHex: 0x0ea5e9,
-    emissiveIntensity: 0.34,
-    limbBottomHex: 0x2dd4bf,
-    armHex: 0x0284c7,
-    emblemColor: '#7dd3fc',
-    emblemGlow: 'rgba(125, 211, 252, 0.5)',
-    translucent: true,
-    opacity: 0.92,
-  },
-  party: {
-    gradBottom: '#f59e0b',
-    gradMid: '#fde047',
-    gradTop: '#fef9c3',
-    sheen: 'rgba(255, 240, 245, 0.55)',
-    emissiveHex: 0xeab308,
     emissiveIntensity: 0.32,
+    limbBottomHex: 0x18181b,
+    armHex: 0xca8a04,
+    emblemColor: '#18181b',
+    emblemGlow: 'rgba(253, 224, 71, 0.65)',
+  },
+  warehouse: {
+    gradBottom: '#334155',
+    gradMid: '#ea580c',
+    gradTop: '#fed7aa',
+    sheen: 'rgba(255, 237, 213, 0.42)',
+    emissiveHex: 0xffffff,
+    emissiveIntensity: 0.3,
+    limbBottomHex: 0x1e293b,
+    armHex: 0xf97316,
+    emblemColor: '#fef08a',
+    emblemGlow: 'rgba(249, 115, 22, 0.6)',
+  },
+  kitty: {
+    gradBottom: '#ec4899',
+    gradMid: '#f9a8d4',
+    gradTop: '#fdf2f8',
+    sheen: 'rgba(255, 255, 255, 0.6)',
+    emissiveHex: 0xf472b6,
+    emissiveIntensity: 0.34,
     limbBottomHex: 0xf472b6,
+    armHex: 0xfbcfe8,
+    emblemColor: '#fef08a',
+    emblemGlow: 'rgba(244, 114, 182, 0.65)',
+    eyeColor: '#4c1d95',
+    blushColor: 'rgba(244, 114, 182, 0.62)',
+  },
+  pool: {
+    gradBottom: '#14b8a6',
+    gradMid: '#0284c7',
+    gradTop: '#7dd3fc',
+    sheen: 'rgba(224, 247, 255, 0.6)',
+    emissiveHex: 0x0ea5e9,
+    emissiveIntensity: 0.36,
+    limbBottomHex: 0x2dd4bf,
+    armHex: 0x38bdf8,
+    emblemColor: '#e0f2fe',
+    emblemGlow: 'rgba(56, 189, 248, 0.65)',
+    translucent: true,
+    opacity: 0.9,
+  },
+  fun: {
+    gradBottom: '#f59e0b',
+    gradMid: '#facc15',
+    gradTop: '#fef9c3',
+    sheen: 'rgba(255, 245, 200, 0.55)',
+    emissiveHex: 0xeab308,
+    emissiveIntensity: 0.35,
+    limbBottomHex: 0xec4899,
     armHex: 0xfde047,
     emblemColor: '#ec4899',
-    emblemGlow: 'rgba(236, 72, 153, 0.55)',
+    emblemGlow: 'rgba(236, 72, 153, 0.65)',
   },
-  air: {
-    // Sprite Enfermeiro ! (Level ! — Corredor Hospitalar de Emergência!)
-    gradBottom: '#bae6fd',
-    gradMid: '#f1f5f9',
-    gradTop: '#ffffff',
-    sheen: 'rgba(255, 255, 255, 0.72)',
-    emissiveHex: 0xf1f5f9,
-    emissiveIntensity: 0.28,
-    limbBottomHex: 0x93c5fd,
+  run: {
+    gradBottom: '#991b1b',
+    gradMid: '#ef4444',
+    gradTop: '#fee2e2',
+    sheen: 'rgba(255, 255, 255, 0.58)',
+    emissiveHex: 0xffffff,
+    emissiveIntensity: 0.36,
+    limbBottomHex: 0xdc2626,
     armHex: 0xf8fafc,
-    emblemColor: '#ef4444',
-    emblemGlow: 'rgba(239, 68, 68, 0.55)',
+    emblemColor: '#ffffff',
+    emblemGlow: 'rgba(239, 68, 68, 0.72)',
   },
-  scarecrow: {
+  motion: {
     gradBottom: '#15803d',
     gradMid: '#65a30d',
-    gradTop: '#d9b97e',
-    sheen: 'rgba(254, 243, 199, 0.42)',
-    emissiveHex: 0x4d7c0f,
-    emissiveIntensity: 0.28,
+    gradTop: '#7dd3fc',
+    sheen: 'rgba(255, 255, 255, 0.45)',
+    emissiveHex: 0xffffff,
+    emissiveIntensity: 0.32,
     limbBottomHex: 0x166534,
-    armHex: 0xca8a04,
-    emblemColor: '#bbf7d0',
-    emblemGlow: 'rgba(74, 222, 128, 0.55)',
-  },
-  light: {
-    gradBottom: '#f59e0b',
-    gradMid: '#fde047',
-    gradTop: '#fef9c3',
-    sheen: 'rgba(255, 253, 224, 0.65)',
-    emissiveHex: 0xfacc15,
-    emissiveIntensity: 0.42,
-    limbBottomHex: 0xf59e0b,
-    armHex: 0xfacc15,
+    armHex: 0x84cc16,
     emblemColor: '#fef9c3',
-    emblemGlow: 'rgba(254, 240, 138, 0.65)',
+    emblemGlow: 'rgba(132, 204, 22, 0.6)',
   },
-  liminal_gold: {
-    // Sprite Porteiro 188 (Level 188 — Pátio do Hotel de 1000 Janelas!)
-    gradBottom: '#1c1917', // calça social escura de mensageiro
-    gradMid: '#9f1239', // paletó bordô clássico de porteiro de hotel!
-    gradTop: '#fff1e6', // rostinho claro fofo
-    sheen: 'rgba(253, 224, 71, 0.28)',
-    emissiveHex: 0xb45309,
-    emissiveIntensity: 0.28,
+  arcade: {
+    gradBottom: '#3b0764',
+    gradMid: '#9333ea',
+    gradTop: '#f0abfc',
+    sheen: 'rgba(56, 189, 248, 0.45)',
+    emissiveHex: 0xa855f7,
+    emissiveIntensity: 0.42,
+    limbBottomHex: 0x06b6d4,
+    armHex: 0xd946ef,
+    emblemColor: '#22d3ee',
+    emblemGlow: 'rgba(34, 211, 238, 0.75)',
+    eyeColor: '#22d3ee',
+  },
+  window: {
+    gradBottom: '#334155',
+    gradMid: '#94a3b8',
+    gradTop: '#f8fafc',
+    sheen: 'rgba(255, 255, 255, 0.55)',
+    emissiveHex: 0xffffff,
+    emissiveIntensity: 0.34,
+    limbBottomHex: 0x475569,
+    armHex: 0xcbd5e1,
+    emblemColor: '#fef08a',
+    emblemGlow: 'rgba(226, 232, 240, 0.75)',
+    eyeColor: '#f8fafc',
+  },
+  office: {
+    gradBottom: '#3f3f46',
+    gradMid: '#d6d3d1',
+    gradTop: '#f5f5f4',
+    sheen: 'rgba(187, 247, 208, 0.42)',
+    emissiveHex: 0xffffff,
+    emissiveIntensity: 0.3,
+    limbBottomHex: 0x27272a,
+    armHex: 0xa8a29e,
+    emblemColor: '#22c55e',
+    emblemGlow: 'rgba(34, 197, 94, 0.7)',
+    eyeColor: '#22c55e',
+  },
+  hotel: {
+    gradBottom: '#4c0519',
+    gradMid: '#9f1239',
+    gradTop: '#fde68a',
+    sheen: 'rgba(253, 224, 71, 0.4)',
+    emissiveHex: 0xffffff,
+    emissiveIntensity: 0.34,
     limbBottomHex: 0x18181b,
     armHex: 0x881337,
     emblemColor: '#fde047',
-    emblemGlow: 'rgba(250, 204, 21, 0.6)',
+    emblemGlow: 'rgba(245, 158, 11, 0.72)',
+  },
+  metro: {
+    gradBottom: '#1e293b',
+    gradMid: '#2563eb',
+    gradTop: '#93c5fd',
+    sheen: 'rgba(219, 234, 254, 0.48)',
+    emissiveHex: 0xffffff,
+    emissiveIntensity: 0.34,
+    limbBottomHex: 0x0f172a,
+    armHex: 0x3b82f6,
+    emblemColor: '#facc15',
+    emblemGlow: 'rgba(96, 165, 250, 0.7)',
+  },
+  abyss: {
+    gradBottom: '#042f2e',
+    gradMid: '#0e7490',
+    gradTop: '#22d3ee',
+    sheen: 'rgba(103, 232, 249, 0.5)',
+    emissiveHex: 0x06b6d4,
+    emissiveIntensity: 0.44,
+    limbBottomHex: 0x083344,
+    armHex: 0x0891b2,
+    emblemColor: '#67e8f9',
+    emblemGlow: 'rgba(34, 211, 238, 0.8)',
+    eyeColor: '#67e8f9',
+    translucent: true,
+    opacity: 0.92,
+  },
+  end: {
+    gradBottom: '#022c22',
+    gradMid: '#059669',
+    gradTop: '#6ee7b7',
+    sheen: 'rgba(167, 243, 208, 0.55)',
+    emissiveHex: 0x10b981,
+    emissiveIntensity: 0.48,
+    limbBottomHex: 0x064e3b,
+    armHex: 0x10b981,
+    emblemColor: '#fde047',
+    emblemGlow: 'rgba(52, 211, 153, 0.85)',
+    eyeColor: '#fde047',
+  },
+  suburb: {
+    gradBottom: '#0f172a',
+    gradMid: '#1e3a5f',
+    gradTop: '#fcd34d',
+    sheen: 'rgba(254, 243, 199, 0.52)',
+    emissiveHex: 0xf59e0b,
+    emissiveIntensity: 0.4,
+    limbBottomHex: 0x0f172a,
+    armHex: 0x334155,
+    emblemColor: '#fde68a',
+    emblemGlow: 'rgba(251, 191, 36, 0.8)',
+    eyeColor: '#fde68a',
+  },
+  mall: {
+    gradBottom: '#5c432b',
+    gradMid: '#b5946d',
+    gradTop: '#f3e5c8',
+    sheen: 'rgba(255, 248, 225, 0.48)',
+    emissiveHex: 0xd6b68c,
+    emissiveIntensity: 0.36,
+    limbBottomHex: 0x4b3621,
+    armHex: 0xc9a87c,
+    emblemColor: '#fef3c7',
+    emblemGlow: 'rgba(217, 119, 6, 0.65)',
+  },
+  sunroom: {
+    gradBottom: '#4d7c0f',
+    gradMid: '#eab308',
+    gradTop: '#fef9c3',
+    sheen: 'rgba(255, 252, 220, 0.62)',
+    emissiveHex: 0xfacc15,
+    emissiveIntensity: 0.44,
+    limbBottomHex: 0x3f6212,
+    armHex: 0xfde047,
+    emblemColor: '#ffffff',
+    emblemGlow: 'rgba(250, 204, 21, 0.85)',
   },
 };
 
 const bodyTexCache = new Map<SpriteType, THREE.CanvasTexture>();
-const frontDecalCache = new Map<SpriteType, THREE.CanvasTexture>();
+const frontDecalCache = new Map<string, THREE.CanvasTexture>();
 
 function getSpriteBodyTexture(spriteType: SpriteType): THREE.CanvasTexture {
   if (bodyTexCache.has(spriteType)) return bodyTexCache.get(spriteType)!;
-  const pal = SPRITE_PALETTE[spriteType] ?? SPRITE_PALETTE.water;
+  const pal = SPRITE_PALETTE[spriteType] ?? SPRITE_PALETTE.lobby;
 
   const canvas = document.createElement('canvas');
   canvas.width = 64;
   canvas.height = 96;
   const ctx = canvas.getContext('2d')!;
 
-  const g = ctx.createLinearGradient(0, 96, 0, 0);
-  g.addColorStop(0.0, pal.gradBottom);
-  g.addColorStop(0.52, pal.gradMid);
-  g.addColorStop(1.0, pal.gradTop);
-  ctx.fillStyle = g;
+  const grad = ctx.createLinearGradient(0, 0, 0, 96);
+  grad.addColorStop(0.0, pal.gradTop);
+  grad.addColorStop(0.54, pal.gradMid);
+  grad.addColorStop(1.0, pal.gradBottom);
+  ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 64, 96);
 
-  const sheenGrad = ctx.createRadialGradient(22, 24, 3, 26, 30, 36);
-  sheenGrad.addColorStop(0, pal.sheen);
-  sheenGrad.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = sheenGrad;
-  ctx.fillRect(0, 0, 64, 96);
-
-  if (spriteType === 'neru') {
-    // Barra dourada brilhante na bainha da saia da Akita Neru
-    ctx.fillStyle = '#facc15';
-    ctx.fillRect(0, 82, 64, 5);
-  } else if (spriteType === 'party') {
-    // Confetes coloridos de Level Fun!
-    const confetti = ['#ec4899', '#38bdf8', '#a855f7', '#ef4444', '#22c55e'];
-    for (let i = 0; i < 14; i++) {
+  // Padrões temáticos sutis por zona (preservando o visual macio/translúcido dos Sprites do Fortnite)
+  if (spriteType === 'lobby') {
+    ctx.fillStyle = 'rgba(133, 77, 14, 0.11)';
+    for (let x = 2; x < 64; x += 8) ctx.fillRect(x, 0, 2, 96);
+  } else if (spriteType === 'warehouse') {
+    ctx.fillStyle = 'rgba(24, 24, 27, 0.45)';
+    ctx.fillRect(0, 76, 64, 10);
+    ctx.fillStyle = 'rgba(250, 204, 21, 0.72)';
+    for (let x = -12; x < 76; x += 14) {
+      ctx.beginPath();
+      ctx.moveTo(x, 86);
+      ctx.lineTo(x + 5, 86);
+      ctx.lineTo(x + 10, 76);
+      ctx.lineTo(x + 5, 76);
+      ctx.closePath();
+      ctx.fill();
+    }
+  } else if (spriteType === 'kitty') {
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.32)';
+    for (let i = 0; i < 8; i++) {
+      ctx.beginPath();
+      ctx.arc((i * 17 + 8) % 58 + 3, 22 + (i % 4) * 18, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (spriteType === 'pool') {
+    // Cáusticas suaves de água e bolhinhas estilo Water Sprite do Fortnite
+    ctx.fillStyle = 'rgba(224, 247, 255, 0.36)';
+    for (let i = 0; i < 9; i++) {
+      ctx.beginPath();
+      ctx.arc(8 + ((i * 19) % 48), 24 + ((i * 13) % 60), 1.8 + (i % 3), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (spriteType === 'fun') {
+    const confetti = ['#ec4899', '#38bdf8', '#22c55e', '#a855f7', '#ef4444'];
+    for (let i = 0; i < 12; i++) {
       ctx.fillStyle = confetti[i % confetti.length];
-      ctx.fillRect((i * 19 + 7) % 56, (i * 23 + 11) % 86, 4, 4);
+      ctx.globalAlpha = 0.55;
+      ctx.fillRect((i * 13 + 6) % 54, 58 + ((i * 17) % 30), 3, 3);
     }
-  } else if (spriteType === 'water') {
-    ctx.fillStyle = 'rgba(224, 247, 255, 0.28)';
-    for (const [bx, by, r] of [
-      [16, 16, 3],
-      [48, 22, 2.5],
-      [38, 12, 2],
-      [12, 58, 2.2],
-      [52, 64, 2.8],
-    ]) {
+    ctx.globalAlpha = 1;
+  } else if (spriteType === 'run') {
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+    ctx.fillRect(0, 68, 64, 10);
+    ctx.fillStyle = 'rgba(220, 38, 38, 0.55)';
+    ctx.fillRect(0, 71, 64, 4);
+  } else if (spriteType === 'motion') {
+    ctx.fillStyle = 'rgba(101, 163, 13, 0.45)';
+    ctx.beginPath();
+    ctx.moveTo(0, 62);
+    ctx.quadraticCurveTo(32, 52, 64, 62);
+    ctx.lineTo(64, 96);
+    ctx.lineTo(0, 96);
+    ctx.closePath();
+    ctx.fill();
+  } else if (spriteType === 'arcade') {
+    ctx.strokeStyle = 'rgba(34, 211, 238, 0.26)';
+    ctx.lineWidth = 1;
+    for (let y = 58; y < 96; y += 10) {
       ctx.beginPath();
-      ctx.arc(bx, by, r, 0, Math.PI * 2);
+      ctx.moveTo(0, y);
+      ctx.lineTo(64, y);
+      ctx.stroke();
+    }
+    for (let x = 8; x < 64; x += 12) {
+      ctx.beginPath();
+      ctx.moveTo(x, 58);
+      ctx.lineTo(x, 96);
+      ctx.stroke();
+    }
+  } else if (spriteType === 'window') {
+    for (let y = 62; y < 88; y += 12) {
+      for (let x = 8; x < 56; x += 14) {
+        ctx.fillStyle = (x + y) % 28 === 0 ? 'rgba(254, 240, 138, 0.55)' : 'rgba(30, 41, 59, 0.35)';
+        ctx.fillRect(x, y, 7, 7);
+      }
+    }
+  } else if (spriteType === 'office') {
+    ctx.fillStyle = 'rgba(34, 197, 94, 0.12)';
+    for (let y = 4; y < 48; y += 5) ctx.fillRect(0, y, 64, 1);
+    ctx.fillStyle = 'rgba(39, 39, 42, 0.45)';
+    ctx.fillRect(0, 72, 64, 24);
+  } else if (spriteType === 'hotel') {
+    ctx.fillStyle = 'rgba(136, 19, 55, 0.45)';
+    ctx.fillRect(0, 64, 64, 32);
+    ctx.fillStyle = 'rgba(250, 204, 21, 0.65)';
+    ctx.fillRect(0, 64, 64, 3);
+  } else if (spriteType === 'metro') {
+    for (let x = 0; x < 64; x += 8) {
+      ctx.fillStyle = (x / 8) % 2 === 0 ? 'rgba(250, 204, 21, 0.65)' : 'rgba(15, 23, 42, 0.55)';
+      ctx.fillRect(x, 76, 8, 5);
+      ctx.fillStyle = (x / 8) % 2 === 0 ? 'rgba(15, 23, 42, 0.55)' : 'rgba(250, 204, 21, 0.65)';
+      ctx.fillRect(x, 81, 8, 5);
+    }
+  } else if (spriteType === 'abyss') {
+    ctx.fillStyle = 'rgba(103, 232, 249, 0.58)';
+    for (let i = 0; i < 10; i++) {
+      ctx.beginPath();
+      ctx.arc((i * 15 + 7) % 56 + 4, (i * 17 + 14) % 78 + 8, 1.6 + (i % 2), 0, Math.PI * 2);
       ctx.fill();
     }
-  } else if (spriteType === 'liminal_gold') {
-    // Gola e faixa dourada do uniforme de porteiro do Hotel 188
-    ctx.fillStyle = '#facc15';
-    ctx.fillRect(0, 74, 64, 5);
-    ctx.fillStyle = '#fde047';
-    ctx.fillRect(0, 44, 64, 3);
-  } else if (spriteType === 'light') {
-    ctx.fillStyle = 'rgba(255, 255, 230, 0.32)';
-    for (const [bx, by, r] of [
-      [14, 20, 2],
-      [50, 28, 2.2],
-      [26, 12, 1.8],
-      [44, 72, 2],
-    ]) {
-      ctx.beginPath();
-      ctx.arc(bx, by, r, 0, Math.PI * 2);
-      ctx.fill();
+  } else if (spriteType === 'end') {
+    ctx.fillStyle = 'rgba(253, 224, 71, 0.28)';
+    for (let x = 4; x < 64; x += 10) {
+      ctx.fillRect(x, (x * 7) % 36, 2, 14);
+      ctx.fillRect(x + 4, 52 + ((x * 5) % 30), 2, 12);
     }
   }
+
+  // Brilho suave translúcido no topo e na barriguinha (estética mochi/gummy do Fortnite)
+  const topGlow = ctx.createRadialGradient(32, 18, 2, 32, 22, 32);
+  topGlow.addColorStop(0, pal.sheen);
+  topGlow.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = topGlow;
+  ctx.fillRect(0, 0, 64, 54);
+
+  const bellyGlow = ctx.createRadialGradient(32, 58, 2, 32, 58, 26);
+  bellyGlow.addColorStop(0, 'rgba(255, 255, 255, 0.16)');
+  bellyGlow.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = bellyGlow;
+  ctx.fillRect(0, 32, 64, 54);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.magFilter = THREE.NearestFilter;
@@ -218,9 +392,13 @@ function getSpriteBodyTexture(spriteType: SpriteType): THREE.CanvasTexture {
   return tex;
 }
 
-function getSpriteFrontDecalTexture(spriteType: SpriteType): THREE.CanvasTexture {
-  if (frontDecalCache.has(spriteType)) return frontDecalCache.get(spriteType)!;
-  const pal = SPRITE_PALETTE[spriteType] ?? SPRITE_PALETTE.water;
+function getSpriteFrontDecalTexture(
+  spriteType: SpriteType,
+  sleeping = false,
+): THREE.CanvasTexture {
+  const cacheKey = `${spriteType}:${sleeping ? 'sleep' : 'awake'}`;
+  if (frontDecalCache.has(cacheKey)) return frontDecalCache.get(cacheKey)!;
+  const pal = SPRITE_PALETTE[spriteType] ?? SPRITE_PALETTE.lobby;
 
   const canvas = document.createElement('canvas');
   canvas.width = 128;
@@ -228,244 +406,297 @@ function getSpriteFrontDecalTexture(spriteType: SpriteType): THREE.CanvasTexture
   const ctx = canvas.getContext('2d')!;
   ctx.clearRect(0, 0, 128, 160);
 
-  // 1) Rosto personalizado por tema/collab
-  if (!pal.hideEyes) {
-    if (spriteType === 'light') {
-      // Tela CRT retrô fofa: olhinhos digitais brilhantes ^ ^ + sorriso pixelado!
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.25)';
-      ctx.fillRect(16, 26, 96, 62);
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 6;
-      ctx.lineCap = 'round';
-      for (const cx of [40, 88]) {
-        ctx.beginPath();
-        ctx.arc(cx, 62, 11, 1.15 * Math.PI, 1.85 * Math.PI);
-        ctx.stroke();
-      }
-      ctx.beginPath();
-      ctx.arc(64, 62, 12, 0.22 * Math.PI, 0.78 * Math.PI);
-      ctx.stroke();
-    } else if (spriteType === 'party') {
-      // Sorriso '=)' fofo e amigável (oposto dos Partygoers malvados!)
-      ctx.fillStyle = 'rgba(244, 114, 182, 0.55)';
-      ctx.beginPath();
-      ctx.ellipse(24, 68, 9, 5, 0, 0, Math.PI * 2);
-      ctx.ellipse(104, 68, 9, 5, 0, 0, Math.PI * 2);
-      ctx.fill();
+  // =========================================================================
+  // 1) ROSTO FIEL AOS SPRITES DO FORTNITE (Water / Air / Earth Sprite)
+  // Olhos ovais escuros grandes e brilhantes com brilho colorido na íris inferior
+  // + expressão minimalista super fofa (●  ᴗ  ●)
+  // =========================================================================
+  const eyeY = 64;
+  const eyeOffsetX = 25;
+  const isGlowingEye =
+    spriteType === 'window' ||
+    spriteType === 'abyss' ||
+    spriteType === 'end' ||
+    spriteType === 'arcade' ||
+    spriteType === 'office';
 
-      ctx.fillStyle = '#18181b';
-      for (const cx of [38, 90]) {
-        ctx.beginPath();
-        ctx.ellipse(cx, 54, 10, 13, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(cx - 2.5, 50, 4, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#18181b';
-      }
-      ctx.strokeStyle = '#be123c';
-      ctx.lineWidth = 5;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.arc(64, 58, 17, 0.2 * Math.PI, 0.8 * Math.PI);
-      ctx.stroke();
-    } else {
-      // Olhos icônicos Fortnite Sprite (grandes, brilhantes, com duplo catchlight!)
-      const eyeFill = pal.eyeColor || '#07080d';
-      const drawEye = (cx: number, cy: number) => {
-        ctx.fillStyle = '#07080d';
-        ctx.beginPath();
-        ctx.ellipse(cx, cy, 13.5, 14.5, 0, 0, Math.PI * 2);
-        ctx.fill();
+  const eyeBaseColor = '#0a1020';
+  const irisGlowColor = pal.eyeColor ?? pal.gradTop;
+  const mouthColor = '#0c1326';
 
-        if (pal.eyeColor) {
-          ctx.fillStyle = eyeFill;
-          ctx.beginPath();
-          ctx.ellipse(cx, cy + 2, 10, 10.5, 0, 0, Math.PI * 2);
-          ctx.fill();
-        }
-
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(cx - 3.6, cy - 4.2, 5.2, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.beginPath();
-        ctx.arc(cx + 5.2, cy - 1.2, 2.2, 0, Math.PI * 2);
-        ctx.fill();
-      };
-      drawEye(35, 58);
-      drawEye(93, 58);
-
-      if (spriteType === 'air') {
-        // Curativo em X na bochecha do Sprite Enfermeiro !
-        ctx.strokeStyle = '#e2e8f0';
-        ctx.lineWidth = 5;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(96, 73);
-        ctx.lineTo(108, 83);
-        ctx.moveTo(108, 73);
-        ctx.lineTo(96, 83);
-        ctx.stroke();
-      } else if (spriteType === 'liminal_gold') {
-        // Monóculo dourado chique no olho direito do Porteiro do Hotel 188!
-        ctx.strokeStyle = '#facc15';
-        ctx.lineWidth = 3.2;
-        ctx.beginPath();
-        ctx.arc(93, 58, 18, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(111, 62);
-        ctx.quadraticCurveTo(116, 78, 108, 92);
-        ctx.stroke();
-      }
-      // Olhar tsundere/entediado fofo na Akita Neru (pálpebras retas + biquinho!)
-      if (spriteType === 'neru') {
-        ctx.fillStyle = '#fff7e6';
-        ctx.fillRect(19, 41, 32, 11);
-        ctx.fillRect(77, 41, 32, 11);
-        ctx.strokeStyle = '#18181b';
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.moveTo(21, 52);
-        ctx.lineTo(49, 53);
-        ctx.moveTo(79, 53);
-        ctx.lineTo(107, 52);
-        ctx.stroke();
-        // Biquinho tsundere minimalista
-        ctx.beginPath();
-        ctx.moveTo(57, 69);
-        ctx.quadraticCurveTo(64, 65, 71, 69);
-        ctx.stroke();
-      } else {
-        ctx.strokeStyle = '#0a0b10';
-        ctx.lineWidth = 4.2;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.arc(64, 58, 13, 0.34 * Math.PI, 0.66 * Math.PI);
-        ctx.stroke();
-      }
-    }
-  } else if (spriteType === 'air') {
-    // Sorrisinho confiante abaixo do visor Dash!
-    ctx.strokeStyle = '#0a0b10';
-    ctx.lineWidth = 4.2;
-    ctx.lineCap = 'round';
+  // Bochechas suaves discretas abaixo dos olhos
+  const blushColor = pal.blushColor ?? 'rgba(255, 165, 195, 0.36)';
+  for (const side of [-1, 1]) {
+    const bx = 64 + side * 34;
+    const by = eyeY + 17;
+    const blushGrad = ctx.createRadialGradient(bx, by, 1, bx, by, 10);
+    blushGrad.addColorStop(0, blushColor);
+    blushGrad.addColorStop(1, 'rgba(255, 165, 195, 0)');
+    ctx.fillStyle = blushGrad;
     ctx.beginPath();
-    ctx.arc(64, 64, 12, 0.3 * Math.PI, 0.7 * Math.PI);
-    ctx.stroke();
+    ctx.ellipse(bx, by, 10, 6.2, 0, 0, Math.PI * 2);
+    ctx.fill();
   }
 
-  // 2) Emblema elemental / temático na barriga (y = 114)
-  ctx.save();
-  ctx.translate(64, 114);
-  ctx.shadowColor = pal.emblemGlow;
-  ctx.shadowBlur = 10;
+  if (sleeping) {
+    // Olhinhos fechados tranquilos em arco suave (︶   ︶)
+    ctx.strokeStyle = isGlowingEye ? irisGlowColor : eyeBaseColor;
+    ctx.lineWidth = 4.8;
+    ctx.lineCap = 'round';
+    for (const side of [-1, 1]) {
+      const ex = 64 + side * eyeOffsetX;
+      ctx.beginPath();
+      ctx.arc(ex, eyeY - 1, 9.8, 0.14 * Math.PI, 0.86 * Math.PI);
+      ctx.stroke();
+    }
 
-  if (spriteType === 'water') {
-    ctx.strokeStyle = pal.emblemColor;
-    ctx.lineWidth = 4.5;
+    // Boquinha miúda relaxada ("o") bem entre os olhinhos
+    ctx.fillStyle = mouthColor;
     ctx.beginPath();
-    ctx.arc(0, 0, 21, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.fillStyle = pal.emblemColor;
-    ctx.beginPath();
-    ctx.moveTo(0, -14);
-    ctx.bezierCurveTo(12, 0, 13, 13, 0, 14);
-    ctx.bezierCurveTo(-13, 13, -12, 0, 0, -14);
+    ctx.ellipse(64, eyeY + 10, 3.4, 4.2, 0, 0, Math.PI * 2);
     ctx.fill();
-  } else if (spriteType === 'air') {
-    // Cruz vermelha hospitalar de emergência (Level !)
-    ctx.strokeStyle = '#ef4444';
-    ctx.lineWidth = 4;
+  } else {
+    // Olhos ovais verticais fofos e brilhantes estilo Water/Air Sprite do Fortnite
+    for (const side of [-1, 1]) {
+      const ex = 64 + side * eyeOffsetX;
+
+      // Base escura brilhante (oval vertical macia)
+      ctx.fillStyle = eyeBaseColor;
+      ctx.beginPath();
+      ctx.ellipse(ex, eyeY, 10.6, 13.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Brilho luminoso característico na metade inferior da íris (estética Fortnite Sprite!)
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(ex, eyeY, 9.6, 12.6, 0, 0, Math.PI * 2);
+      ctx.clip();
+      const irisGrad = ctx.createRadialGradient(ex, eyeY + 9, 1.5, ex, eyeY + 8, 11.5);
+      irisGrad.addColorStop(0, irisGlowColor);
+      irisGrad.addColorStop(0.55, pal.gradMid);
+      irisGrad.addColorStop(1, 'rgba(10, 16, 32, 0)');
+      ctx.globalAlpha = isGlowingEye ? 0.92 : 0.62;
+      ctx.fillStyle = irisGrad;
+      ctx.fillRect(ex - 12, eyeY - 2, 24, 18);
+      ctx.restore();
+
+      // Brilho especular principal nítido no canto superior esquerdo
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.ellipse(ex - 3.6, eyeY - 5.2, 3.6, 4.2, -0.22, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Pontinho secundário bem discreto
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+      ctx.beginPath();
+      ctx.arc(ex + 3.4, eyeY + 5.2, 1.65, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Boquinha pequena e limpa entre a base dos olhos
+    ctx.strokeStyle = mouthColor;
+    ctx.fillStyle = mouthColor;
+    ctx.lineWidth = 3.5;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    if (spriteType === 'kitty') {
+      ctx.beginPath();
+      ctx.arc(59.8, eyeY + 8, 4.2, 0.08 * Math.PI, 0.92 * Math.PI);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(68.2, eyeY + 8, 4.2, 0.08 * Math.PI, 0.92 * Math.PI);
+      ctx.stroke();
+    } else if (spriteType === 'run') {
+      ctx.beginPath();
+      ctx.ellipse(64, eyeY + 9.5, 4.2, 5.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (spriteType === 'fun') {
+      ctx.beginPath();
+      ctx.arc(64, eyeY + 6.5, 6.8, 0.08 * Math.PI, 0.92 * Math.PI);
+      ctx.stroke();
+    } else if (spriteType === 'hotel') {
+      ctx.beginPath();
+      ctx.moveTo(56, eyeY + 9);
+      ctx.quadraticCurveTo(60, eyeY + 6.5, 64, eyeY + 9);
+      ctx.quadraticCurveTo(68, eyeY + 6.5, 72, eyeY + 9);
+      ctx.stroke();
+    } else {
+      // Sorriso minimalista delicado (estilo Water/Air Sprite calmo e feliz)
+      ctx.beginPath();
+      ctx.arc(64, eyeY + 6.8, 5.4, 0.14 * Math.PI, 0.86 * Math.PI);
+      ctx.stroke();
+    }
+  }
+
+  // =========================================================================
+  // 2) EMBLEMA DISCRETO DA ZONA NA BARRIGUINHA
+  // =========================================================================
+  const cx = 64;
+  const cy = 122;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(0.62, 0.62);
+  ctx.translate(-cx, -cy);
+  ctx.globalAlpha = 0.82;
+  ctx.shadowColor = pal.emblemGlow;
+  ctx.shadowBlur = 6;
+  ctx.fillStyle = pal.emblemColor;
+  ctx.strokeStyle = pal.emblemColor;
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  if (spriteType === 'lobby') {
+    // Raio fluorescente
     ctx.beginPath();
-    ctx.arc(0, 0, 20, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.fillStyle = '#ef4444';
-    ctx.fillRect(-5.5, -13, 11, 26);
-    ctx.fillRect(-13, -5.5, 26, 11);
-  } else if (spriteType === 'neru') {
-    // Emblema "404 / ?" da Vocaloid amarela que nem existe!
-    ctx.strokeStyle = pal.emblemColor;
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(0, 0, 20, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.fillStyle = '#facc15';
-    ctx.font = 'bold 24px monospace';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('?', 0, 2);
-  } else if (spriteType === 'hazmat') {
-    // Triângulo de alerta A-Sync
-    ctx.strokeStyle = '#18181b';
-    ctx.lineWidth = 4.5;
-    ctx.beginPath();
-    ctx.moveTo(0, -16);
-    ctx.lineTo(16, 13);
-    ctx.lineTo(-16, 13);
+    ctx.moveTo(cx + 4, cy - 16);
+    ctx.lineTo(cx - 10, cy + 2);
+    ctx.lineTo(cx, cy + 2);
+    ctx.lineTo(cx - 5, cy + 16);
+    ctx.lineTo(cx + 11, cy - 2);
+    ctx.lineTo(cx + 1, cy - 2);
     ctx.closePath();
-    ctx.stroke();
-    ctx.fillStyle = '#18181b';
-    ctx.fillRect(-2.5, -6, 5, 10);
-    ctx.fillRect(-2.5, 6.5, 5, 4);
-  } else if (spriteType === 'pipe') {
+    ctx.fill();
+  } else if (spriteType === 'warehouse') {
     // Engrenagem industrial
-    ctx.strokeStyle = pal.emblemColor;
-    ctx.lineWidth = 4.5;
     ctx.beginPath();
-    ctx.arc(0, 0, 14, 0, Math.PI * 2);
+    ctx.arc(cx, cy, 10, 0, Math.PI * 2);
     ctx.stroke();
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
       ctx.beginPath();
-      ctx.moveTo(Math.cos(a) * 14, Math.sin(a) * 14);
-      ctx.lineTo(Math.cos(a) * 21, Math.sin(a) * 21);
+      ctx.moveTo(cx + Math.cos(a) * 10, cy + Math.sin(a) * 10);
+      ctx.lineTo(cx + Math.cos(a) * 15, cy + Math.sin(a) * 15);
       ctx.stroke();
     }
-  } else if (spriteType === 'scarecrow') {
-    // Folha verde dentro do círculo (estilo Earth Sprite!)
-    ctx.strokeStyle = pal.emblemColor;
-    ctx.lineWidth = 4.2;
+  } else if (spriteType === 'kitty') {
+    // Coração fofo
     ctx.beginPath();
-    ctx.arc(0, 0, 20, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.fillStyle = '#4ade80';
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 10, 14, 0.35, 0, Math.PI * 2);
+    ctx.moveTo(cx, cy + 13);
+    ctx.bezierCurveTo(cx - 18, cy + 2, cx - 18, cy - 14, cx, cy - 4);
+    ctx.bezierCurveTo(cx + 18, cy - 14, cx + 18, cy + 2, cx, cy + 13);
     ctx.fill();
-  } else if (spriteType === 'light' || spriteType === 'party') {
-    // Estrela de 4 pontas brilhante
-    ctx.strokeStyle = pal.emblemColor;
-    ctx.lineWidth = 4.2;
+  } else if (spriteType === 'pool') {
+    // Gota d'água
     ctx.beginPath();
-    ctx.arc(0, 0, 20, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.fillStyle = pal.emblemColor;
+    ctx.moveTo(cx, cy - 15);
+    ctx.bezierCurveTo(cx + 14, cy + 1, cx + 12, cy + 15, cx, cy + 15);
+    ctx.bezierCurveTo(cx - 12, cy + 15, cx - 14, cy + 1, cx, cy - 15);
+    ctx.fill();
+  } else if (spriteType === 'fun') {
+    // Estrela de festa
     ctx.beginPath();
-    for (let i = 0; i < 8; i++) {
-      const r = i % 2 === 0 ? 15 : 5.5;
-      const ang = (i * Math.PI) / 4;
-      const px = Math.cos(ang) * r;
-      const py = Math.sin(ang) * r;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
+    for (let i = 0; i < 5; i++) {
+      const a = (i * 4 * Math.PI) / 5 - Math.PI / 2;
+      const x = cx + Math.cos(a) * 15;
+      const y = cy + Math.sin(a) * 15;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
     }
     ctx.closePath();
     ctx.fill();
-  } else {
-    // Liminal Gold — Porteiro 188: placa dourada de quarto "188"!
-    ctx.strokeStyle = '#fde047';
-    ctx.lineWidth = 3.8;
+  } else if (spriteType === 'run') {
+    // Exclamação "!" de emergência
+    ctx.fillRect(cx - 4, cy - 16, 8, 20);
     ctx.beginPath();
-    ctx.roundRect(-24, -14, 48, 28, 7);
+    ctx.arc(cx, cy + 12, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (spriteType === 'motion') {
+    // Brotinho/folha stop-motion
+    ctx.beginPath();
+    ctx.moveTo(cx, cy + 14);
+    ctx.lineTo(cx, cy - 8);
     ctx.stroke();
-    ctx.fillStyle = '#fef08a';
-    ctx.font = 'bold 18px monospace';
+    ctx.beginPath();
+    ctx.ellipse(cx - 8, cy - 5, 8, 4.5, -0.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(cx + 8, cy - 5, 8, 4.5, 0.5, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (spriteType === 'arcade') {
+    // D-Pad 8-bit
+    ctx.fillRect(cx - 4, cy - 14, 8, 28);
+    ctx.fillRect(cx - 14, cy - 4, 28, 8);
+  } else if (spriteType === 'window') {
+    // Janelinha 2x2 iluminada
+    ctx.fillRect(cx - 12, cy - 12, 10, 10);
+    ctx.fillRect(cx + 2, cy - 12, 10, 10);
+    ctx.fillRect(cx - 12, cy + 2, 10, 10);
+    ctx.fillRect(cx + 2, cy + 2, 10, 10);
+  } else if (spriteType === 'office') {
+    // Prompt ">_"
+    ctx.font = 'bold 22px monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('188', 0, 1);
+    ctx.fillText('>_', cx, cy + 2);
+  } else if (spriteType === 'hotel') {
+    // Chave dourada do Hotel
+    ctx.beginPath();
+    ctx.arc(cx - 8, cy, 7, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx - 1, cy);
+    ctx.lineTo(cx + 15, cy);
+    ctx.moveTo(cx + 10, cy);
+    ctx.lineTo(cx + 10, cy + 7);
+    ctx.moveTo(cx + 15, cy);
+    ctx.lineTo(cx + 15, cy + 7);
+    ctx.stroke();
+  } else if (spriteType === 'metro') {
+    // Placa "M" do metrô
+    ctx.beginPath();
+    ctx.arc(cx, cy, 14, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.font = 'bold 19px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('M', cx, cy + 1);
+  } else if (spriteType === 'abyss') {
+    // Âncora abissal
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 13);
+    ctx.lineTo(cx, cy + 13);
+    ctx.moveTo(cx - 8, cy - 6);
+    ctx.lineTo(cx + 8, cy - 6);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, cy + 2, 12, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.stroke();
+  } else if (spriteType === 'end') {
+    // Disquete retrô "The End"
+    ctx.strokeRect(cx - 12, cy - 12, 24, 24);
+    ctx.fillRect(cx - 7, cy - 12, 14, 9);
+    ctx.fillRect(cx - 8, cy + 2, 16, 10);
+  } else if (spriteType === 'suburb') {
+    // Janela de cabeceira noturna com cruz + lua
+    ctx.strokeRect(cx - 11, cy - 12, 22, 24);
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 12);
+    ctx.lineTo(cx, cy + 12);
+    ctx.moveTo(cx - 11, cy);
+    ctx.lineTo(cx + 11, cy);
+    ctx.stroke();
+  } else if (spriteType === 'mall') {
+    // Disco rachado de memória sépia
+    ctx.beginPath();
+    ctx.arc(cx, cy, 13, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, cy, 4, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (spriteType === 'sunroom') {
+    // Sol radiante sorridente com raios
+    ctx.beginPath();
+    ctx.arc(cx, cy, 8, 0, Math.PI * 2);
+    ctx.fill();
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * 10, cy + Math.sin(a) * 10);
+      ctx.lineTo(cx + Math.cos(a) * 15, cy + Math.sin(a) * 15);
+      ctx.stroke();
+    }
   }
   ctx.restore();
 
@@ -474,51 +705,72 @@ function getSpriteFrontDecalTexture(spriteType: SpriteType): THREE.CanvasTexture
   tex.minFilter = THREE.NearestFilter;
   tex.generateMipmaps = false;
   tex.colorSpace = THREE.SRGBColorSpace;
-  frontDecalCache.set(spriteType, tex);
+  frontDecalCache.set(cacheKey, tex);
   return tex;
 }
 
 const bodyGeoCache = new Map<boolean, THREE.BufferGeometry>();
 
-function getFortniteLoafGeometry(wavyTop: boolean): THREE.BufferGeometry {
+// Silhueta quadradinha gordinha (squircle/marshmallow macio com cantinhos arredondados e 2 pontinhas suaves no topo — estilo Water/Air Sprite do Fortnite, SEM formato de ovo!)
+const BODY_HALF_W = 0.228;
+const BODY_HALF_H = 0.222;
+const BODY_HALF_D = 0.156;
+const BODY_CENTER_Y = 0.29;
+
+function squircleDepthFactor(rx: number, ry: number): number {
+  const ax = Math.min(1, Math.abs(rx));
+  const ay = Math.min(1, Math.abs(ry));
+  // Superelipse suave: centro bem estufado e bordas arredondadas (marshmallow macio, não achatado!)
+  const r2 = Math.pow(ax, 3.2) + Math.pow(ay, 3.2);
+  return 0.38 + 0.62 * Math.sqrt(Math.max(0, 1 - Math.min(1, r2) * 0.78));
+}
+
+function getSpriteLoafGeometry(wavyTop: boolean): THREE.BufferGeometry {
   if (bodyGeoCache.has(wavyTop)) return bodyGeoCache.get(wavyTop)!;
-  const geo = new THREE.BoxGeometry(1, 1, 1, 12, 16, 8);
+  const geo = new THREE.BoxGeometry(1, 1, 1, 16, 16, 10);
   const pos = geo.attributes.position;
   const uv = geo.attributes.uv;
 
-  const halfW = 0.2;
-  const halfH = 0.255;
-  const halfD = 0.14;
-  const pExp = 3.4;
+  // Expoente 3.4 cria quadrado bem fofinho e arredondado (squircle — nem ovo=2 nem pontudo=8!)
+  const exp = 3.4;
 
   for (let i = 0; i < pos.count; i++) {
     const bx = pos.getX(i) * 2;
     const by = pos.getY(i) * 2;
     const bz = pos.getZ(i) * 2;
 
-    const lenP = Math.pow(
-      Math.pow(Math.abs(bx), pExp) +
-        Math.pow(Math.abs(by), pExp) +
-        Math.pow(Math.abs(bz), pExp),
-      1 / pExp,
+    const normXY = Math.pow(
+      Math.pow(Math.abs(bx), exp) + Math.pow(Math.abs(by), exp),
+      1 / exp,
     );
-    const sx = bx / Math.max(0.0001, lenP);
-    const sy = by / Math.max(0.0001, lenP);
-    const sz = bz / Math.max(0.0001, lenP);
+    const invXY = normXY > 1.0 ? 1.0 / normXY : 1.0;
+    const rx = bx * invXY;
+    const ry = by * invXY;
 
-    const ny = (sy + 1) * 0.5;
-    const taper = THREE.MathUtils.lerp(1.06, 0.86, ny * ny);
-    const x = sx * halfW * taper;
-    let y = sy * halfH;
-    const z = sz * halfD * THREE.MathUtils.lerp(1.04, 0.9, ny);
+    // Bochechas/base levemente mais cheinhas e topo plano-arredondado com 2 calombinhos fofos nos cantos superiores
+    const lowerChub = 1.0 + Math.max(0, -ry) * 0.06;
+    let x = rx * BODY_HALF_W * lowerChub;
+    let y = ry * BODY_HALF_H;
 
-    if (wavyTop && ny > 0.72) {
-      const topMask = (ny - 0.72) / 0.28;
-      y -= Math.cos(sx * Math.PI * 1.8) * 0.024 * topMask;
+    // Dois cantinhos superiores levemente levantados (assinatura fofa dos Sprites do Fortnite!)
+    if (ry > 0.55) {
+      const topW = (ry - 0.55) / 0.45;
+      const earBump = Math.exp(-Math.pow((Math.abs(rx) - 0.68) / 0.34, 2)) * 0.032 * topW;
+      const centerDip = wavyTop ? -Math.cos(rx * Math.PI * 1.5) * 0.012 * topW : 0;
+      y += earBump + centerDip;
+      x *= 1.0 + earBump * 0.65;
     }
 
+    const smoothBz = Math.sign(bz) * Math.pow(Math.abs(bz), 0.74);
+    const zBackScale = bz < 0 ? 0.9 : 1.04;
+    const z = smoothBz * BODY_HALF_D * squircleDepthFactor(rx, ry) * zBackScale;
+
     pos.setXYZ(i, x, y, z);
-    uv.setXY(i, (sx + 1) * 0.5, THREE.MathUtils.clamp((y + halfH) / (halfH * 2), 0, 1));
+    uv.setXY(
+      i,
+      THREE.MathUtils.clamp((rx + 1) * 0.5, 0, 1),
+      THREE.MathUtils.clamp((y + BODY_HALF_H) / (BODY_HALF_H * 2), 0, 1),
+    );
   }
 
   geo.computeVertexNormals();
@@ -529,130 +781,236 @@ function getFortniteLoafGeometry(wavyTop: boolean): THREE.BufferGeometry {
 let cachedCurvedFrontGeo: THREE.BufferGeometry | null = null;
 function getCurvedFrontDecalGeometry(): THREE.BufferGeometry {
   if (cachedCurvedFrontGeo) return cachedCurvedFrontGeo;
-  const geo = new THREE.PlaneGeometry(0.32, 0.4, 8, 10);
+  const w = BODY_HALF_W * 1.68;
+  const h = BODY_HALF_H * 1.66;
+  const geo = new THREE.PlaneGeometry(w, h, 12, 12);
   const pos = geo.attributes.position;
+
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const y = pos.getY(i);
-    const nx = x / 0.16;
-    const ny = y / 0.2;
-    const zCurve = -(nx * nx * 0.022 + ny * ny * 0.018);
-    const xTaper = x * THREE.MathUtils.lerp(1.02, 0.9, (ny + 1) * 0.5);
-    pos.setXYZ(i, xTaper, y, zCurve);
+    const rx = THREE.MathUtils.clamp(x / BODY_HALF_W, -0.95, 0.95);
+    const ry = THREE.MathUtils.clamp(y / BODY_HALF_H, -0.95, 0.95);
+    const zSurf = BODY_HALF_D * squircleDepthFactor(rx, ry) * 1.04 + 0.007;
+    pos.setXYZ(i, x, y, zSurf);
   }
   geo.computeVertexNormals();
   cachedCurvedFrontGeo = geo;
   return geo;
 }
 
-const sharedLegGeo = new THREE.CapsuleGeometry(0.056, 0.06, 4, 8);
-const sharedArmGeo = new THREE.CapsuleGeometry(0.036, 0.048, 4, 8);
+// Perninhas e bracinhos curtinhos e gordinhos estilo Fortnite Sprite
+const sharedLegGeo = new THREE.CapsuleGeometry(0.05, 0.024, 5, 8);
+const sharedArmGeo = new THREE.CapsuleGeometry(0.036, 0.026, 5, 8);
+
+let cachedSleepZTex: THREE.CanvasTexture | null = null;
+function getSleepZTexture(): THREE.CanvasTexture {
+  if (cachedSleepZTex) return cachedSleepZTex;
+  const c = document.createElement('canvas');
+  c.width = 32;
+  c.height = 32;
+  const ctx = c.getContext('2d')!;
+  ctx.clearRect(0, 0, 32, 32);
+  ctx.font = 'bold 24px monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 4;
+  ctx.strokeText('Z', 16, 17);
+  ctx.fillStyle = '#bae6fd';
+  ctx.fillText('Z', 16, 17);
+  const tex = new THREE.CanvasTexture(c);
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  cachedSleepZTex = tex;
+  return tex;
+}
 
 export interface SpriteRig {
   root: THREE.Group;
-  update: (timeSec: number, phaseOffset?: number, isCarried?: boolean) => void;
+  update: (
+    timeSec: number,
+    phaseOffset?: number,
+    isCarried?: boolean,
+    isSleeping?: boolean,
+    aiState?: string,
+  ) => void;
 }
 
 export function createSpriteRig(spriteType: SpriteType): SpriteRig {
   const root = new THREE.Group();
+  const scaleWrap = new THREE.Group();
+  scaleWrap.scale.setScalar(0.6);
+  root.add(scaleWrap);
   const bodyPivot = new THREE.Group();
-  root.add(bodyPivot);
+  scaleWrap.add(bodyPivot);
 
-  const pal = SPRITE_PALETTE[spriteType] ?? SPRITE_PALETTE.water;
+  const pal = SPRITE_PALETTE[spriteType] ?? SPRITE_PALETTE.lobby;
+  const bodyTex = getSpriteBodyTexture(spriteType);
+  const useEmissiveMap = pal.emissiveHex === 0xffffff;
 
   const bodyMat = applyPS1Material(
     new THREE.MeshLambertMaterial({
-      map: getSpriteBodyTexture(spriteType),
+      map: bodyTex,
       emissive: pal.emissiveHex,
+      emissiveMap: useEmissiveMap ? bodyTex : null,
       emissiveIntensity: pal.emissiveIntensity,
       transparent: Boolean(pal.translucent),
       opacity: pal.opacity ?? 1.0,
     }),
   );
 
-  // 1) Corpo pillow-loaf alto estilo Fortnite
-  const bodyMesh = new THREE.Mesh(getFortniteLoafGeometry(spriteType === 'water'), bodyMat);
-  bodyMesh.position.y = 0.34;
+  // 1) Corpo gordinho em forma de gota/mochi (estilo Fortnite Chapter 6 Sprite!)
+  const isAquatic = spriteType === 'pool' || spriteType === 'abyss';
+  const bodyMesh = new THREE.Mesh(getSpriteLoafGeometry(isAquatic), bodyMat);
+  bodyMesh.position.y = BODY_CENTER_Y;
   bodyPivot.add(bodyMesh);
 
-  // 2) Rosto + Emblema temático na barriga
-  const frontDecal = new THREE.Mesh(
-    getCurvedFrontDecalGeometry(),
+  // 2) Rosto Fortnite + Emblema discreto da zona (moldado direto na superfície arredondada)
+  const awakeDecalTex = getSpriteFrontDecalTexture(spriteType, false);
+  const sleepDecalTex = getSpriteFrontDecalTexture(spriteType, true);
+  const frontDecalMat = applyPS1Material(
     new THREE.MeshBasicMaterial({
-      map: getSpriteFrontDecalTexture(spriteType),
+      map: awakeDecalTex,
       transparent: true,
       depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
     }),
   );
-  frontDecal.position.set(0, 0.335, 0.146);
+  const frontDecal = new THREE.Mesh(getCurvedFrontDecalGeometry(), frontDecalMat);
+  frontDecal.position.set(0, BODY_CENTER_Y, 0);
   bodyPivot.add(frontDecal);
+  let wasSleeping = false;
 
-  // 3) Duas perninhas gordinhas integradas na base
+  // 3) Duas perninhas curtinhas e gordinhas saindo da base arredondada
   const legMat = applyPS1Material(
     new THREE.MeshLambertMaterial({
       color: pal.limbBottomHex,
       emissive: pal.limbBottomHex,
-      emissiveIntensity: pal.emissiveIntensity * 0.85,
+      emissiveIntensity: 0.22,
       transparent: Boolean(pal.translucent),
       opacity: pal.opacity ?? 1.0,
     }),
   );
   const legL = new THREE.Mesh(sharedLegGeo, legMat);
-  legL.position.set(-0.112, 0.085, 0.005);
-  legL.rotation.z = 0.07;
+  legL.position.set(-0.105, 0.064, 0.012);
+  legL.rotation.z = 0.08;
   const legR = new THREE.Mesh(sharedLegGeo, legMat);
-  legR.position.set(0.112, 0.085, 0.005);
-  legR.rotation.z = -0.07;
+  legR.position.set(0.105, 0.064, 0.012);
+  legR.rotation.z = -0.08;
   bodyPivot.add(legL, legR);
 
-  // 4) Dois bracinhos curtinhos saindo das laterais inferiores
+  // 4) Dois bracinhos curtinhos saindo das laterais do corpinho quadrado macio
   const armMat = applyPS1Material(
     new THREE.MeshLambertMaterial({
       color: pal.armHex,
       emissive: pal.armHex,
-      emissiveIntensity: pal.emissiveIntensity * 0.85,
+      emissiveIntensity: 0.22,
       transparent: Boolean(pal.translucent),
       opacity: pal.opacity ?? 1.0,
     }),
   );
   const armL = new THREE.Mesh(sharedArmGeo, armMat);
-  armL.position.set(-0.215, 0.235, 0.015);
-  armL.rotation.z = 1.02;
+  armL.position.set(-0.228, 0.24, 0.035);
+  armL.rotation.set(0.18, 0, 0.72);
   const armR = new THREE.Mesh(sharedArmGeo, armMat);
-  armR.position.set(0.215, 0.235, 0.015);
-  armR.rotation.z = -1.02;
+  armR.position.set(0.228, 0.24, 0.035);
+  armR.rotation.set(0.18, 0, -0.72);
   bodyPivot.add(armL, armR);
 
-  // 5) Acessórios 3D temáticos / collab exclusivos de cada área!
+  // 5) Acessórios 3D exclusivos de cada uma das 14 zonas!
   const updateAccessories = attachSpriteAccessories(spriteType, bodyPivot);
+
+  // 6) Partículas "Zzz" flutuantes quando dormindo em cooldown
+  const sleepZMat = new THREE.SpriteMaterial({
+    map: getSleepZTexture(),
+    transparent: true,
+    opacity: 0.85,
+    depthWrite: false,
+  });
+  const sleepZs: THREE.Sprite[] = [];
+  for (let i = 0; i < 3; i++) {
+    const sp = new THREE.Sprite(sleepZMat);
+    sp.visible = false;
+    sp.scale.set(0.11, 0.11, 1);
+    scaleWrap.add(sp);
+    sleepZs.push(sp);
+  }
 
   return {
     root,
-    update(timeSec: number, phaseOffset = 0, isCarried = false) {
-      if (isCarried) {
-        const t = timeSec * 4.4 + phaseOffset;
-        bodyPivot.position.y = Math.sin(t) * 0.032;
-        bodyPivot.rotation.z = Math.sin(t * 0.55) * 0.1;
-        bodyPivot.rotation.x = Math.cos(t * 0.8) * 0.05;
-        bodyPivot.scale.set(1 + Math.sin(t) * 0.03, 1 - Math.sin(t) * 0.03, 1);
+    update(timeSec: number, phaseOffset = 0, isCarried = false, isSleeping = false, aiState = 'idle') {
+      if (isSleeping !== wasSleeping) {
+        frontDecalMat.map = isSleeping ? sleepDecalTex : awakeDecalTex;
+        frontDecalMat.needsUpdate = true;
+        wasSleeping = isSleeping;
+      }
 
-        legL.rotation.x = -0.22 + Math.sin(t * 1.2) * 0.32;
-        legR.rotation.x = -0.22 - Math.sin(t * 1.2) * 0.32;
-        armL.rotation.z = 0.95 + Math.sin(t * 1.4) * 0.35;
-        armR.rotation.z = -0.95 - Math.sin(t * 1.4) * 0.35;
-      } else {
+      if (isSleeping) {
+        const breath = Math.sin(timeSec * 1.8 + phaseOffset);
+        bodyPivot.position.y = (isCarried ? -0.025 : -0.015) + breath * 0.008;
+        bodyPivot.rotation.x = 0.22 + breath * 0.03;
+        bodyPivot.rotation.z = Math.sin(timeSec * 0.9 + phaseOffset) * 0.04;
+        bodyPivot.scale.set(1 + breath * 0.025, 0.92 - breath * 0.025, 1 + breath * 0.025);
+
+        legL.rotation.x = -0.28;
+        legR.rotation.x = -0.28;
+        armL.rotation.z = 0.42;
+        armR.rotation.z = -0.42;
+        bodyMat.emissiveIntensity = pal.emissiveIntensity * 0.42;
+
+        for (let i = 0; i < sleepZs.length; i++) {
+          const cyc = (timeSec * 0.55 + i * 0.33 + phaseOffset * 0.1) % 1.0;
+          const sp = sleepZs[i];
+          sp.visible = true;
+          sp.position.set(
+            0.1 + Math.sin(timeSec * 2.2 + i * 2) * 0.045 + cyc * 0.08,
+            0.49 + cyc * 0.3,
+            0.08,
+          );
+          const sc = (0.075 + i * 0.018) * Math.sin(cyc * Math.PI);
+          sp.scale.set(sc, sc, 1);
+        }
+        updateAccessories(timeSec * 0.25, phaseOffset, isCarried);
+        return;
+      }
+
+      bodyMat.emissiveIntensity = pal.emissiveIntensity;
+      for (let i = 0; i < sleepZs.length; i++) {
+        sleepZs[i].visible = false;
+      }
+
+      if (isCarried) {
         const t = timeSec * 4.2 + phaseOffset;
+        bodyPivot.position.y = Math.sin(t) * 0.022;
+        bodyPivot.rotation.z = Math.sin(t * 0.55) * 0.085;
+        bodyPivot.rotation.x = Math.cos(t * 0.8) * 0.04;
+        bodyPivot.scale.set(1 + Math.sin(t) * 0.025, 1 - Math.sin(t) * 0.025, 1);
+
+        legL.rotation.x = -0.18 + Math.sin(t * 1.2) * 0.26;
+        legR.rotation.x = -0.18 - Math.sin(t * 1.2) * 0.26;
+        armL.rotation.z = 0.68 + Math.sin(t * 1.4) * 0.26;
+        armR.rotation.z = -0.68 - Math.sin(t * 1.4) * 0.26;
+      } else {
+        const freq = aiState === 'flee' ? 8.5 : aiState === 'attract' ? 5.6 : 4.2;
+        const hopAmp = aiState === 'flee' ? 0.24 : aiState === 'attract' ? 0.21 : 0.18;
+        const t = timeSec * freq + phaseOffset;
         const hop = Math.abs(Math.sin(t));
         const squash = Math.max(0, 0.14 - hop * 0.24);
-        bodyPivot.position.y = hop * 0.2;
+        bodyPivot.position.y = hop * hopAmp;
         bodyPivot.scale.set(1 + squash, 1 - squash * 1.25 + hop * 0.08, 1 + squash);
-        bodyPivot.rotation.z = Math.sin(t * 0.5) * 0.13;
-        bodyPivot.rotation.x = hop * 0.08;
+        bodyPivot.rotation.z = Math.sin(t * 0.5) * (aiState === 'flee' ? 0.2 : 0.13);
+        bodyPivot.rotation.x = hop * 0.08 + (aiState === 'flee' ? 0.15 : 0);
 
-        legL.rotation.x = Math.sin(t) * 0.38;
-        legR.rotation.x = -Math.sin(t) * 0.38;
-        armL.rotation.z = 0.85 + Math.sin(t * 2) * 0.48;
-        armR.rotation.z = -0.85 - Math.sin(t * 2) * 0.48;
+        legL.rotation.x = Math.sin(t) * (aiState === 'flee' ? 0.55 : 0.36);
+        legR.rotation.x = -Math.sin(t) * (aiState === 'flee' ? 0.55 : 0.36);
+        armL.rotation.z =
+          (aiState === 'flee' ? 1.15 : 0.68) + Math.sin(t * 2) * (aiState === 'flee' ? 0.45 : 0.36);
+        armR.rotation.z =
+          (aiState === 'flee' ? -1.15 : -0.68) - Math.sin(t * 2) * (aiState === 'flee' ? 0.45 : 0.36);
       }
 
       updateAccessories(timeSec, phaseOffset, isCarried);

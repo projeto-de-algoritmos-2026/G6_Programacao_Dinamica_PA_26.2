@@ -18,6 +18,7 @@ import type {
 export interface ClientMessages {
   input: PlayerInputMessage;
   shoot: ShootMessage;
+  reload_complete: Record<string, never>;
   pickup: PickupItemMessage;
   drop_item: DropItemMessage;
   optimize_knapsack: OptimizeKnapsackMessage;
@@ -60,6 +61,11 @@ export interface SpriteFlashMessage {
   color: string;
 }
 
+export interface PvpEffectMessage {
+  kind: 'flashbang' | 'jammed' | 'baited' | 'siphoned';
+  durationMs?: number;
+}
+
 /** Contrato de rede: mensagens que o SERVIDOR envia ao cliente (client.send / broadcast). */
 export interface ServerMessages {
   toast: ToastMessage;
@@ -68,6 +74,7 @@ export interface ServerMessages {
   raid_report: RaidReport;
   shot_fx: ShotFxMessage;
   sprite_flash: SpriteFlashMessage;
+  pvp_effect: PvpEffectMessage;
   entity_hit: EntityHitMessage;
 }
 
@@ -76,4 +83,5 @@ export interface RaidJoinOptions {
   suitColor: string;
   soloMode: boolean;
   seed?: number;
+  starterSpriteId?: string;
 }
