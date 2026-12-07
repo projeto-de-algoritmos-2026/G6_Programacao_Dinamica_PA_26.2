@@ -218,7 +218,7 @@ export class RaidRoom extends Room<RaidState> {
         ? options.suitColor
         : '#eab308';
 
-    const spawn = this.pickSafePlayerSpawn();
+    const spawn = this.pickSpawnNearHuman() ?? this.pickSafePlayerSpawn();
     player.x = spawn.x;
     player.y = 0;
     player.z = spawn.z;
@@ -289,6 +289,23 @@ export class RaidRoom extends Room<RaidState> {
     if (isWallAtWorld(this.map, pt.x, pt.z)) return false;
     const resolved = resolveCircleGridCollision(this.map, pt.x, pt.z, GAME_CONSTANTS.PLAYER_RADIUS);
     return Math.hypot(resolved.x - pt.x, resolved.z - pt.z) <= 0.05;
+  }
+
+  private pickSpawnNearHuman(): { x: number; z: number } | null {
+    let anchor: { x: number; z: number } | null = null;
+    this.state.players.forEach((p) => {
+      if (!anchor && !p.isBot && p.alive && !p.extracted) anchor = { x: p.x, z: p.z };
+    });
+    if (!anchor) return null;
+    const { x: ax, z: az } = anchor as { x: number; z: number };
+    for (const radius of [1.6, 2.4, 3.2, 4.5]) {
+      for (let k = 0; k < 12; k++) {
+        const angle = (k / 12) * Math.PI * 2;
+        const pt = { x: ax + Math.cos(angle) * radius, z: az + Math.sin(angle) * radius };
+        if (this.isSpawnClear(pt)) return pt;
+      }
+    }
+    return null;
   }
 
   private pickSafePlayerSpawn(): { x: number; z: number } {
