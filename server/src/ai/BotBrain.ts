@@ -40,13 +40,13 @@ interface BotMemory {
 }
 
 export const BOT_TUNING = {
-  WALK_SPEED: 4.2,
-  STRAFE_SPEED: 2.6,
-  SIGHT_RANGE: 24,
-  ENTITY_THREAT_RANGE: 12,
-  REACTION_MS: 650,
-  FIRE_INTERVAL_MULT: 2.2,
-  LOOT_SEARCH_RANGE: 32,
+  WALK_SPEED: 3.4,
+  STRAFE_SPEED: 1.8,
+  SIGHT_RANGE: 14,
+  ENTITY_THREAT_RANGE: 10,
+  REACTION_MS: 1350,
+  FIRE_INTERVAL_MULT: 3.4,
+  LOOT_SEARCH_RANGE: 28,
   REPATH_MS: 2500,
 } as const;
 
@@ -197,7 +197,7 @@ export class BotBrain {
       ctx.now - mem.lastShotAt >= weapon.fireRateMs * BOT_TUNING.FIRE_INTERVAL_MULT;
     if (canShoot) {
       mem.lastShotAt = ctx.now;
-      const err = (rand() - 0.5) * 2 * (0.04 + dist * 0.006);
+      const err = (rand() - 0.5) * 2 * (0.11 + dist * 0.01);
       const cos = Math.cos(err);
       const sin = Math.sin(err);
       ctx.fire(bot, ux * cos - uz * sin, ux * sin + uz * cos);

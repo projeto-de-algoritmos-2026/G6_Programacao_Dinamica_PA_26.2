@@ -584,12 +584,12 @@ export class GameEngine {
             const errX = me.x - this.predHistoryX[matchedIdx];
             const errZ = me.z - this.predHistoryZ[matchedIdx];
             const errDist = Math.hypot(errX, errZ);
-            if (errDist > 4.5) {
+            if (errDist > 7.5) {
               this.controller.x = me.x;
               this.controller.z = me.z;
               this.predHistorySeq.fill(0);
-            } else if (errDist > (isMovingInput ? 0.55 : 0.16)) {
-              const alpha = 1 - Math.exp(-dtSec * (isMovingInput ? 5.0 : 9.0));
+            } else if (errDist > (isMovingInput ? 1.8 : 0.28)) {
+              const alpha = 1 - Math.exp(-dtSec * (isMovingInput ? 2.5 : 7.0));
               const prevX = this.controller.x;
               const prevZ = this.controller.z;
               const safe = resolveCircleGridCollision(
@@ -611,11 +611,11 @@ export class GameEngine {
             }
           } else {
             const drift = Math.hypot(me.x - this.controller.x, me.z - this.controller.z);
-            if (drift > 5.0) {
+            if (drift > 7.5) {
               this.controller.x = me.x;
               this.controller.z = me.z;
               this.predHistorySeq.fill(0);
-            } else if (!isMovingInput && drift > 0.24) {
+            } else if (!isMovingInput && drift > 0.32) {
               const alpha = 1 - Math.exp(-dtSec * 8.0);
               const safe = resolveCircleGridCollision(
                 this.map,
