@@ -1,16 +1,69 @@
-# SPRITEBREACH
+<p align="center">
+  <img src="./assets/spritebreach-banner.gif" alt="SPRITEBREACH - A PvPvE Extraction Shooter" width="100%" />
+</p>
 
-> Projeto de Algoritmos (PA 26.2) · Grupo 6 · **Programação Dinâmica**
+<p align="center">
+  <a href="https://projeto-de-algoritmos-2026.github.io/G6_Programacao_Dinamica_PA_26.2/" target="_blank">
+    <img src="https://img.shields.io/badge/JOGAR%20AGORA-eab308?style=for-the-badge&logoColor=black" alt="Jogar Agora" />
+  </a>
+</p>
 
-Um *extraction shooter* PvPvE 3D para navegador, com estética de PS1, ambientado num labirinto procedural das Backrooms. O que move o jogo é o **Knapsack 0/1**: o jogador decide o que levar na mochila sob pressão, e o jogo mostra, com a tabela de PD completa, qual seria a escolha ótima.
+# SPRITEBREACH - Grupo 6
 
-**Versão publicada:** <https://projeto-de-algoritmos-2026.github.io/G6_Programacao_Dinamica_PA_26.2/> (o multiplayer precisa do servidor publicado; veja [`docs/DEPLOY.md`](./docs/DEPLOY.md)).
+Conteúdo da Disciplina: Programação Dinâmica<br>
 
-O documento de concepção completo está em [`ideia.md`](./ideia.md).
+## Alunos
 
----
+| Matrícula | Aluno | GitHub |
+| :---: | :--- | :--- |
+| 24/1011027 | Eduardo Lôbo Moreira | [@EduLoboM](https://github.com/EduLoboM) |
+| 24/1041302 | Hugo Freitas Silva | [@HugoFreitass](https://github.com/HugoFreitass) |
 
-## Como rodar localmente
+## Sobre
+
+O **SPRITEBREACH** é um *extraction shooter* PvPvE 3D para navegador, com estética de PS1, ambientado num labirinto procedural das Backrooms. O que move o jogo é a **Programação Dinâmica**: o jogador decide o que levar na mochila sob pressão (**Knapsack 0/1**) e o jogo mostra, com a tabela de PD completa, qual seria a escolha ótima. Um segundo algoritmo, o **Weighted Interval Scheduling**, avalia a captação dos rádios (Sinais Liminais).
+
+O documento de concepção completo está em [`ideia.md`](./ideia.md). O multiplayer precisa do servidor publicado; veja [`docs/DEPLOY.md`](./docs/DEPLOY.md).
+
+### Como funciona
+
+- **Mochila:** cada item tem peso inteiro $w_i$ e valor $v_i$; a capacidade é $W = 20$. Só é possível levar **um Sprite** por vez, o que adiciona um segundo estado à tabela (`dp0` sem Sprite, `dp1` com Sprite).
+- **Scanner Tático (`Tab`):** junta a mochila com os itens próximos, mostra o subconjunto ótimo e troca os itens em um clique. O servidor recalcula a solução de forma autoritativa.
+- **Inspector da Tabela DP:** renderiza a matriz `dp[i][w]`, explica cada célula (pegar vs. não pegar) e destaca o caminho de *backtracking*.
+- **Sinais Liminais:** rádios ativos em janelas de tempo, com valores diferentes. Sinais que se sobrepõem não podem ser captados juntos, o que é um *Weighted Interval Scheduling*.
+- **Relatório pós-raid:** compara o valor extraído e os sinais captados com o ótimo teórico e mostra a eficiência em %.
+
+## Programação Dinâmica no jogo
+
+### Knapsack 0/1
+
+$$
+dp[i][w] =
+\begin{cases}
+0 & \text{se } i = 0 \text{ ou } w = 0 \\
+dp[i-1][w] & \text{se } w_i > w \\
+\max\bigl(dp[i-1][w],\ dp[i-1][w - w_i] + v_i\bigr) & \text{caso contrário}
+\end{cases}
+$$
+
+- **Tempo:** $O(n \cdot W)$ · **Espaço:** $O(n \cdot W)$ (a matriz inteira é mantida para a reconstrução e para o Inspector).
+- **Implementação:** [`shared/src/algorithms/knapsack.ts`](./shared/src/algorithms/knapsack.ts) · **Testes:** [`knapsack.test.ts`](./shared/src/algorithms/knapsack.test.ts)
+
+### Weighted Interval Scheduling
+
+$$
+M[j] = \max\bigl(M[j-1],\ v_j + M[p(j)]\bigr)
+$$
+
+em que $p(j)$ é o último intervalo compatível com $j$ (busca binária sobre os intervalos ordenados pelo fim). Tempo $O(n \log n)$.
+
+- **Implementação:** [`shared/src/algorithms/weightedInterval.ts`](./shared/src/algorithms/weightedInterval.ts) · **Testes:** [`weightedInterval.test.ts`](./shared/src/algorithms/weightedInterval.test.ts)
+
+### Catálogo de itens
+
+Peso, valor e raridade de cada item (relíquias, Sprites, rádios colecionáveis) ficam em [`shared/src/items/catalog.ts`](./shared/src/items/catalog.ts) (`LOOT_CATALOG`). Os pesos são inteiros, como o Knapsack 0/1 exige.
+
+## Instalação
 
 Pré-requisito: **Node.js 22.12+** (o projeto usa a versão em `.nvmrc`; com `nvm`, basta rodar `nvm use`).
 
@@ -41,9 +94,9 @@ Abra <http://localhost:5173>, escolha um nickname e clique em **Modo Solo / Trei
 
 Para apontar o cliente para outro servidor, defina `VITE_SERVER_URL` (ex.: `VITE_SERVER_URL=wss://meu-servidor.com npm run dev:client`).
 
----
+## Uso
 
-## Controles
+### Controles
 
 | Tecla | Ação |
 | :-- | :-- |
@@ -59,39 +112,6 @@ Para apontar o cliente para outro servidor, defina `VITE_SERVER_URL` (ex.: `VITE
 | `Q` | Ativar o primeiro Sprite da mochila |
 | `L` | Ligar/desligar a lanterna |
 
----
-
-## A Programação Dinâmica no jogo
-
-### Knapsack 0/1
-
-Cada item coletável tem peso inteiro $w_i$ e valor $v_i$; a mochila tem capacidade $W = 20$.
-
-$$
-dp[i][w] =
-\begin{cases}
-0 & \text{se } i = 0 \text{ ou } w = 0 \\
-dp[i-1][w] & \text{se } w_i > w \\
-\max\bigl(dp[i-1][w],\ dp[i-1][w - w_i] + v_i\bigr) & \text{caso contrário}
-\end{cases}
-$$
-
-- **Tempo:** $O(n \cdot W)$ · **Espaço:** $O(n \cdot W)$ (a matriz inteira é mantida para a reconstrução e para o Inspector).
-- **Implementação:** [`shared/src/algorithms/knapsack.ts`](./shared/src/algorithms/knapsack.ts)
-- **Testes:** [`shared/src/algorithms/knapsack.test.ts`](./shared/src/algorithms/knapsack.test.ts)
-
-Onde aparece no jogo:
-
-1. **Scanner Tático (`Tab`)**: junta a mochila atual com os itens no chão por perto, mostra o subconjunto ótimo e troca os itens em um clique. O servidor recalcula a solução de forma autoritativa.
-2. **Inspector da Tabela DP**: renderiza a matriz `dp[i][w]` e destaca o caminho de *backtracking* (itens escolhidos e descartados).
-3. **Relatório pós-raid**: compara o valor extraído com o ótimo teórico de todos os itens descobertos na raid e mostra a eficiência em %.
-
-### Catálogo de itens
-
-Peso, valor e raridade de cada item (relíquias, Sprites, rádios colecionáveis) ficam em [`shared/src/items/catalog.ts`](./shared/src/items/catalog.ts) (`LOOT_CATALOG`). Os pesos são inteiros, como o Knapsack 0/1 exige.
-
----
-
 ## Arquitetura
 
 Monorepo com *npm workspaces*:
@@ -103,7 +123,7 @@ shared/   TypeScript puro, usado pelo cliente e pelo servidor
   src/items/        Catálogo de armas, raridades e loot
   src/types/        Constantes do jogo e contratos de rede
 server/   Node.js + Colyseus (servidor autoritativo)
-  src/rooms/        RaidRoom: movimento, tiros, loot, Knapsack, extração e tempestade
+  src/rooms/        RaidRoom: movimento, tiros, loot, Knapsack, sinais e extração
   src/ai/           IA das entidades PvE
   src/schema/       Estado sincronizado (@colyseus/schema)
 client/   Vite + React + Three.js
@@ -114,11 +134,29 @@ client/   Vite + React + Three.js
 
 O servidor só envia a **seed** do mapa e o estado dinâmico. O cliente gera o mesmo labirinto localmente com `generateBackroomsMap(seed)`, que é determinístico.
 
----
+## Outros
 
-## Contribuindo
+### Vídeo de Apresentação
+
+- Em breve.
+
+### Contribuindo
 
 - Crie uma branch a partir da `main` (`feat/...`, `fix/...`, `test/...`, `chore/...`) e abra um Pull Request.
 - O CI ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml)) roda typecheck, testes, a auditoria de assets e o build em todo PR.
 - Regras de arquitetura e invariantes de performance: [`AGENTS.md`](./AGENTS.md).
 - Commits e PRs em português.
+
+### Tecnologias e Recursos
+
+- **Paradigma Central:** Programação Dinâmica (Knapsack 0/1 e Weighted Interval Scheduling).
+- **Cliente:** Vite, React, Zustand, Tailwind e Three.js com renderizador PS1 próprio.
+- **Servidor:** Node.js e Colyseus (autoritativo), com bots que usam A\*.
+- **Áudio:** espacial 3D, créditos em [`client/public/audio/README.md`](./client/public/audio/README.md).
+
+## Créditos
+
+- **Desenvolvedores:**
+  - Eduardo Lôbo Moreira (24/1011027)
+  - Hugo Freitas Silva (24/1041302)
+- **Disciplina:** Projeto de Algoritmos (PA 26.2), Módulo de Programação Dinâmica (Universidade de Brasília - UnB)
