@@ -174,17 +174,18 @@ describe('loot e mochila', () => {
     expect(room.state.worldItems.has('perto')).toBe(false);
   });
 
-  it('mochila cheia recusa o item e sugere o Scanner', () => {
+  it('mochila permite sobrepeso com alerta até o limite extremo e recusa além dele sugerindo o Scanner', () => {
     const room = makeRoom();
     const { player, client } = addPlayer(room, 'p1');
     player.backpackCapacity = 10;
-    giveItem(player, 'bp_1', { catalogId: 'liminal_cube', weight: 8, value: 310 });
-    addWorldLoot(room, 'w1', 'vhs_tape', MAP_CENTER, MAP_CENTER); // w=3 → 11 > 10
+    const maxOverload = 10 + GAME_CONSTANTS.BACKPACK_MAX_OVERLOAD_EXTRA;
+    giveItem(player, 'bp_1', { catalogId: 'liminal_cube', weight: maxOverload - 1, value: 310 });
+    addWorldLoot(room, 'w1', 'vhs_tape', MAP_CENTER, MAP_CENTER); // w=3 → excede limite extremo
 
     room.handlePickup(client, { worldItemId: 'w1' });
     expect(player.backpack.length).toBe(1);
     expect(room.state.worldItems.has('w1')).toBe(true);
-    expect(client.sent.some((m) => m.type === 'toast' && /Mochila cheia/.test(m.payload.message))).toBe(true);
+    expect(client.sent.some((m) => m.type === 'toast' && /Scanner/.test(m.payload.message))).toBe(true);
     // mesmo recusado, o item conta como descoberto para o relatório
     expect(room.playerRuntime.get('p1').discoveredItems.has('w1')).toBe(true);
   });
@@ -225,38 +226,45 @@ describe('Sprites', () => {
   const setup = (spriteType: string) => {
     const room = makeRoom();
     const { player, client } = addPlayer(room, 'p1');
-    const entry = LOOT_CATALOG[`sprite_${spriteType}`] ?? LOOT_CATALOG.sprite_liminal_gold;
-    giveItem(player, 'sp', { catalogId: entry.catalogId, weight: entry.weight, value: entry.value, category: 'sprite', spriteType });
+    const entry = LOOT_CATALOG[`sprite_${spriteType}`] ?? LOOT_CATALOG.sprite_lobby;
+    giveItem(player, 'sp', {
+      catalogId: entry.catalogId,
+      weight: entry.weight,
+      value: entry.value,
+      category: 'sprite',
+      spriteType,
+    });
     return { room, player, client };
   };
 
-  it('Água: +50 de vida e escudo cheio, consumindo o Sprite', () => {
-    const { room, player, client } = setup('water');
+  it('Lobby (Sobrevivência): +40 HP e +35 Shield, colocando Sprite em cooldown sem consumir', () => {
+    const { room, player, client } = setup('lobby');
     player.hp = 30;
     player.shield = 0;
     room.handleActivateSprite(client, { instanceId: 'sp' });
-    expect(player.hp).toBe(80);
-    expect(player.shield).toBe(GAME_CONSTANTS.MAX_SHIELD);
-    expect(player.backpack.length).toBe(0);
+    expect(player.hp).toBe(70);
+    expect(player.shield).toBe(35);
+    expect(player.backpack.length).toBe(1);
+    expect(player.backpack[0]!.cooldownRemaining).toBeGreaterThan(0);
   });
 
-  it('Água não passa da vida máxima', () => {
-    const { room, player, client } = setup('water');
+  it('Lobby não passa da vida máxima', () => {
+    const { room, player, client } = setup('lobby');
     player.hp = 90;
     room.handleActivateSprite(client, { instanceId: 'sp' });
     expect(player.hp).toBe(GAME_CONSTANTS.MAX_HP);
   });
 
-  it('Ar: stamina cheia e boost de velocidade', () => {
-    const { room, player, client } = setup('air');
+  it('Sirene ! (Sobrevivência): stamina cheia e boost de velocidade', () => {
+    const { room, player, client } = setup('run');
     player.stamina = 0;
     room.handleActivateSprite(client, { instanceId: 'sp' });
     expect(player.stamina).toBe(GAME_CONSTANTS.MAX_STAMINA);
     expect(player.speedBoostUntil).toBeGreaterThan(Date.now());
   });
 
-  it('Luz: atordoa entidades no raio', () => {
-    const { room, client } = setup('light');
+  it('Fliperama Neon (PvE): atordoa entidades no raio', () => {
+    const { room, client } = setup('arcade');
     const near = new EntitySchema();
     near.id = 'perto';
     near.x = MAP_CENTER + 5;
@@ -268,15 +276,28 @@ describe('Sprites', () => {
     room.state.entities.set(near.id, near);
     room.state.entities.set(far.id, far);
     room.entityManager.spawnFromMap(room.state, { ...room.map, entitySpawns: [] });
-    // registra runtime das entidades criadas manualmente
     for (const id of ['perto', 'longe']) {
-      room.entityManager.runtime.set(id, { stunnedUntil: 0, alertedUntil: 0, targetX: 0, targetZ: 0, attackCooldownUntil: 0, patrolTimer: 0 });
+      room.entityManager.runtime.set(id, {
+        stunnedUntil: 0,
+        alertedUntil: 0,
+        targetX: 0,
+        targetZ: 0,
+        attackCooldownUntil: 0,
+        patrolTimer: 0,
+      });
     }
 
     room.handleActivateSprite(client, { instanceId: 'sp' });
     expect(near.state).toBe('stunned');
     expect(far.state).not.toBe('stunned');
     expect(room.broadcasts.some((b: any) => b.type === 'sprite_flash')).toBe(true);
+  });
+
+  it('Janela 188 (PvP): aplica flashbang e lentidão em jogador rival no raio', () => {
+    const { room, client } = setup('window');
+    const { client: rivalClient } = addPlayer(room, 'p2', MAP_CENTER + 6, MAP_CENTER);
+    room.handleActivateSprite(client, { instanceId: 'sp' });
+    expect(rivalClient.sent.some((m) => m.type === 'pvp_effect' && m.payload.kind === 'flashbang')).toBe(true);
   });
 
   it('não ativa item que não é Sprite', () => {
