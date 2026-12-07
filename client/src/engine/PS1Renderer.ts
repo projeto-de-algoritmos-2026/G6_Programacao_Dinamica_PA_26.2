@@ -121,23 +121,28 @@ const PSX_POST_FRAG = `
 `;
 
 const ZONE_FOG: Record<BackroomsZone, { color: number; density: number }> = {
-  0: { color: 0x171409, density: 0.064 }, // Nível 0 — O Lobby: corredores morrem na escuridão amarela
-  1: { color: 0x1d2329, density: 0.058 }, // Nível 1 — Zona Habitável: concreto úmido e breu opressivo
-  2: { color: 0x3b2235, density: 0.048 }, // Nível 974 — A Casa do Kitty: penumbra pastel sinistra
-  3: { color: 0x1d3b42, density: 0.044 }, // Nível 37 — Poolrooms: vapor escuro nas piscinas
-  4: { color: 0x1f0f19, density: 0.058 }, // Nível Fun (=)): salão sombrio com balões na névoa
-  5: { color: 0x140204, density: 0.072 }, // Nível !: escuridão vermelha de alarme
-  6: { color: 0x4b5c54, density: 0.032 }, // Nível 94 — Animação: crepúsculo denso nos trigais
-  7: { color: 0x0b0618, density: 0.054 }, // Nível 3999 — O Verdadeiro Fim: fliperama no breu cósmico
-  8: { color: 0x474c45, density: 0.036 }, // Nível 188 — O Pátio das Janelas: neblina cinza fechada
-  9: { color: 0x1c2228, density: 0.056 }, // Nível 4 — Escritório Abandonado: corredores sem fim no escuro
-  10: { color: 0x14070b, density: 0.064 }, // Nível 5 — Hotel do Terror: breu vitoriano
-  11: { color: 0x384049, density: 0.038 }, // Nível 11 — A Cidade Infinita: neblina densa silenciosa
-  12: { color: 0x030a12, density: 0.062 }, // Nível 7 — Talassofobia: oceano abissal
-  13: { color: 0x33302c, density: 0.048 }, // The End ("O Fim"): biblioteca apagada e sufocante
-  14: { color: 0x040812, density: 0.056 }, // Nível 9 — Os Subúrbios Noturnos: breu da madrugada
-  15: { color: 0x382d20, density: 0.048 }, // Nível 33 — O Shopping Infinito: penumbra sépia vazia
-  16: { color: 0x6e6238, density: 0.032 }, // Nível 150 — A Estufa Solar: névoa abafada dourada
+  // === 1. CLARAS / LUZ MÉDIA AMENA ===
+  0: { color: 0x423a1d, density: 0.032 }, // Nível 0 — O Lobby: corredores amarelos visíveis sob fluorescentes
+  2: { color: 0xb082a0, density: 0.026 }, // Nível 974 — A Casa do Kitty: névoa pastel suave
+  3: { color: 0x62abb8, density: 0.024 }, // Nível 37 — Poolrooms: vapor claro turquesa
+  9: { color: 0x444f59, density: 0.03 },  // Nível 4 — Escritório Abandonado: luz fria de corredor
+  13: { color: 0x8f8b83, density: 0.025 }, // The End ("O Fim"): biblioteca iluminada
+  15: { color: 0x917c60, density: 0.026 }, // Nível 33 — O Shopping Infinito: sépia ameno
+  16: { color: 0xc9b875, density: 0.018 }, // Nível 150 — A Estufa Solar: claridade solar
+
+  // === 2. NEBLINÃO DENSO ===
+  1: { color: 0x5c6670, density: 0.068 }, // Nível 1 — Zona Habitável: neblinão industrial pesado
+  4: { color: 0x3b2031, density: 0.062 }, // Nível Fun (=)): névoa densa e sufocante
+  6: { color: 0x95aba0, density: 0.056 }, // Nível 94 — Animação: neblinão branco surreal nos trigais
+  8: { color: 0x888f86, density: 0.054 }, // Nível 188 — O Pátio das Janelas: névoa cinza pesada
+  11: { color: 0x6d7782, density: 0.058 }, // Nível 11 — A Cidade Infinita: neblina urbana densa
+
+  // === 3. NOITE PROFUNDA / BREU ===
+  5: { color: 0x1c0305, density: 0.066 }, // Nível !: escuridão vermelha de alarme
+  7: { color: 0x0d071d, density: 0.052 }, // Nível 3999 — O Verdadeiro Fim: noite espacial
+  10: { color: 0x16080c, density: 0.06 }, // Nível 5 — Hotel do Terror: corredores escuros
+  12: { color: 0x030c16, density: 0.064 }, // Nível 7 — Talassofobia: breu abissal
+  14: { color: 0x050a18, density: 0.056 }, // Nível 9 — Os Subúrbios Noturnos: noite profunda
 };
 
 export class PS1Renderer {

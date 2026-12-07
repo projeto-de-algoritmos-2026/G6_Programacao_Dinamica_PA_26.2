@@ -640,10 +640,10 @@ export class BackroomsBuilder {
     };
 
     ALL_ZONES.forEach((z) => {
-      // Reduz emissivo base das superfícies para que a escuridão seja real e a lanterna indispensável!
-      wallMats[z].emissiveIntensity *= 0.32;
-      floorMats[z].emissiveIntensity *= 0.32;
-      ceilingMats[z].emissiveIntensity *= 0.45;
+      // Equilibra emissivo das superfícies: legível em zonas claras e escuro real em zonas noturnas/apagões
+      wallMats[z].emissiveIntensity *= 0.58;
+      floorMats[z].emissiveIntensity *= 0.58;
+      ceilingMats[z].emissiveIntensity *= 0.68;
       this.ceilingMats.set(z, { mat: ceilingMats[z], baseEmissive: ceilingMats[z].emissiveIntensity });
     });
 

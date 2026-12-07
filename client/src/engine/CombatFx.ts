@@ -76,40 +76,45 @@ export interface ZoneLightPreset {
 }
 
 export const ZONE_LIGHT_PRESETS: Record<number, ZoneLightPreset> = {
-  // Nível 0 — O Lobby (sombrio: lanterna essencial nos corredores!)
-  0: { sky: 0xd9c88b, ground: 0x1e1a0d, hemi: 0.52, dir: 0.28 },
-  // Nível 1 — Zona Habitável (armazém escuro e úmido)
-  1: { sky: 0x94a3b8, ground: 0x181e26, hemi: 0.44, dir: 0.22 },
-  // Nível 974 — A Casa do Kitty (pastel sombrio e inquietante)
-  2: { sky: 0xe5b8d4, ground: 0x3b1b4a, hemi: 0.68, dir: 0.36 },
-  // Nível 37 — Poolrooms (vapor úmido e sombras frias nas piscinas)
-  3: { sky: 0x9bd7e2, ground: 0x163c46, hemi: 0.78, dir: 0.42 },
-  // Nível Fun (=)) — Diversão (salão apagado de festa sinistra)
-  4: { sky: 0xd49db8, ground: 0x261520, hemi: 0.56, dir: 0.3 },
-  // Nível ! — Corra Pela Sua Vida! (breu hospitalar vermelho)
-  5: { sky: 0xcc2929, ground: 0x140304, hemi: 0.26, dir: 0.16 },
-  // Nível 94 — Animação (crepúsculo liminal sinistro)
-  6: { sky: 0xbacfc4, ground: 0x243b1e, hemi: 0.92, dir: 0.52 },
-  // Nível 3999 — O Verdadeiro Fim (fliperama espacial escuro)
-  7: { sky: 0x8b5cf6, ground: 0x0f0c26, hemi: 0.46, dir: 0.24 },
-  // Nível 188 — O Pátio das Janelas (céu chumbado melancólico)
-  8: { sky: 0xbec4ba, ground: 0x2d302a, hemi: 0.86, dir: 0.48 },
-  // Nível 4 — Escritório Abandonado (penumbra fria de escritório vazio)
-  9: { sky: 0x94a3b8, ground: 0x1c2228, hemi: 0.54, dir: 0.28 },
-  // Nível 5 — Hotel do Terror (corredores quase às escuras)
-  10: { sky: 0xc29356, ground: 0x1b090d, hemi: 0.38, dir: 0.2 },
-  // Nível 11 — A Cidade Infinita (neblina cinza opressiva)
-  11: { sky: 0xa6b2bd, ground: 0x21262c, hemi: 0.82, dir: 0.44 },
-  // Nível 7 — Talassofobia (oceano abissal escuro)
-  12: { sky: 0x142a47, ground: 0x030c14, hemi: 0.28, dir: 0.14 },
-  // The End ("O Fim" — biblioteca silenciosa em meia-luz)
-  13: { sky: 0xbdb9b2, ground: 0x2a2623, hemi: 0.62, dir: 0.34 },
-  // Nível 9 — Os Subúrbios Noturnos (madrugada densa)
-  14: { sky: 0x263459, ground: 0x060914, hemi: 0.28, dir: 0.15 },
-  // Nível 33 — O Shopping Infinito (shopping morto em penumbra sépia)
-  15: { sky: 0xbca27d, ground: 0x2c2216, hemi: 0.62, dir: 0.32 },
-  // Nível 150 — A Estufa Solar (sol artificial abafado)
-  16: { sky: 0xe6d488, ground: 0x35401d, hemi: 0.98, dir: 0.58 },
+  // === 1. CLARAS / LUZ MÉDIA AMENA LIMINAL (exposição sob fluorescentes — o monstro te vê de longe!) ===
+  // Nível 0 — O Lobby (amarelo fluorescente médio-ameno clássico das Backrooms)
+  0: { sky: 0xf7e8b2, ground: 0x3b331b, hemi: 0.96, dir: 0.5 },
+  // Nível 974 — A Casa do Kitty (pastel ameno inquietante)
+  2: { sky: 0xf5cfe6, ground: 0x6b3a7d, hemi: 1.15, dir: 0.62 },
+  // Nível 37 — Poolrooms (claridade aquática limpa e ecoante)
+  3: { sky: 0xcff6fc, ground: 0x2a6c7a, hemi: 1.28, dir: 0.68 },
+  // Nível 4 — Escritório Abandonado (luz fria média de escritório vazio)
+  9: { sky: 0xc2d0de, ground: 0x2f3842, hemi: 1.02, dir: 0.54 },
+  // The End ("O Fim" — biblioteca silenciosa iluminada)
+  13: { sky: 0xe6e3dc, ground: 0x45413c, hemi: 1.1, dir: 0.58 },
+  // Nível 33 — O Shopping Infinito (claraboia sépia nostálgica)
+  15: { sky: 0xe8d0aa, ground: 0x4a3a28, hemi: 1.12, dir: 0.58 },
+  // Nível 150 — A Estufa Solar (sol artificial claro e abafado)
+  16: { sky: 0xfaf0a8, ground: 0x4e5e2e, hemi: 1.38, dir: 0.78 },
+
+  // === 2. NEBLINÃO DENSO (silhuetas surgem do meio da névoa!) ===
+  // Nível 1 — Zona Habitável (armazém cinza tomado por neblinão)
+  1: { sky: 0xbac4cf, ground: 0x2c3440, hemi: 0.84, dir: 0.42 },
+  // Nível Fun (=)) — Diversão (névoa festiva opressiva)
+  4: { sky: 0xe0adc6, ground: 0x3d2233, hemi: 0.82, dir: 0.42 },
+  // Nível 94 — Animação (trigais sob neblinão branco surreal)
+  6: { sky: 0xd9e8e0, ground: 0x3b5c30, hemi: 1.2, dir: 0.6 },
+  // Nível 188 — O Pátio das Janelas (pátio nublado com neblina espessa)
+  8: { sky: 0xd9ded6, ground: 0x42473e, hemi: 1.15, dir: 0.56 },
+  // Nível 11 — A Cidade Infinita (neblina urbana densa)
+  11: { sky: 0xc0cad4, ground: 0x353c45, hemi: 1.06, dir: 0.52 },
+
+  // === 3. NOITE PROFUNDA / BREU OPRESSIVO (lanterna essencial!) ===
+  // Nível ! — Corra Pela Sua Vida! (corredor hospitalar em alarme vermelho)
+  5: { sky: 0xd42c2c, ground: 0x170405, hemi: 0.34, dir: 0.2 },
+  // Nível 3999 — O Verdadeiro Fim (fliperama neon no breu espacial)
+  7: { sky: 0x8b5cf6, ground: 0x100c29, hemi: 0.48, dir: 0.26 },
+  // Nível 5 — Hotel do Terror (corredores vitorianos quase apagados)
+  10: { sky: 0xc29356, ground: 0x1d0a0f, hemi: 0.42, dir: 0.22 },
+  // Nível 7 — Talassofobia (oceano abissal profundo)
+  12: { sky: 0x163152, ground: 0x040e18, hemi: 0.32, dir: 0.16 },
+  // Nível 9 — Os Subúrbios Noturnos (madrugada profunda)
+  14: { sky: 0x2b3b63, ground: 0x070b18, hemi: 0.34, dir: 0.18 },
 };
 
 export const BLACKOUT_LIGHT_PRESET: ZoneLightPreset = {
