@@ -6,6 +6,7 @@ import {
   getStormCenter,
   getZoneAtGrid,
   LOOT_CATALOG,
+  resolveCircleGridCollision,
   WEAPONS,
   worldToGrid,
   ZONE_ARCHITECTURE,
@@ -537,6 +538,7 @@ export class GameEngine {
             overWeight > 0 ? Math.min(1, overWeight / GAME_CONSTANTS.BACKPACK_MAX_OVERLOAD_EXTRA) : 0;
           const isReloadingNow = this.reloadUntil > 0;
 
+          const hasSpeedBoost = Date.now() < (me.speedBoostUntil || 0);
           this.controller.predictStep(
             this.map,
             input,
@@ -544,18 +546,25 @@ export class GameEngine {
             me.stamina,
             overloadRatio,
             isReloadingNow,
+            hasSpeedBoost,
           );
 
+          const isMovingInput = input.moveX !== 0 || input.moveZ !== 0 || this.controller.isSliding;
           const drift = Math.hypot(me.x - this.controller.x, me.z - this.controller.z);
-          if (drift > 2.2) {
+          if (drift > 3.6) {
             this.controller.x = me.x;
             this.controller.z = me.z;
-          } else if (drift > 0.12) {
-            this.controller.x = THREE.MathUtils.lerp(this.controller.x, me.x, 0.14);
-            this.controller.z = THREE.MathUtils.lerp(this.controller.z, me.z, 0.14);
+          } else if (drift > (isMovingInput ? 0.95 : 0.16)) {
+            // Reconciliação independente de FPS + validação de colisão para nunca puxar para dentro de quinas!
+            const reconcileAlpha = 1 - Math.exp(-dtSec * (isMovingInput ? 4.5 : 8.5));
+            const rx = THREE.MathUtils.lerp(this.controller.x, me.x, reconcileAlpha);
+            const rz = THREE.MathUtils.lerp(this.controller.z, me.z, reconcileAlpha);
+            const safe = resolveCircleGridCollision(this.map, rx, rz, GAME_CONSTANTS.PLAYER_RADIUS);
+            this.controller.x = safe.x;
+            this.controller.z = safe.z;
           }
 
-          if (now - this.lastNetworkInputAt >= 45 || input.jump || input.slide) {
+          if (now - this.lastNetworkInputAt >= 50 || input.jump || input.slide) {
             this.lastNetworkInputAt = now;
             this.room.send('input', {
               seq: ++this.inputSeq,
@@ -926,29 +935,29 @@ export class GameEngine {
           if (state.phase === 'blackout') {
             this.flickerLight.intensity = 0.08;
           } else if (zone === 1) {
-            this.flickerLight.color.setHex(0xcbd5e1);
-            this.flickerLight.intensity = 1.05 * localLightMul;
+            this.flickerLight.color.setHex(0xdbe2ea);
+            this.flickerLight.intensity = 1.45 * localLightMul;
           } else if (zone === 2) {
             this.flickerLight.color.setHex(0xfbcfe8);
-            this.flickerLight.intensity = 1.35 * localLightMul;
+            this.flickerLight.intensity = 2.05 * localLightMul;
           } else if (zone === 3) {
             this.flickerLight.color.setHex(0xa5f3fc);
-            this.flickerLight.intensity = 1.65 * localLightMul;
+            this.flickerLight.intensity = 2.45 * localLightMul;
           } else if (zone === 5) {
             this.flickerLight.color.setHex(0xff1e1e);
-            this.flickerLight.intensity = (1.1 + Math.sin(timeSec * 8.5) * 0.95) * localLightMul;
+            this.flickerLight.intensity = (1.15 + Math.sin(timeSec * 8.5) * 0.95) * localLightMul;
           } else if (zone === 6) {
             this.flickerLight.color.setHex(0xf0fdf4);
-            this.flickerLight.intensity = 1.85;
+            this.flickerLight.intensity = 2.2;
           } else if (zone === 7) {
             this.flickerLight.color.setHex(Math.sin(timeSec * 3) > 0 ? 0x38bdf8 : 0xf472b6);
             this.flickerLight.intensity = 1.2 * localLightMul;
           } else if (zone === 8 || zone === 11) {
             this.flickerLight.color.setHex(zone === 11 ? 0xdbe2ea : 0xe8e8df);
-            this.flickerLight.intensity = 1.7;
+            this.flickerLight.intensity = 2.1;
           } else if (zone === 9) {
             this.flickerLight.color.setHex(0xdbeafe);
-            this.flickerLight.intensity = 1.2 * localLightMul;
+            this.flickerLight.intensity = 1.95 * localLightMul;
           } else if (zone === 10) {
             this.flickerLight.color.setHex(0xfde68a);
             this.flickerLight.intensity = 0.85 * localLightMul;
@@ -957,20 +966,21 @@ export class GameEngine {
             this.flickerLight.intensity = 0.48;
           } else if (zone === 13) {
             this.flickerLight.color.setHex(0xfef9c3);
-            this.flickerLight.intensity = 1.35 * localLightMul;
+            this.flickerLight.intensity = 2.15 * localLightMul;
           } else if (zone === 14) {
             this.flickerLight.color.setHex(0xf59e0b);
-            this.flickerLight.intensity = 0.62;
+            this.flickerLight.intensity = 0.65;
           } else if (zone === 15) {
             this.flickerLight.color.setHex(0xfde68a);
-            this.flickerLight.intensity = 1.25 * localLightMul;
+            this.flickerLight.intensity = 2.0 * localLightMul;
           } else if (zone === 16) {
             this.flickerLight.color.setHex(0xfff5a8);
-            this.flickerLight.intensity = 1.9;
+            this.flickerLight.intensity = 2.55;
           } else {
+            // Level 0 (Lobby): luz fluorescente média amena — exposição liminal!
             this.flickerLight.color.setHex(zone === 4 ? 0xffd6eb : 0xfff2c2);
             const glitch = Math.sin(timeSec * 37.0) * Math.sin(timeSec * 11.3);
-            this.flickerLight.intensity = (glitch > 0.85 ? 0.25 : 1.25) * localLightMul;
+            this.flickerLight.intensity = (glitch > 0.88 ? 0.55 : zone === 4 ? 1.55 : 2.05) * localLightMul;
           }
           // Pulso breve de clarão do tiro usando a luz já existente (ZERO PointLight novo!)
           if (now < this.muzzleLightUntil) {
@@ -1162,7 +1172,7 @@ export class GameEngine {
 
       const hidden =
         id !== myId && Math.hypot(p.x - this.controller.x, p.z - this.controller.z) > viewDist;
-      entry.rig.root.visible = !hidden;
+      entry.rig.root.visible = id === myId ? this.controller.cameraMode === 'third' : !hidden;
       if (hidden) return;
 
       entry.rig.setWeapon((p.weaponId || 'pistol') as WeaponId, (p.weaponRarity || 'common') as Rarity);

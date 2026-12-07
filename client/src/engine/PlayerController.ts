@@ -224,6 +224,7 @@ export class PlayerController {
     stamina: number,
     overloadRatio = 0,
     isReloading = false,
+    hasSpeedBoost = false,
   ): void {
     const sin = Math.sin(input.yaw);
     const cos = Math.cos(input.yaw);
@@ -292,6 +293,9 @@ export class PlayerController {
     }
     if (isReloading) {
       speed *= 0.82;
+    }
+    if (hasSpeedBoost) {
+      speed *= 1.42;
     }
 
     // Gravidade e salto

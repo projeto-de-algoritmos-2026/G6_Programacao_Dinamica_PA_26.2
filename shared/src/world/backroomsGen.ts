@@ -669,6 +669,23 @@ export function generateBackroomsMap(seed: number): BackroomsMap {
     }
   }
 
+  // Elimina quinas diagonais em xadrez (# . / . #) que parecem passagem mas prendem o raio do jogador
+  for (let pass = 0; pass < 2; pass++) {
+    for (let gz = 2; gz < size - 3; gz++) {
+      for (let gx = 2; gx < size - 3; gx++) {
+        const a = walls[idx(gx, gz)];
+        const b = walls[idx(gx + 1, gz)];
+        const c = walls[idx(gx, gz + 1)];
+        const d = walls[idx(gx + 1, gz + 1)];
+        if (a === 1 && d === 1 && b === 0 && c === 0) {
+          walls[idx(gx, gz)] = 0;
+        } else if (a === 0 && d === 0 && b === 1 && c === 1) {
+          walls[idx(gx + 1, gz)] = 0;
+        }
+      }
+    }
+  }
+
   // Coleta células caminháveis finais por zona
   const zoneCells: Record<BackroomsZone, GridPoint[]> = {
     0: [], 1: [], 2: [], 3: [], 4: [], 5: [], 6: [],

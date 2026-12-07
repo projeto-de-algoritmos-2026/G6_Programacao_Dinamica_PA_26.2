@@ -63,6 +63,7 @@ interface PlayerRuntime {
   lastDamageAt: number;
   lastShotAt: number;
   lastNoiseAt: number;
+  lastInputAt: number;
   slideUntil: number;
   slideCooldownUntil: number;
   slideDirX: number;
@@ -261,6 +262,7 @@ export class RaidRoom extends Room<RaidState> {
       lastDamageAt: 0,
       lastShotAt: 0,
       lastNoiseAt: 0,
+      lastInputAt: 0,
       slideUntil: 0,
       slideCooldownUntil: 0,
       slideDirX: 0,
@@ -317,6 +319,7 @@ export class RaidRoom extends Room<RaidState> {
       lastDamageAt: 0,
       lastShotAt: 0,
       lastNoiseAt: 0,
+      lastInputAt: 0,
       slideUntil: 0,
       slideCooldownUntil: 0,
       slideDirX: 0,
@@ -344,7 +347,9 @@ export class RaidRoom extends Room<RaidState> {
       rt.flashlightOn = msg.flashlightOn;
     }
     const now = Date.now();
-    const dt = 1 / GAME_CONSTANTS.TICK_RATE_HZ;
+    const rawDt = rt.lastInputAt > 0 ? (now - rt.lastInputAt) / 1000 : 1 / GAME_CONSTANTS.TICK_RATE_HZ;
+    rt.lastInputAt = now;
+    const dt = Math.min(0.12, Math.max(0.012, rawDt));
 
     // Converter movimento local (moveX = direita, moveZ = frente) para mundo pelo yaw
     const sin = Math.sin(msg.yaw);
