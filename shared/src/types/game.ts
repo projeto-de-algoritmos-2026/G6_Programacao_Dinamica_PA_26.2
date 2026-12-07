@@ -1,5 +1,5 @@
 export const GAME_CONSTANTS = {
-  GRID_SIZE: 112,
+  GRID_SIZE: 164,
   CELL_SIZE: 4,
   WALL_HEIGHT: 3.6,
   PLAYER_RADIUS: 0.45,
@@ -17,10 +17,11 @@ export const GAME_CONSTANTS = {
   SHIELD_REGEN_PER_SEC: 10,
   MAX_STAMINA: 100,
   BACKPACK_CAPACITY: 20,
+  BACKPACK_MAX_OVERLOAD_EXTRA: 14,
   LOOT_INTERACT_RADIUS: 4.5,
   EXTRACTION_RADIUS: 3.2,
   EXTRACTION_COUNTDOWN_SEC: 12,
-  RAID_DURATION_SEC: 420,
+  RAID_DURATION_SEC: 540,
   TICK_RATE_HZ: 20,
   /** Últimos segundos da raid: fase de Apagão, quando a Tempestade fecha. */
   BLACKOUT_DURATION_SEC: 120,
@@ -42,45 +43,75 @@ export const GAME_CONSTANTS = {
 export type Rarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary' | 'mythic';
 
 /**
- * 9 níveis liminares distintos das Backrooms:
- * 0: Level 0 — The Lobby (corredores infinitos amarelos fluorescentes)
- * 1: Level 1 — The Dead Mall (shopping liminal abandonado de pé-direito duplo com claraboia)
- * 2: Level 2 — Pipe Dreams (corredores baixos e claustrofóbicos de tubulações)
- * 3: Level 37 — Poolrooms (salões aquáticos amplos e muito iluminados)
- * 4: Level Fun (=)) (salões festivos macabros & labirinto de divisórias)
- * 5: Level ! — Run For Your Life (corredores hospitalares vermelhos de emergência)
- * 6: Level 94 — Motion (campo aberto de trigo a céu aberto com casas brancas surreais)
- * 7: Level 6 — Lights Out / Boiled Broadcast (bunker escuro quase breu & estática CRT)
- * 8: Level 188 — The Courtyard (pátio brutalista colossal a céu aberto cercado de janelas)
+ * 14 níveis clássicos das Backrooms (1 por rádio!):
+ * 0: Nível 0 – "O Lobby" (The Lobby)
+ * 1: Nível 1 – "Zona Habitável" (Habitable Zone — armazém de concreto & bases M.E.G.)
+ * 2: Nível 974 – "A Casa do Kitty" (Kitty's House — casa pastel fofa infinita)
+ * 3: Nível 37 – "Poolrooms" (Sublimity — piscinas infinitas de azulejos brancos)
+ * 4: Nível Fun (=)) – "Diversão" (salão de festas infantil colorido)
+ * 5: Nível ! – "Corra Pela Sua Vida!" (Run For Your Life! — corredor hospitalar vermelho)
+ * 6: Nível 94 – "Animação" (Motion — colinas verdes, casas de brinquedo, castelo flutuante & trigais)
+ * 7: Nível 3999 – "O Verdadeiro Fim" (fliperama infinito com paredes de vidro para o espaço)
+ * 8: Nível 188 – "O Pátio das Janelas" (pátio branco quadrado cheio de janelas iluminadas)
+ * 9: Nível 4 – "Escritório Abandonado" (prédio comercial vazio rico em Água de Amêndoas)
+ * 10: Nível 5 – "Hotel do Terror" (hotel vintage dos anos 1920)
+ * 11: Nível 11 – "A Cidade Infinita" (metrópole interminável a céu aberto)
+ * 12: Nível 7 – "Talassofobia" (oceano infinito escuro com passarelas)
+ * 13: The End ("O Fim") (biblioteca moderna com computadores de saída falsa)
+ * 14: Nível 9 – "Os Subúrbios Noturnos" (bairro suburbano à meia-noite eterna — 13 Angels)
+ * 15: Nível 33 – "O Shopping Infinito" (shopping nostálgico dos anos 80 em sépia — Burning Memory)
+ * 16: Nível 150 – "A Estufa Solar" (jardim de vidro sob sol artificial ofuscante — Living in the Sunlight)
  */
-export type BackroomsZone = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+export type BackroomsZone =
+  | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16;
 
 /** Altura arquitetural das paredes por zona (em metros) e se possui céu aberto (sem teto). */
 export const ZONE_ARCHITECTURE: Record<
   BackroomsZone,
   { wallHeight: number; openSky: boolean }
 > = {
-  0: { wallHeight: GAME_CONSTANTS.WALL_HEIGHT * 1.0, openSky: false },  // 3.60m — Escritório clássico
-  1: { wallHeight: GAME_CONSTANTS.WALL_HEIGHT * 2.15, openSky: false }, // 7.74m — Dead Mall com átrio alto
-  2: { wallHeight: GAME_CONSTANTS.WALL_HEIGHT * 0.86, openSky: false }, // 3.10m — Túneis baixos de canos
-  3: { wallHeight: GAME_CONSTANTS.WALL_HEIGHT * 1.75, openSky: false }, // 6.30m — Salões altos das Poolrooms
-  4: { wallHeight: GAME_CONSTANTS.WALL_HEIGHT * 1.3, openSky: false },  // 4.68m — Salão de festas
-  5: { wallHeight: GAME_CONSTANTS.WALL_HEIGHT * 1.05, openSky: false }, // 3.78m — Corredor hospitalar Level !
-  6: { wallHeight: GAME_CONSTANTS.WALL_HEIGHT * 1.65, openSky: true },  // 5.94m — Casas surreais sob céu aberto
-  7: { wallHeight: GAME_CONSTANTS.WALL_HEIGHT * 0.94, openSky: false }, // 3.38m — Bunker CRT opressivo
-  8: { wallHeight: GAME_CONSTANTS.WALL_HEIGHT * 2.9, openSky: true },   // 10.44m — Fachadas de janelas sob céu aberto
+  0: { wallHeight: GAME_CONSTANTS.WALL_HEIGHT * 1.0, openSky: false },  // 3.60m — Nível 0: O Lobby
+  1: { wallHeight: GAME_CONSTANTS.WALL_HEIGHT * 1.4, openSky: false },  // 5.04m — Nível 1: Zona Habitável (armazém de concreto)
+  2: { wallHeight: GAME_CONSTANTS.WALL_HEIGHT * 1.05, openSky: false }, // 3.78m — Nível 974: A Casa do Kitty
+  3: { wallHeight: GAME_CONSTANTS.WALL_HEIGHT * 1.75, openSky: false }, // 6.30m — Nível 37: Poolrooms
+  4: { wallHeight: GAME_CONSTANTS.WALL_HEIGHT * 1.3, openSky: false },  // 4.68m — Nível Fun (=))
+  5: { wallHeight: GAME_CONSTANTS.WALL_HEIGHT * 1.05, openSky: false }, // 3.78m — Nível !: Corra Pela Sua Vida!
+  6: { wallHeight: GAME_CONSTANTS.WALL_HEIGHT * 1.65, openSky: true },  // 5.94m — Nível 94: Animação (céu aberto + castelo flutuante)
+  7: { wallHeight: GAME_CONSTANTS.WALL_HEIGHT * 1.35, openSky: false }, // 4.86m — Nível 3999: O Verdadeiro Fim (fliperama espacial)
+  8: { wallHeight: GAME_CONSTANTS.WALL_HEIGHT * 2.9, openSky: true },   // 10.44m — Nível 188: O Pátio das Janelas
+  9: { wallHeight: GAME_CONSTANTS.WALL_HEIGHT * 1.05, openSky: false }, // 3.78m — Nível 4: Escritório Abandonado
+  10: { wallHeight: GAME_CONSTANTS.WALL_HEIGHT * 1.35, openSky: false }, // 4.86m — Nível 5: Hotel do Terror
+  11: { wallHeight: GAME_CONSTANTS.WALL_HEIGHT * 2.65, openSky: true },  // 9.54m — Nível 11: A Cidade Infinita
+  12: { wallHeight: GAME_CONSTANTS.WALL_HEIGHT * 1.8, openSky: true },   // 6.48m — Nível 7: Talassofobia (oceano aberto!)
+  13: { wallHeight: GAME_CONSTANTS.WALL_HEIGHT * 1.45, openSky: false }, // 5.22m — The End ("O Fim" — biblioteca moderna)
+  14: { wallHeight: GAME_CONSTANTS.WALL_HEIGHT * 1.9, openSky: true },   // 6.84m — Nível 9: Os Subúrbios Noturnos (céu noturno!)
+  15: { wallHeight: GAME_CONSTANTS.WALL_HEIGHT * 1.65, openSky: false }, // 5.94m — Nível 33: O Shopping Infinito (átrio sépia!)
+  16: { wallHeight: GAME_CONSTANTS.WALL_HEIGHT * 1.75, openSky: true },  // 6.30m — Nível 150: A Estufa Solar (céu solar ofuscante!)
 };
 
+/** 17 Sprites exclusivos — exatamente 1 por zona das Backrooms (0..16)! */
 export type SpriteType =
-  | 'water'
-  | 'air'
-  | 'light'
-  | 'liminal_gold'
-  | 'hazmat'
-  | 'neru'
-  | 'pipe'
-  | 'party'
-  | 'scarecrow';
+  | 'lobby'
+  | 'warehouse'
+  | 'kitty'
+  | 'pool'
+  | 'fun'
+  | 'run'
+  | 'motion'
+  | 'arcade'
+  | 'window'
+  | 'office'
+  | 'hotel'
+  | 'metro'
+  | 'abyss'
+  | 'end'
+  | 'suburb'
+  | 'mall'
+  | 'sunroom';
+
+export type SpriteBehavior = 'flee' | 'attract';
+
+export type SpriteRole = 'survival' | 'pve' | 'pvp';
 
 export type WeaponId = 'pistol' | 'smg' | 'shotgun' | 'rifle';
 
@@ -96,7 +127,46 @@ export type EntityKind =
   | 'shadow_crowd'
   | 'inverted_crawler'
   | 'boiled_one'
-  | 'kunekune';
+  | 'kunekune'
+  | 'skin_stealer'
+  | 'clump'
+  | 'drowned_husk'
+  | 'false_hydra'
+  | 'wretch'
+  | 'hound'
+  | 'party_host'
+  | 'cartoon_cat'
+  | 'bridge_worm'
+  | 'vita_mimic'
+  | 'animation_head'
+  | 'siren_head'
+  | 'kitty_stalker'
+  | 'porcelain_spider'
+  | 'stitched_plush'
+  | 'hollow_faceling'
+  | 'alternate_stalker'
+  | 'malo_entity'
+  | 'teke_teke'
+  | 'duller'
+  | 'scp_939'
+  | 'the_rake'
+  | 'scp_610'
+  | 'road_stalker'
+  | 'deathmoth_queen'
+  | 'tiny_leviathan'
+  | 'ningen'
+  | 'abyssal_angler'
+  | 'scp_3199'
+  | 'wendigo'
+  | 'weeping_angel'
+  | 'sleep_reaper'
+  | 'night_ghoul'
+  | 'memory_phantom'
+  | 'mall_skeleton'
+  | 'atrium_mimic'
+  | 'sun_scarecrow'
+  | 'venus_maw'
+  | 'sun_mantis';
 
 export interface PlayerInputMessage {
   seq: number;
@@ -107,6 +177,7 @@ export interface PlayerInputMessage {
   jump: boolean;
   slide: boolean;
   flashlightOn?: boolean;
+  reloading?: boolean;
 }
 
 export interface ShootMessage {
@@ -150,6 +221,8 @@ export interface BackpackItemDTO {
   category: 'sprite' | 'relic' | 'consumable';
   rarity: Rarity;
   spriteType?: SpriteType;
+  cooldownRemaining?: number;
+  cooldownTotal?: number;
 }
 
 export type SignalStatus = 'scheduled' | 'active' | 'done';
