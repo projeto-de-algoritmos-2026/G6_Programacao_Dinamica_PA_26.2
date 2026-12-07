@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GAME_CONSTANTS, computeStormRadius, getStormCenter } from '@spritebreach/shared';
+import { GAME_CONSTANTS } from '@spritebreach/shared';
 import { PlayerSchema, RaidState, WorldItemSchema } from '../schema/RaidState.js';
 import { RaidRoom } from './RaidRoom.js';
 
@@ -37,7 +37,8 @@ function addPlayer(room: any, id: string, x = 20, z = 20): PlayerSchema {
     flashlightOn: true,
     discoveredItems: new Map(),
     startedAt: Date.now(),
-    stormDamageAcc: 0,
+    signalPresence: new Map(),
+    capturedSignals: new Set(),
   });
   return player;
 }
@@ -79,37 +80,20 @@ describe('RaidRoom: regressões', () => {
     expect(discovered.size).toBe(1);
 
     const report = room.buildRaidReport(player, true, 'extracted');
-    // Antes da correção o ótimo contava 3 cubos com só 1 cubo físico na raid.
     expect(report.optimalValue).toBe(310);
     expect(report.extractedValue).toBe(310);
     expect(report.efficiencyPct).toBe(100);
   });
 
-  it('antes do Apagão, ninguém toma dano da Tempestade, nem no canto do mapa', () => {
+  it('não aplica dano ambiental nos cantos do mapa durante o Apagão', () => {
     const room = makeRoom();
-    room.state.timeRemaining = GAME_CONSTANTS.RAID_DURATION_SEC;
-    const center = getStormCenter();
+    room.state.timeRemaining = 10;
     const corner = (GAME_CONSTANTS.GRID_SIZE - 2) * GAME_CONSTANTS.CELL_SIZE;
     const player = addPlayer(room, 'p1', corner, corner);
-    expect(Math.hypot(corner - center.x, corner - center.z)).toBeLessThan(
-      computeStormRadius(GAME_CONSTANTS.RAID_DURATION_SEC),
-    );
-
-    runSeconds(room, 5);
-    expect(player.shield).toBe(GAME_CONSTANTS.MAX_SHIELD);
-    expect(player.hp).toBe(GAME_CONSTANTS.MAX_HP);
-  });
-
-  it('a Tempestade causa STORM_DAMAGE_PER_SEC (e não 20 HP/s) a quem está fora da zona', () => {
-    const room = makeRoom();
-    // fim do Apagão: raio mínimo
-    room.state.timeRemaining = 10;
-    const player = addPlayer(room, 'p1', 8, 8);
     player.shield = 0;
-    // acabou de tomar dano: o escudo não regenera durante o teste
     room.playerRuntime.get('p1').lastDamageAt = Date.now();
 
     runSeconds(room, 5);
-    expect(GAME_CONSTANTS.MAX_HP - player.hp).toBe(GAME_CONSTANTS.STORM_DAMAGE_PER_SEC * 5);
+    expect(player.hp).toBe(GAME_CONSTANTS.MAX_HP);
   });
 });

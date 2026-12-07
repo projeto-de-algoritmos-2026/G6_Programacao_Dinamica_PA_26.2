@@ -3,6 +3,7 @@ import {
   castRayGrid,
   GAME_CONSTANTS,
   generateBackroomsMap,
+  isWallAtWorld,
   LOOT_CATALOG,
   solveKnapsack01,
 } from '@spritebreach/shared';
@@ -330,6 +331,30 @@ describe('RaidRoom Knapsack integration', () => {
           0.2,
         );
         expect(ray.hit).toBe(true);
+      }
+    }
+  });
+
+  it('spawna bots e jogadores humanos longe uns dos outros e sempre fora de paredes', () => {
+    const room = Object.create(RaidRoom.prototype) as any;
+    room.state = new RaidState();
+    room.map = generateBackroomsMap(424242);
+    room.playerRuntime = new Map();
+    room.itemSeq = 0;
+
+    room.spawnBot('bot_alpha', 'Bot_Venture', 1, '#f97316');
+    room.spawnBot('bot_beta', 'Bot_Liminal', 2, '#ef4444');
+    room.onJoin({ sessionId: 'human_1', send: () => {} } as any, { nickname: 'Jogador' });
+
+    const all = Array.from(room.state.players.values()) as PlayerSchema[];
+    expect(all).toHaveLength(3);
+    for (const pl of all) {
+      expect(isWallAtWorld(room.map, pl.x, pl.z)).toBe(false);
+    }
+    for (let i = 0; i < all.length; i++) {
+      for (let j = i + 1; j < all.length; j++) {
+        const d = Math.hypot(all[i].x - all[j].x, all[i].z - all[j].z);
+        expect(d).toBeGreaterThanOrEqual(40);
       }
     }
   });

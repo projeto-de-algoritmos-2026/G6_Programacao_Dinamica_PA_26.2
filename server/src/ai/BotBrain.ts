@@ -12,19 +12,14 @@ import {
 } from '@spritebreach/shared';
 import type { PlayerSchema, RaidState } from '../schema/RaidState.js';
 
-export type BotMode = 'fight' | 'storm' | 'loot' | 'roam';
+export type BotMode = 'fight' | 'loot' | 'roam';
 
 export interface BotContext {
   state: RaidState;
   map: BackroomsMap;
   now: number;
-  stormRadius: number;
-  stormCenter: WorldPoint;
-  /** Dispara a arma do bot na direção (dirX, dirZ), com as mesmas regras dos jogadores. */
   fire: (bot: PlayerSchema, dirX: number, dirZ: number) => void;
-  /** Tenta pegar um item do chão (mesmas regras de raio e capacidade dos jogadores). */
   pickup: (bot: PlayerSchema, worldItemId: string) => void;
-  /** Gerador aleatório (injetável nos testes). */
   random?: () => number;
 }
 
@@ -90,33 +85,26 @@ export class BotBrain {
     }
     mem.spottedTargetId = '';
 
-    const distCenter = Math.hypot(bot.x - ctx.stormCenter.x, bot.z - ctx.stormCenter.z);
     let goal: WorldPoint | null = null;
     let goalKey = '';
 
-    if (distCenter > ctx.stormRadius - 6) {
-      mem.mode = 'storm';
-      goal = ctx.stormCenter;
-      goalKey = 'storm';
+    const loot = this.findLoot(bot, ctx);
+    if (loot) {
+      mem.mode = 'loot';
+      goal = { x: loot.x, z: loot.z };
+      goalKey = `loot:${loot.id}`;
+      if (Math.hypot(loot.x - bot.x, loot.z - bot.z) <= 1.4) {
+        ctx.pickup(bot, loot.id);
+        mem.goalKey = '';
+        return;
+      }
     } else {
-      const loot = this.findLoot(bot, ctx);
-      if (loot) {
-        mem.mode = 'loot';
-        goal = { x: loot.x, z: loot.z };
-        goalKey = `loot:${loot.id}`;
-        if (Math.hypot(loot.x - bot.x, loot.z - bot.z) <= 1.4) {
-          ctx.pickup(bot, loot.id);
-          mem.goalKey = '';
-          return;
-        }
+      mem.mode = 'roam';
+      if (mem.goalKey.startsWith('roam:') && mem.pathIdx < mem.path.length) {
+        goalKey = mem.goalKey;
       } else {
-        mem.mode = 'roam';
-        if (mem.goalKey.startsWith('roam:') && mem.pathIdx < mem.path.length) {
-          goalKey = mem.goalKey;
-        } else {
-          goal = this.randomSafePoint(ctx, rand);
-          goalKey = goal ? `roam:${goal.x.toFixed(1)},${goal.z.toFixed(1)}` : '';
-        }
+        goal = this.randomSafePoint(bot, ctx, rand);
+        goalKey = goal ? `roam:${goal.x.toFixed(1)},${goal.z.toFixed(1)}` : '';
       }
     }
 
@@ -250,13 +238,15 @@ export class BotBrain {
     return best as { id: string; x: number; z: number } | null;
   }
 
-  private randomSafePoint(ctx: BotContext, rand: () => number): WorldPoint | null {
-    const r = Math.max(8, ctx.stormRadius * 0.7);
+  private randomSafePoint(bot: PlayerSchema, ctx: BotContext, rand: () => number): WorldPoint | null {
+    const worldSize = ctx.map.size * ctx.map.cellSize;
+    const minCoord = ctx.map.cellSize * 2;
+    const maxCoord = worldSize - ctx.map.cellSize * 2;
     for (let attempt = 0; attempt < 30; attempt++) {
       const a = rand() * Math.PI * 2;
-      const d = rand() * r;
-      const x = ctx.stormCenter.x + Math.cos(a) * d;
-      const z = ctx.stormCenter.z + Math.sin(a) * d;
+      const d = 16 + rand() * 72;
+      const x = Math.max(minCoord, Math.min(maxCoord, bot.x + Math.cos(a) * d));
+      const z = Math.max(minCoord, Math.min(maxCoord, bot.z + Math.sin(a) * d));
       const gx = Math.floor(x / ctx.map.cellSize);
       const gz = Math.floor(z / ctx.map.cellSize);
       if (!isWallAtCell(ctx.map, gx, gz)) return { x: (gx + 0.5) * ctx.map.cellSize, z: (gz + 0.5) * ctx.map.cellSize };

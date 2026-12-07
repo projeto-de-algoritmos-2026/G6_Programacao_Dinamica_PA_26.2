@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import {
   castRayGrid,
+  computeWallsHash,
   GAME_CONSTANTS,
   generateBackroomsMap,
-  getStormCenter,
   getZoneAtGrid,
   LOOT_CATALOG,
   resolveCircleGridCollision,
@@ -113,6 +113,11 @@ export class GameEngine {
   private rafId = 0;
   private lastFrameTime = performance.now();
   private inputSeq = 0;
+  private predHistorySeq = new Uint32Array(64);
+  private predHistoryX = new Float32Array(64);
+  private predHistoryZ = new Float32Array(64);
+  private predHistoryIdx = 0;
+  private hasInitialSpawn = false;
   private lastNetworkInputAt = 0;
   private lastHudSyncAt = 0;
   private lastShotAt = 0;
@@ -336,6 +341,18 @@ export class GameEngine {
 
       room.onFirstState((state) => {
         this.buildWorld(state.seed);
+        if (this.map && typeof state.mapHash === 'number' && state.mapHash !== 0) {
+          const localHash = computeWallsHash(this.map.walls);
+          if (localHash !== state.mapHash) {
+            store.pushToast(
+              'alert',
+              'Versão de mapa diferente entre servidor e cliente — atualize a página ou o deploy.',
+            );
+          }
+        }
+        this.predHistorySeq.fill(0);
+        this.predHistoryIdx = 0;
+        this.hasInitialSpawn = false;
         const me = state.players.get(room.sessionId);
         if (me) {
           this.controller.x = me.x;
@@ -343,6 +360,7 @@ export class GameEngine {
           this.prevFootX = me.x;
           this.prevFootZ = me.z;
           this.hasFootOrigin = true;
+          this.hasInitialSpawn = true;
           this.prevHp = me.hp;
           this.prevShield = me.shield;
         }
@@ -525,6 +543,15 @@ export class GameEngine {
         const me = state?.players?.get(this.room.sessionId);
 
         if (me && me.alive && !me.extracted) {
+          if (!this.hasInitialSpawn) {
+            this.controller.x = me.x;
+            this.controller.z = me.z;
+            this.prevFootX = me.x;
+            this.prevFootZ = me.z;
+            this.hasFootOrigin = true;
+            this.hasInitialSpawn = true;
+            this.predHistorySeq.fill(0);
+          }
           const input = this.controller.sampleInput();
           this.lastLocalMoveX = input.moveX;
           this.lastLocalMoveZ = input.moveZ;
@@ -550,24 +577,75 @@ export class GameEngine {
           );
 
           const isMovingInput = input.moveX !== 0 || input.moveZ !== 0 || this.controller.isSliding;
-          const drift = Math.hypot(me.x - this.controller.x, me.z - this.controller.z);
-          if (drift > 3.6) {
-            this.controller.x = me.x;
-            this.controller.z = me.z;
-          } else if (drift > (isMovingInput ? 0.95 : 0.16)) {
-            // Reconciliação independente de FPS + validação de colisão para nunca puxar para dentro de quinas!
-            const reconcileAlpha = 1 - Math.exp(-dtSec * (isMovingInput ? 4.5 : 8.5));
-            const rx = THREE.MathUtils.lerp(this.controller.x, me.x, reconcileAlpha);
-            const rz = THREE.MathUtils.lerp(this.controller.z, me.z, reconcileAlpha);
-            const safe = resolveCircleGridCollision(this.map, rx, rz, GAME_CONSTANTS.PLAYER_RADIUS);
-            this.controller.x = safe.x;
-            this.controller.z = safe.z;
+          const ackSeq = typeof me.lastInputSeq === 'number' ? me.lastInputSeq : 0;
+          let matchedIdx = -1;
+          if (ackSeq > 0) {
+            for (let i = 0; i < 64; i++) {
+              if (this.predHistorySeq[i] === ackSeq) {
+                matchedIdx = i;
+                break;
+              }
+            }
+          }
+
+          if (matchedIdx >= 0) {
+            const errX = me.x - this.predHistoryX[matchedIdx];
+            const errZ = me.z - this.predHistoryZ[matchedIdx];
+            const errDist = Math.hypot(errX, errZ);
+            if (errDist > 4.5) {
+              this.controller.x = me.x;
+              this.controller.z = me.z;
+              this.predHistorySeq.fill(0);
+            } else if (errDist > (isMovingInput ? 0.55 : 0.16)) {
+              const alpha = 1 - Math.exp(-dtSec * (isMovingInput ? 5.0 : 9.0));
+              const prevX = this.controller.x;
+              const prevZ = this.controller.z;
+              const safe = resolveCircleGridCollision(
+                this.map,
+                prevX + errX * alpha,
+                prevZ + errZ * alpha,
+                GAME_CONSTANTS.PLAYER_RADIUS,
+              );
+              const appliedDx = safe.x - prevX;
+              const appliedDz = safe.z - prevZ;
+              this.controller.x = safe.x;
+              this.controller.z = safe.z;
+              for (let i = 0; i < 64; i++) {
+                if (this.predHistorySeq[i] >= ackSeq) {
+                  this.predHistoryX[i] += appliedDx;
+                  this.predHistoryZ[i] += appliedDz;
+                }
+              }
+            }
+          } else {
+            const drift = Math.hypot(me.x - this.controller.x, me.z - this.controller.z);
+            if (drift > 5.0) {
+              this.controller.x = me.x;
+              this.controller.z = me.z;
+              this.predHistorySeq.fill(0);
+            } else if (!isMovingInput && drift > 0.24) {
+              const alpha = 1 - Math.exp(-dtSec * 8.0);
+              const safe = resolveCircleGridCollision(
+                this.map,
+                THREE.MathUtils.lerp(this.controller.x, me.x, alpha),
+                THREE.MathUtils.lerp(this.controller.z, me.z, alpha),
+                GAME_CONSTANTS.PLAYER_RADIUS,
+              );
+              this.controller.x = safe.x;
+              this.controller.z = safe.z;
+            }
           }
 
           if (now - this.lastNetworkInputAt >= 50 || input.jump || input.slide) {
             this.lastNetworkInputAt = now;
+            const seq = ++this.inputSeq;
+            const slot = this.predHistoryIdx & 63;
+            this.predHistorySeq[slot] = seq;
+            this.predHistoryX[slot] = this.controller.x;
+            this.predHistoryZ[slot] = this.controller.z;
+            this.predHistoryIdx++;
             this.room.send('input', {
-              seq: ++this.inputSeq,
+              seq,
               moveX: input.moveX,
               moveZ: input.moveZ,
               yaw: input.yaw,
@@ -1852,12 +1930,6 @@ export class GameEngine {
 
     const currentZone = this.getZoneAtWorld(this.controller.x, this.controller.z);
 
-    const stormCenter = getStormCenter();
-    const stormDistance = Math.max(
-      0,
-      Math.hypot(this.controller.x - stormCenter.x, this.controller.z - stormCenter.z) - state.stormRadius,
-    );
-
     const equippedW = WEAPONS[(me.weaponId as WeaponId) || 'pistol'];
     useGameStore.getState().updateHud({
       hp: Math.round(me.hp),
@@ -1871,8 +1943,6 @@ export class GameEngine {
       reloading: this.reloadUntil > 0,
       crosshairBloom: this.crosshairBloom,
       currentZone,
-      inStorm: stormDistance > 0,
-      stormDistance: Math.ceil(stormDistance),
       timeRemaining: Math.ceil(state.timeRemaining),
       phase: state.phase,
       signals: (state.signals ?? []).map((s: any) => this.toSignalHudView(s)),

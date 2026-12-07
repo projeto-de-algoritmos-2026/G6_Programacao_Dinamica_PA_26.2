@@ -23,13 +23,7 @@ export const GAME_CONSTANTS = {
   EXTRACTION_COUNTDOWN_SEC: 12,
   RAID_DURATION_SEC: 540,
   TICK_RATE_HZ: 20,
-  /** Últimos segundos da raid: fase de Apagão, quando a Tempestade fecha. */
   BLACKOUT_DURATION_SEC: 120,
-  /** Raio final da zona segura no fim da raid. */
-  STORM_END_RADIUS: 24,
-  /** Dano por segundo para quem fica fora da zona segura. */
-  STORM_DAMAGE_PER_SEC: 6,
-  /** Sinais Liminais (Weighted Interval Scheduling) */
   SIGNAL_COUNT: 9,
   SIGNAL_RADIUS: 6,
   /** Fração mínima da janela que o jogador precisa passar sintonizado para capturar. */

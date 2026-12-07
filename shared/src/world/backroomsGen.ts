@@ -719,15 +719,32 @@ export function generateBackroomsMap(seed: number): BackroomsMap {
     return picked;
   };
 
-  // =========================================================================
-  // 5. SPAWNS DE JOGADORES NO LEVEL 0 (BORDA EXTERNA)
-  // =========================================================================
-  const outerCells = zoneCells[0].filter((c) => Math.hypot(c.gx - center, c.gz - center) >= half * 0.78);
-  const playerSpawnGrids = pickDistinct(
-    outerCells.length >= 8 ? outerCells : zoneCells[0],
-    8,
-    16,
+  const outerCells = zoneCells[0].filter(
+    (c) =>
+      c.gx >= 3 &&
+      c.gx <= size - 4 &&
+      c.gz >= 3 &&
+      c.gz <= size - 4 &&
+      Math.hypot(c.gx - center, c.gz - center) >= half * 0.78,
   );
+  const openOuterCells = outerCells.filter((c) => {
+    const openNeighbors =
+      (walls[idx(c.gx - 1, c.gz)] === 0 ? 1 : 0) +
+      (walls[idx(c.gx + 1, c.gz)] === 0 ? 1 : 0) +
+      (walls[idx(c.gx, c.gz - 1)] === 0 ? 1 : 0) +
+      (walls[idx(c.gx, c.gz + 1)] === 0 ? 1 : 0);
+    return openNeighbors >= 2;
+  });
+  const spawnPool =
+    openOuterCells.length >= 8
+      ? openOuterCells
+      : outerCells.length >= 8
+        ? outerCells
+        : zoneCells[0];
+  const playerSpawnGrids = pickDistinct(spawnPool, 8, 16);
+  for (const p of playerSpawnGrids) {
+    carveRect(p.gx - 1, p.gz - 1, 3, 3);
+  }
   const playerSpawns = playerSpawnGrids.map((p) => gridToWorld(p.gx, p.gz, cellSize));
 
   // =========================================================================
@@ -1073,4 +1090,13 @@ export function generateBackroomsMap(seed: number): BackroomsMap {
     weaponSpawns,
     entitySpawns,
   };
+}
+
+export function computeWallsHash(walls: Uint8Array): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < walls.length; i++) {
+    hash ^= walls[i];
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash >>> 0;
 }

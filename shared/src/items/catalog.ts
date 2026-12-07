@@ -637,7 +637,7 @@ export const LOOT_CATALOG: Record<string, LootCatalogEntry> = {
   sprite_lobby: {
     catalogId: 'sprite_lobby',
     name: 'Sprite Lâmpada (Nível 0)',
-    description: '[SOBREVIVÊNCIA] Barreira Fluorescente: +40 HP, +35 Shield e 8s de imunidade à Tempestade/Apagão.',
+    description: '[SOBREVIVÊNCIA] Barreira Fluorescente: +40 HP, +35 Shield e 8s de regeneração de escudo 2x.',
     weight: 4,
     value: 195,
     category: 'sprite',

@@ -41,9 +41,8 @@ export class PlayerSchema extends Schema {
   @type('boolean') isBot = false;
   @type('int16') kills = 0;
   @type('float32') speedBoostUntil = 0;
-  /** Sinal Liminal ao qual o jogador está preso (sintonizado), ou '' se nenhum. */
+  @type('uint32') lastInputSeq = 0;
   @type('string') tunedSignalId = '';
-  /** Fração da janela do sinal sintonizado já passada dentro do raio (0..1). */
   @type('float32') signalProgress = 0;
 }
 
@@ -99,8 +98,8 @@ export class SignalEventSchema extends Schema {
 
 export class RaidState extends Schema {
   @type('int32') seed = 1337;
-  @type('string') phase = 'active'; // active | blackout | ended
-  @type('float32') stormRadius = 115;
+  @type('uint32') mapHash = 0;
+  @type('string') phase = 'active';
   @type('float32') timeRemaining: number = GAME_CONSTANTS.RAID_DURATION_SEC;
   @type({ map: PlayerSchema }) players = new MapSchema<PlayerSchema>();
   @type({ map: WorldItemSchema }) worldItems = new MapSchema<WorldItemSchema>();

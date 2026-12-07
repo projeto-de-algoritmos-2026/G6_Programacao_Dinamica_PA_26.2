@@ -41,8 +41,6 @@ function setup(map = openMap()) {
     state,
     map,
     now,
-    stormRadius: 999,
-    stormCenter: { x: CENTER, z: CENTER },
     fire: (_b, dx, dz) => shots.push({ dx, dz }),
     pickup: (_b, id) => pickups.push(id),
     random: mulberry32(1),
@@ -117,16 +115,6 @@ describe('BotBrain', () => {
     expect(brain.getMode('bot')).toBe('fight');
   });
 
-  it('fora da zona segura, corre em direção ao centro', () => {
-    const { state, brain, runTicks } = setup();
-    const bot = player('bot', 20, 20, true);
-    state.players.set(bot.id, bot);
-    const before = Math.hypot(bot.x - CENTER, bot.z - CENTER);
-    runTicks(bot, GAME_CONSTANTS.TICK_RATE_HZ * 3, { stormRadius: 40 });
-    expect(brain.getMode('bot')).toBe('storm');
-    expect(Math.hypot(bot.x - CENTER, bot.z - CENTER)).toBeLessThan(before - 8);
-  });
-
   it('vai até o loot mais próximo e tenta pegar', () => {
     const { state, pickups, brain, runTicks } = setup();
     const bot = player('bot', CENTER, CENTER, true);
@@ -168,7 +156,7 @@ describe('BotBrain', () => {
     state.players.set(bot.id, bot);
     const visited = new Set<string>();
     for (let s = 0; s < 60; s++) {
-      runTicks(bot, GAME_CONSTANTS.TICK_RATE_HZ, { stormRadius: 160 });
+      runTicks(bot, GAME_CONSTANTS.TICK_RATE_HZ);
       expect(isWallAtWorld(map, bot.x, bot.z)).toBe(false);
       visited.add(`${Math.floor(bot.x / CS)},${Math.floor(bot.z / CS)}`);
     }

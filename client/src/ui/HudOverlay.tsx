@@ -44,8 +44,6 @@ export const HudOverlay: React.FC<Props> = ({ onRequestLock, onOpenScanner, onTo
     reloading,
     crosshairBloom,
     currentZone,
-    inStorm,
-    stormDistance,
     timeRemaining,
     phase,
     backpack,
@@ -111,11 +109,6 @@ export const HudOverlay: React.FC<Props> = ({ onRequestLock, onOpenScanner, onTo
           {phase === 'blackout' && (
             <div className="text-[10px] tracking-[0.22em] text-red-400 font-repo font-bold">
               BLACKOUT
-            </div>
-          )}
-          {inStorm && (
-            <div className="rounded-full bg-red-950/80 border border-red-500/60 px-3 py-1 text-[11px] font-bold text-red-200 animate-pulse">
-              FORA DA ZONA SEGURA · volte {stormDistance} m para o centro
             </div>
           )}
           {activeExtractionAlert && (

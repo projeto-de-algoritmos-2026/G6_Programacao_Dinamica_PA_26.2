@@ -1,16 +1,15 @@
 import { Room, type Client } from '@colyseus/core';
 
 import {
-  accumulateStormDamage,
   castRayGrid,
   computeRaidEfficiency,
-  computeStormRadius,
+  computeWallsHash,
   GAME_CONSTANTS,
   generateBackroomsMap,
   generateSignalEvents,
-  getStormCenter,
   getWeaponDamage,
   gridToWorld,
+  isWallAtWorld,
   LOOT_CATALOG,
   mulberry32,
   resolveCircleGridCollision,
@@ -75,13 +74,10 @@ interface PlayerRuntime {
   flashlightOn: boolean;
   discoveredItems: Map<string, BackpackItemDTO>;
   startedAt: number;
-  /** Resto fracionário do dano da Tempestade entre ticks. */
-  stormDamageAcc: number;
-  /** Segundos dentro do raio do sinal sintonizado, por id de sinal. */
   signalPresence: Map<string, number>;
   capturedSignals: Set<string>;
   regenUntil?: number;
-  stormImmuneUntil?: number;
+  shieldRegenBoostUntil?: number;
   ignoreOverloadUntil?: number;
   stealthUntil?: number;
   pveDamageBoostUntil?: number;
@@ -117,10 +113,10 @@ export class RaidRoom extends Room<RaidState> {
     state.seed = seed;
     state.phase = 'active';
     state.timeRemaining = GAME_CONSTANTS.RAID_DURATION_SEC;
-    state.stormRadius = computeStormRadius(state.timeRemaining);
-    this.setState(state);
 
     this.map = generateBackroomsMap(seed);
+    state.mapHash = computeWallsHash(this.map.walls);
+    this.setState(state);
     this.raidStartTime = Date.now();
 
     // Popular extrações
@@ -225,8 +221,7 @@ export class RaidRoom extends Room<RaidState> {
         ? options.suitColor
         : '#eab308';
 
-    const spawnIndex = (this.state.players.size) % this.map.playerSpawns.length;
-    const spawn = this.map.playerSpawns[spawnIndex];
+    const spawn = this.pickSafePlayerSpawn();
     player.x = spawn.x;
     player.y = 0;
     player.z = spawn.z;
@@ -274,10 +269,66 @@ export class RaidRoom extends Room<RaidState> {
       flashlightOn: true,
       discoveredItems,
       startedAt: Date.now(),
-      stormDamageAcc: 0,
       signalPresence: new Map(),
       capturedSignals: new Set(),
     });
+  }
+
+  private pickSafePlayerSpawn(): { x: number; z: number } {
+    const occupied: Array<{ x: number; z: number }> = [];
+    this.state.players.forEach((p) => {
+      if (p.alive && !p.extracted) {
+        occupied.push({ x: p.x, z: p.z });
+      }
+    });
+
+    const validSpawns = this.map.playerSpawns.filter((s) => !isWallAtWorld(this.map, s.x, s.z));
+    let chosen: { x: number; z: number } | null = null;
+    if (validSpawns.length > 0) {
+      if (occupied.length === 0) {
+        chosen = validSpawns[0];
+      } else {
+        let bestDist = -1;
+        for (const candidate of validSpawns) {
+          let minDist = Infinity;
+          for (const occ of occupied) {
+            const d = Math.hypot(candidate.x - occ.x, candidate.z - occ.z);
+            if (d < minDist) minDist = d;
+          }
+          if (minDist > bestDist) {
+            bestDist = minDist;
+            chosen = candidate;
+          }
+        }
+      }
+    }
+
+    if (!chosen) {
+      const cs = this.map.cellSize;
+      const size = this.map.size;
+      let bestDist = -1;
+      for (let gz = 2; gz < size - 2; gz += 2) {
+        for (let gx = 2; gx < size - 2; gx += 2) {
+          if (this.map.walls[gz * size + gx] !== 0) continue;
+          const pt = gridToWorld(gx, gz, cs);
+          let minDist = occupied.length === 0 ? 1000 : Infinity;
+          for (const occ of occupied) {
+            const d = Math.hypot(pt.x - occ.x, pt.z - occ.z);
+            if (d < minDist) minDist = d;
+          }
+          if (minDist > bestDist) {
+            bestDist = minDist;
+            chosen = pt;
+          }
+        }
+      }
+    }
+
+    const fallback = chosen ?? {
+      x: (this.map.size * this.map.cellSize) / 2,
+      z: (this.map.size * this.map.cellSize) / 2,
+    };
+    return resolveCircleGridCollision(this.map, fallback.x, fallback.z, GAME_CONSTANTS.PLAYER_RADIUS);
   }
 
   onLeave(client: Client): void {
@@ -289,13 +340,13 @@ export class RaidRoom extends Room<RaidState> {
     this.playerRuntime.delete(client.sessionId);
   }
 
-  private spawnBot(id: string, nickname: string, spawnOffset: number, suitColor = '#ef4444'): void {
+  private spawnBot(id: string, nickname: string, _spawnOffset: number, suitColor = '#ef4444'): void {
     const bot = new PlayerSchema();
     bot.id = id;
     bot.nickname = nickname;
     bot.suitColor = suitColor;
     bot.isBot = true;
-    const spawn = this.map.playerSpawns[spawnOffset % this.map.playerSpawns.length];
+    const spawn = this.pickSafePlayerSpawn();
     bot.x = spawn.x;
     bot.z = spawn.z;
     bot.weaponId = 'smg';
@@ -331,7 +382,6 @@ export class RaidRoom extends Room<RaidState> {
       flashlightOn: true,
       discoveredItems: new Map(),
       startedAt: Date.now(),
-      stormDamageAcc: 0,
       signalPresence: new Map(),
       capturedSignals: new Set(),
     });
@@ -343,13 +393,16 @@ export class RaidRoom extends Room<RaidState> {
     if (!player || !rt || !player.alive || player.extracted) return;
 
     player.yaw = msg.yaw;
+    if (typeof msg.seq === 'number' && msg.seq > player.lastInputSeq) {
+      player.lastInputSeq = msg.seq;
+    }
     if (typeof msg.flashlightOn === 'boolean') {
       rt.flashlightOn = msg.flashlightOn;
     }
     const now = Date.now();
     const rawDt = rt.lastInputAt > 0 ? (now - rt.lastInputAt) / 1000 : 1 / GAME_CONSTANTS.TICK_RATE_HZ;
     rt.lastInputAt = now;
-    const dt = Math.min(0.12, Math.max(0.012, rawDt));
+    const dt = Math.min(0.18, Math.max(0.01, rawDt));
 
     // Converter movimento local (moveX = direita, moveZ = frente) para mundo pelo yaw
     const sin = Math.sin(msg.yaw);
@@ -1078,14 +1131,13 @@ export class RaidRoom extends Room<RaidState> {
       return dirs[idxDir] ?? 'Norte';
     };
 
-    // ===== 6 SPRITES DE SOBREVIVÊNCIA =====
     if (sprite.spriteType === 'lobby') {
       player.hp = Math.min(GAME_CONSTANTS.MAX_HP, player.hp + 40);
       player.shield = Math.min(GAME_CONSTANTS.MAX_SHIELD, player.shield + 35);
-      if (rt) rt.stormImmuneUntil = now + 8000;
+      if (rt) rt.shieldRegenBoostUntil = now + 8000;
       client.send('toast', {
         type: 'info',
-        message: `[SOBREVIVÊNCIA] ${sprite.name}: +40 HP, +35 Shield & 8s imune ao Apagão!`,
+        message: `[SOBREVIVÊNCIA] ${sprite.name}: +40 HP, +35 Shield & 8s regen de escudo 2x!`,
       });
     } else if (sprite.spriteType === 'warehouse') {
       const wDef = WEAPONS[(player.weaponId as WeaponId) || 'pistol'];
@@ -1388,16 +1440,11 @@ export class RaidRoom extends Room<RaidState> {
     const dtSec = dtMs / 1000;
     const now = Date.now();
 
-    const stormCenter = getStormCenter();
-
-    // Tempo de raid e fechamento da Tempestade/Apagão (só fecha no Apagão — nunca dá dano misterioso nas paredes externas!)
     this.state.timeRemaining = Math.max(0, this.state.timeRemaining - dtSec);
     if (this.state.timeRemaining <= GAME_CONSTANTS.BLACKOUT_DURATION_SEC) {
       this.state.phase = 'blackout';
     }
-    this.state.stormRadius = computeStormRadius(this.state.timeRemaining);
 
-    // Overshield regenerável, cooldown de Sprites dormindo & dano do Apagão
     this.state.players.forEach((player) => {
       if (!player.alive || player.extracted) return;
 
@@ -1425,25 +1472,16 @@ export class RaidRoom extends Room<RaidState> {
         if (now < (rt.regenUntil ?? 0) && player.hp < GAME_CONSTANTS.MAX_HP) {
           player.hp = Math.min(GAME_CONSTANTS.MAX_HP, Math.round((player.hp + 8 * dtSec) * 10) / 10);
         }
-        const stormImmune = now < (rt.stormImmuneUntil ?? 0);
-        if (stormImmune || now - rt.lastDamageAt >= GAME_CONSTANTS.SHIELD_REGEN_DELAY_MS) {
+        const shieldBoost = now < (rt.shieldRegenBoostUntil ?? 0);
+        if (shieldBoost || now - rt.lastDamageAt >= GAME_CONSTANTS.SHIELD_REGEN_DELAY_MS) {
           if (player.shield < GAME_CONSTANTS.MAX_SHIELD) {
-            const regenRate = GAME_CONSTANTS.SHIELD_REGEN_PER_SEC * (stormImmune ? 2.0 : 1.0);
+            const regenRate = GAME_CONSTANTS.SHIELD_REGEN_PER_SEC * (shieldBoost ? 2.0 : 1.0);
             player.shield = Math.min(
               GAME_CONSTANTS.MAX_SHIELD,
               Math.round((player.shield + regenRate * dtSec) * 10) / 10,
             );
           }
         }
-      }
-
-      const distCenter = Math.hypot(player.x - stormCenter.x, player.z - stormCenter.z);
-      if (rt && distCenter > this.state.stormRadius && !(now < (rt.stormImmuneUntil ?? 0))) {
-        const storm = accumulateStormDamage(rt.stormDamageAcc, dtSec);
-        rt.stormDamageAcc = storm.accumulator;
-        if (storm.damage > 0) this.applyDamageToPlayer(player, storm.damage);
-      } else if (rt) {
-        rt.stormDamageAcc = 0;
       }
     });
 
@@ -1678,7 +1716,6 @@ export class RaidRoom extends Room<RaidState> {
   }
 
   private updateBots(dtSec: number, now: number): void {
-    const center = (GAME_CONSTANTS.GRID_SIZE * GAME_CONSTANTS.CELL_SIZE) / 2;
     this.state.players.forEach((bot) => {
       if (!bot.isBot) return;
       if (!bot.alive || bot.extracted) {
@@ -1691,8 +1728,6 @@ export class RaidRoom extends Room<RaidState> {
           state: this.state,
           map: this.map,
           now,
-          stormRadius: this.state.stormRadius,
-          stormCenter: { x: center, z: center },
           fire: (b, dx, dz) => this.fireWeapon(b, dx, dz),
           pickup: (b, itemId) => this.pickupItem(b.id, itemId),
         },
