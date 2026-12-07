@@ -17,7 +17,7 @@ import { createSpriteRig } from './spriteRig.js';
 
 export interface WorldPickupRig {
   root: THREE.Group;
-  update: (dtSec: number, timeSec: number) => void;
+  update: (dtSec: number, timeSec: number, isSleeping?: boolean, aiState?: string) => void;
 }
 
 // Geometrias e materiais compartilhados para pickups (ZERO alocação/recompilação de shader ao pegar/dropar!)
@@ -32,7 +32,7 @@ const sharedShadowMat = new THREE.MeshBasicMaterial({
 const sharedHaloGeoSmall = new THREE.RingGeometry(0.18, 0.21, 12);
 const sharedHaloGeoRadio = new THREE.RingGeometry(0.24, 0.28, 14);
 export function createWorldPickupRig(
-  kind: 'loot' | 'weapon',
+  kind: 'loot' | 'weapon' | 'ammo',
   catalogId: string,
   rarity: Rarity,
   weaponId?: WeaponId,
@@ -69,15 +69,17 @@ export function createWorldPickupRig(
 
   if (kind === 'loot' && spriteType) {
     const spriteRig = createSpriteRig(spriteType as SpriteType);
-    spriteRig.root.position.y = 0.04;
+    spriteRig.root.position.y = 0.02;
     root.add(spriteRig.root);
     const phase = Math.random() * Math.PI * 2;
     return {
       root,
-      update(dtSec, timeSec) {
-        spriteRig.update(timeSec, phase);
-        spriteRig.root.rotation.y += dtSec * 0.55;
-        subtleHaloMat.opacity = 0.16 + Math.sin(timeSec * 2.4 + phase) * 0.06;
+      update(dtSec, timeSec, isSleeping = false, aiState = 'idle') {
+        spriteRig.update(timeSec, phase, false, isSleeping, aiState);
+        if (!isSleeping && aiState === 'idle') {
+          spriteRig.root.rotation.y += dtSec * 0.55;
+        }
+        subtleHaloMat.opacity = isSleeping ? 0.08 : 0.16 + Math.sin(timeSec * 2.4 + phase) * 0.06;
       },
     };
   }
@@ -87,6 +89,29 @@ export function createWorldPickupRig(
 
   const seedRot = Math.random() * Math.PI * 2;
   const phase = Math.random() * Math.PI * 2;
+
+  if (kind === 'ammo') {
+    const crateMat = getCachedPS1Lambert(0x3f4f36);
+    const lidMat = getCachedPS1Lambert(0x2f3b28);
+    const brassMat = getCachedPS1Lambert(0xd9a441);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.2, 0.22), crateMat);
+    body.position.y = 0.1;
+    const lid = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.04, 0.24), lidMat);
+    lid.position.y = 0.21;
+    const latch = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.07, 0.25), brassMat);
+    latch.position.y = 0.16;
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.37, 0.035, 0.225), brassMat);
+    stripe.position.y = 0.11;
+    propHolder.add(body, lid, latch, stripe);
+    propHolder.rotation.y = seedRot;
+    subtleHaloMat.color.setHex(0xeab308);
+    return {
+      root,
+      update(_dtSec, timeSec) {
+        subtleHaloMat.opacity = 0.16 + Math.sin(timeSec * 2.5 + phase) * 0.07;
+      },
+    };
+  }
 
   if (kind === 'weapon') {
     const gun = buildWeapon3D(weaponId || 'rifle', rarity);
@@ -122,6 +147,11 @@ export function createWorldPickupRig(
         if (radioMesh.spinParts) {
           for (const sp of radioMesh.spinParts) {
             sp.obj.rotation[sp.axis] += dtSec * sp.speed;
+          }
+        }
+        if (radioMesh.bobParts) {
+          for (const bp of radioMesh.bobParts) {
+            bp.obj.position.y = bp.baseY + Math.sin(timeSec * bp.speed + phase + bp.offset) * bp.amp;
           }
         }
         if (radioMesh.swingPivot) {
@@ -376,6 +406,44 @@ function buildRelic3D(catalogId: string, rarityColor: THREE.Color): THREE.Group 
     tag.position.set(-0.22, 0.018, 0.04);
     tag.rotation.y = 0.35;
     g.add(bow, shaft, tooth, tag);
+    return g;
+  }
+  if (catalogId === 'porch_lantern') {
+    const iron = getCachedPS1Lambert(0x27272a);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.095, 0.04, 8), iron);
+    base.position.y = 0.02;
+    const glass = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.065, 0.06, 0.16, 8),
+      new THREE.MeshBasicMaterial({ color: 0xfcd34d }),
+    );
+    glass.position.y = 0.12;
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.075, 8), iron);
+    cap.position.y = 0.235;
+    g.add(base, glass, cap);
+    return g;
+  }
+  if (catalogId === 'faded_receipt') {
+    const paper = new THREE.Mesh(
+      new THREE.BoxGeometry(0.16, 0.012, 0.24),
+      getCachedPS1Lambert(0xe8dcc2),
+    );
+    paper.position.y = 0.012;
+    const ink = new THREE.Mesh(
+      new THREE.BoxGeometry(0.11, 0.014, 0.15),
+      getCachedPS1Lambert(0x78654d),
+    );
+    ink.position.y = 0.013;
+    g.add(paper, ink);
+    return g;
+  }
+  if (catalogId === 'gilded_sundial') {
+    const gold = getCachedPS1Lambert(0xd4a13e);
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.16, 0.032, 12), gold);
+    disc.position.y = 0.018;
+    const gnomon = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.14, 4), gold);
+    gnomon.position.set(0, 0.08, -0.02);
+    gnomon.rotation.x = 0.45;
+    g.add(disc, gnomon);
     return g;
   }
 

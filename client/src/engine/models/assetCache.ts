@@ -67,7 +67,22 @@ export async function preloadAllModels(): Promise<void> {
     'prop_almond',
     'prop_battery',
   ];
-  await Promise.all(keys.map((k) => loadGLTF(k)));
+
+  // Auto-descobre modelos .glb extras (baixados do Sketchfab via scripts/download-sketchfab-models.py)
+  let extraKeys: string[] = [];
+  try {
+    const res = await fetch('/models/manifest.json');
+    if (res.ok) {
+      const data = (await res.json()) as { models?: unknown };
+      if (Array.isArray(data.models)) {
+        extraKeys = data.models.filter((m): m is string => typeof m === 'string' && m.length > 0);
+      }
+    }
+  } catch {
+    // Manifest opcional: prossegue com os modelos base se offline/ausente
+  }
+
+  await Promise.all([...new Set([...keys, ...extraKeys])].map((k) => loadGLTF(k)));
 }
 
 export function stylizePS1Model(

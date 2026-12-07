@@ -2,11 +2,18 @@ import * as THREE from 'three';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { getSmilerPhotoTexture, getSoftShadowDiscTexture } from '../TextureFactory.js';
 import {
+  getCachedPS1Lambert,
   gltfCache,
   normalizeModelToHeight,
   stylizePS1Model,
 } from './assetCache.js';
 import type { EntityDeathContext, EntityRig } from './entityRigs.js';
+import {
+  createGLBEntityRig,
+  crossfadeAction,
+  ensureActionAlive,
+  isAggressiveEntityState,
+} from './entityRigHelpers.js';
 
 let cachedGlitchCanvas: {
   canvas: HTMLCanvasElement;
@@ -64,8 +71,20 @@ function getVhsGlitchTexture(timeSec: number): THREE.CanvasTexture {
   return cachedGlitchCanvas.tex;
 }
 
-let cachedShadowClips: { walk: THREE.AnimationClip; run: THREE.AnimationClip } | null = null;
-function getShadowCrowdClips(): { walk: THREE.AnimationClip; run: THREE.AnimationClip } | null {
+interface ShadowCrowdClips {
+  idle: THREE.AnimationClip;
+  stalk: THREE.AnimationClip;
+  walk: THREE.AnimationClip;
+  run: THREE.AnimationClip;
+  windup: THREE.AnimationClip;
+  attack1: THREE.AnimationClip;
+  attack2: THREE.AnimationClip;
+  kick: THREE.AnimationClip;
+  stunned: THREE.AnimationClip;
+}
+
+let cachedShadowClips: ShadowCrowdClips | null = null;
+function getShadowCrowdClips(): ShadowCrowdClips | null {
   if (cachedShadowClips) return cachedShadowClips;
   const animGltf = gltfCache.get('player');
   if (!animGltf) return null;
@@ -97,7 +116,14 @@ function getShadowCrowdClips(): { walk: THREE.AnimationClip; run: THREE.Animatio
   const walk = retarget('CharacterArmature|Walk') || retarget('CharacterArmature|Run');
   const run = retarget('CharacterArmature|Run') || walk;
   if (!walk || !run) return null;
-  cachedShadowClips = { walk, run };
+  const idle = retarget('CharacterArmature|Idle_Neutral') || walk;
+  const stalk = retarget('CharacterArmature|Wave') || idle;
+  const windup = retarget('CharacterArmature|Idle_Sword') || retarget('CharacterArmature|HitRecieve') || idle;
+  const attack1 = retarget('CharacterArmature|Punch_Left') || run;
+  const attack2 = retarget('CharacterArmature|Punch_Right') || attack1;
+  const kick = retarget('CharacterArmature|Kick_Left') || attack2;
+  const stunned = retarget('CharacterArmature|HitRecieve') || idle;
+  cachedShadowClips = { idle, stalk, walk, run, windup, attack1, attack2, kick, stunned };
   return cachedShadowClips;
 }
 
@@ -110,16 +136,37 @@ function getShadowCrowdClips(): { walk: THREE.AnimationClip; run: THREE.Animatio
  *   evaporam primeiro enquanto o núcleo ajoelha-se colapsando e seus 2 olhos brancos apagam por último!
  */
 export function createShadowCrowdRig(): EntityRig {
+  const glb = createGLBEntityRig('monster_shadow_crowd', {
+    height: 2.85,
+    animMode: 'giant',
+    deathStyle: 'melt_sink',
+    twitchRate: 1.1,
+    clipMap: {
+      idle: /\|idle$/i,
+      stalk: /\|walk$/i,
+      walk: /\|walk$/i,
+      run: /\|walk$/i,
+      lunge: /\|grab$/i,
+      attack: [/\|attack1$/i, /\|attack2$/i, /\|stomp1$/i, /\|stomp2$/i],
+      special: /\|roar$/i,
+      die: null,
+    },
+    emissiveColor: 0x100e18,
+    emissiveIntensity: 0.2,
+    bloodOnDeath: false,
+  });
+  if (glb) return glb;
+
   const root = new THREE.Group();
   const swatGltf = gltfCache.get('player_swat');
   const clips = getShadowCrowdClips();
 
+  type ShadowMode = 'idle' | 'stalk' | 'walk' | 'run' | 'windup' | 'attack1' | 'attack2' | 'kick' | 'stunned';
   interface ShadowEcho {
     group: THREE.Group;
     mixer: THREE.AnimationMixer | null;
-    walkAct: THREE.AnimationAction | null;
-    runAct: THREE.AnimationAction | null;
-    active: 'walk' | 'run';
+    acts: Partial<Record<ShadowMode, THREE.AnimationAction>>;
+    active: ShadowMode;
     headBone: THREE.Object3D | null;
     armL: THREE.Object3D | null;
     armR: THREE.Object3D | null;
@@ -137,8 +184,7 @@ export function createShadowCrowdRig(): EntityRig {
   for (let i = 0; i < 3; i++) {
     const g = new THREE.Group();
     let mixer: THREE.AnimationMixer | null = null;
-    let walkAct: THREE.AnimationAction | null = null;
-    let runAct: THREE.AnimationAction | null = null;
+    const acts: Partial<Record<ShadowMode, THREE.AnimationAction>> = {};
     let headBone: THREE.Object3D | null = null;
     let armL: THREE.Object3D | null = null;
     let armR: THREE.Object3D | null = null;
@@ -174,10 +220,17 @@ export function createShadowCrowdRig(): EntityRig {
 
       if (clips) {
         mixer = new THREE.AnimationMixer(m);
-        walkAct = mixer.clipAction(clips.walk);
-        runAct = mixer.clipAction(clips.run);
-        walkAct.play();
-        mixer.update(i * 0.35);
+        acts.idle = mixer.clipAction(clips.idle);
+        acts.stalk = mixer.clipAction(clips.stalk);
+        acts.walk = mixer.clipAction(clips.walk);
+        acts.run = mixer.clipAction(clips.run);
+        acts.windup = mixer.clipAction(clips.windup);
+        acts.attack1 = mixer.clipAction(clips.attack1);
+        acts.attack2 = mixer.clipAction(clips.attack2);
+        acts.kick = mixer.clipAction(clips.kick);
+        acts.stunned = mixer.clipAction(clips.stunned);
+        acts.walk.reset().setEffectiveWeight(1).play();
+        mixer.update(i * 0.35 + 0.05);
       }
     }
 
@@ -196,8 +249,7 @@ export function createShadowCrowdRig(): EntityRig {
     echoes.push({
       group: g,
       mixer,
-      walkAct,
-      runAct,
+      acts,
       active: 'walk',
       headBone,
       armL,
@@ -215,8 +267,13 @@ export function createShadowCrowdRig(): EntityRig {
   return {
     root,
     deathDuration: 2.65,
-    update(dtSec, timeSec, state, _speed, distToPlayer = 99) {
-      const chasing = state === 'chase';
+    update(dtSec, timeSec, state, speed, distToPlayer = 99) {
+      const chasing = isAggressiveEntityState(state);
+      const isWindup = state === 'windup';
+      const isAttack = state === 'attack';
+      const isLunge = state === 'lunge';
+      const isStalk = state === 'stalk';
+      const isFlee = state === 'flee';
       const stunned = state === 'stunned';
       const closeness = Math.max(0, 1 - distToPlayer / 9.0);
 
@@ -226,23 +283,50 @@ export function createShadowCrowdRig(): EntityRig {
         if (e.armL && e.restArmL) e.armL.quaternion.copy(e.restArmL);
         if (e.armR && e.restArmR) e.armR.quaternion.copy(e.restArmR);
 
-        if (e.mixer && e.walkAct && e.runAct) {
-          const nextMode: 'walk' | 'run' = chasing ? 'run' : 'walk';
+        if (e.mixer) {
+          let nextMode: ShadowMode = 'walk';
+          if (stunned) {
+            nextMode = 'stunned';
+          } else if (isAttack) {
+            const combo = (Math.floor(timeSec * 2.1) + idx) % 3;
+            nextMode = combo === 0 ? 'attack1' : combo === 1 ? 'attack2' : 'kick';
+          } else if (isWindup) {
+            nextMode = 'windup';
+          } else if (chasing || isFlee) {
+            nextMode = 'run';
+          } else if (isStalk && speed < 0.35) {
+            nextMode = idx === 0 ? 'stalk' : 'idle';
+          } else if (speed < 0.3) {
+            nextMode = 'idle';
+          }
+
+          const ts = stunned
+            ? 0.45
+            : isAttack
+              ? 1.5 + idx * 0.1
+              : isLunge
+                ? 1.55
+                : chasing || isFlee
+                  ? 1.25 + idx * 0.12
+                  : nextMode === 'stalk'
+                    ? 0.65
+                    : 0.88;
+
           if (nextMode !== e.active) {
-            const prevA = e.active === 'walk' ? e.walkAct : e.runAct;
-            const nextA = nextMode === 'walk' ? e.walkAct : e.runAct;
+            const prevA = e.acts[e.active] ?? null;
+            const nextA = e.acts[nextMode] ?? null;
             e.active = nextMode;
-            nextA.reset().setEffectiveTimeScale(chasing ? 1.25 + idx * 0.12 : 0.82).play();
-            prevA.crossFadeTo(nextA, 0.18, false);
+            crossfadeAction(prevA, nextA, 0.15, ts);
+          } else {
+            ensureActionAlive(e.acts[e.active] ?? null, ts);
           }
-          if (!stunned) {
-            e.mixer.update(dtSec * (1.0 - idx * 0.1));
-          }
+          // Sempre atualiza mixer (mesmo em stunned com HitRecieve lento -> ZERO snap em T-pose!)
+          e.mixer.update(dtSec * (1.0 - idx * 0.08));
         }
 
         // Sobreposição controlada (aplicada 1x após mixer.update — sem girar infinito!)
-        if (chasing && !stunned) {
-          const reach = 0.55 + closeness * 0.48;
+        if (chasing && !stunned && !isAttack) {
+          const reach = (isLunge ? 0.92 : isWindup ? 0.35 : 0.55) + closeness * 0.48;
           if (e.armL) {
             tmpEuler.set(-reach, 0, -0.18);
             tmpQuat.setFromEuler(tmpEuler);
@@ -255,8 +339,8 @@ export function createShadowCrowdRig(): EntityRig {
           }
           if (e.headBone) {
             const snap =
-              Math.sin(timeSec * 31 + idx * 4) > 0.86
-                ? 0.36
+              isWindup || Math.sin(timeSec * 31 + idx * 4) > 0.86
+                ? Math.sin(timeSec * 52 + idx) * 0.4
                 : Math.sin(timeSec * 4.5 + idx) * 0.15;
             tmpEuler.set(0, 0, snap);
             tmpQuat.setFromEuler(tmpEuler);
@@ -266,18 +350,23 @@ export function createShadowCrowdRig(): EntityRig {
 
         if (idx === 0) {
           e.group.position.y = Math.sin(timeSec * 3.0) * 0.08;
+          e.group.rotation.x = isLunge ? 0.25 : isWindup ? -0.16 : 0;
           e.group.rotation.z = stunned ? Math.sin(timeSec * 35) * 0.26 : Math.sin(timeSec * 3.8) * 0.06;
         } else {
           const spread = stunned
             ? 1.55
-            : chasing
-              ? 0.56 + Math.sin(timeSec * 4.8 + idx) * 0.32
-              : 0.38;
+            : isWindup
+              ? 0.26 + Math.sin(timeSec * 28 + idx) * 0.12
+              : isAttack
+                ? 0.34
+                : chasing
+                  ? 0.56 + Math.sin(timeSec * 4.8 + idx) * 0.32
+                  : 0.38;
           const angle = timeSec * (idx === 1 ? 2.1 : -1.9) + idx * Math.PI;
           e.group.position.set(
             Math.cos(angle) * spread,
             Math.sin(timeSec * 3.5 + idx) * 0.12,
-            Math.sin(angle) * spread * 0.65 - (chasing ? idx * 0.2 : 0),
+            Math.sin(angle) * spread * 0.65 - (chasing ? idx * 0.2 : 0) + (isLunge ? 0.28 : 0),
           );
           e.group.rotation.y = Math.sin(timeSec * 4.2 + idx) * 0.28;
         }
@@ -343,6 +432,25 @@ export function createShadowCrowdRig(): EntityRig {
  *   desacelera em espasmos irregulares e encolhe todas as patas sobre o peito!
  */
 export function createInvertedCrawlerRig(): EntityRig {
+  const glb = createGLBEntityRig('monster_inverted_crawler', {
+    height: 1.55,
+    animMode: 'crawler',
+    deathStyle: 'convulse_collapse',
+    twitchRate: 1.75,
+    clipMap: {
+      idle: /ArmatureAction/i,
+      stalk: /ArmatureAction/i,
+      walk: /ArmatureAction/i,
+      run: /subjectAction|ArmatureAction/i,
+      lunge: /subjectAction/i,
+      attack: /subjectAction/i,
+      die: null,
+    },
+    emissiveColor: 0x261212,
+    emissiveIntensity: 0.22,
+  });
+  if (glb) return glb;
+
   const root = new THREE.Group();
   const pivot = new THREE.Group();
   root.add(pivot);
@@ -409,27 +517,43 @@ export function createInvertedCrawlerRig(): EntityRig {
         }
         return;
       }
-      const chasing = state === 'chase';
-      const effSpeed = Math.max(chasing ? 6.4 : 2.1, speed);
+      const chasing = isAggressiveEntityState(state);
+      const isWindup = state === 'windup';
+      const isAttack = state === 'attack';
+      const isLunge = state === 'lunge';
+      const isStalk = state === 'stalk';
+      const isFlee = state === 'flee';
+      const effSpeed = Math.max(isLunge ? 9.0 : chasing ? 6.4 : isFlee ? 6.8 : isStalk ? 0.4 : 2.1, speed);
       gaitPhase += dtSec * effSpeed * 2.55;
 
-      // Movimento diagonal fluido e rápido em 60 FPS (sem travamentos artificiais!)
+      // Movimento diagonal fluido e rápido em 60 FPS com 8 estados distintos!
       const diagA = Math.sin(gaitPhase);
       const diagB = Math.cos(gaitPhase);
 
-      pivot.position.y = Math.abs(diagA) * (chasing ? 0.16 : 0.065);
-      pivot.rotation.z = diagA * (chasing ? 0.16 : 0.075);
+      pivot.position.y = isWindup
+        ? 0.26 + Math.sin(timeSec * 38) * 0.04
+        : isLunge
+          ? 0.34
+          : isAttack
+            ? 0.22
+            : isStalk
+              ? -0.14 + Math.sin(timeSec * 2.2) * 0.03
+              : Math.abs(diagA) * (chasing ? 0.16 : 0.065);
+      pivot.rotation.x = isAttack ? -0.35 : isLunge ? 0.22 : isWindup ? -0.18 : 0;
+      pivot.rotation.z = isWindup ? Math.sin(timeSec * 46) * 0.14 : diagA * (chasing ? 0.16 : 0.075);
 
-      if (abdomen) abdomen.rotation.x = -0.26 + diagB * 0.13;
+      if (abdomen) abdomen.rotation.x = (isWindup ? -0.52 : -0.26) + diagB * 0.13;
       if (torso) {
-        torso.rotation.x = -0.4 + diagA * 0.16;
+        torso.rotation.x = (isWindup ? -0.68 : isAttack ? -0.18 : -0.4) + diagA * 0.16;
         torso.rotation.y = diagB * 0.16;
       }
       if (armL && armR) {
-        armL.rotation.x = 1.72 + diagA * (chasing ? 0.82 : 0.44);
-        armR.rotation.x = 1.72 - diagA * (chasing ? 0.82 : 0.44);
-        armL.rotation.z = 0.52 + Math.max(0, diagB) * 0.34;
-        armR.rotation.z = -0.52 - Math.max(0, -diagB) * 0.34;
+        const swipe = isAttack ? Math.sin(timeSec * 24) * 1.15 : 0;
+        const armAmp = isStalk ? 0.12 : chasing || isFlee ? 0.82 : 0.44;
+        armL.rotation.x = (isAttack ? 0.85 : isLunge ? 2.25 : 1.72) + diagA * armAmp + swipe;
+        armR.rotation.x = (isAttack ? 0.85 : isLunge ? 2.25 : 1.72) - diagA * armAmp - swipe;
+        armL.rotation.z = 0.52 + Math.max(0, diagB) * 0.34 + (isWindup ? 0.3 : 0);
+        armR.rotation.z = -0.52 - Math.max(0, -diagB) * 0.34 - (isWindup ? 0.3 : 0);
       }
       if (foreL && foreR) {
         foreL.rotation.x = -0.55 - Math.max(0, diagB) * 0.48;
@@ -440,8 +564,9 @@ export function createInvertedCrawlerRig(): EntityRig {
         handR.rotation.x = 0.5 - diagA * 0.35;
       }
       if (legL && legR) {
-        legL.rotation.x = 1.15 - diagA * (chasing ? 0.76 : 0.4);
-        legR.rotation.x = 1.15 + diagA * (chasing ? 0.76 : 0.4);
+        const legAmp = isStalk ? 0.1 : chasing || isFlee ? 0.76 : 0.4;
+        legL.rotation.x = 1.15 - diagA * legAmp;
+        legR.rotation.x = 1.15 + diagA * legAmp;
         legL.rotation.z = -0.18;
         legR.rotation.z = 0.18;
       }
@@ -450,9 +575,9 @@ export function createInvertedCrawlerRig(): EntityRig {
         shinR.rotation.x = -1.35 + Math.max(0, diagB) * 0.55;
       }
       if (head) {
-        const snap = chasing && Math.sin(timeSec * 47) > 0.84 ? Math.sin(timeSec * 119) * 0.58 : 0;
+        const snap = (isWindup || (chasing && Math.sin(timeSec * 47) > 0.84)) ? Math.sin(timeSec * 119) * 0.6 : 0;
         head.rotation.x = -0.95 + Math.sin(timeSec * 12) * 0.12;
-        head.rotation.z = Math.sin(timeSec * (chasing ? 28 : 11)) * (chasing ? 0.38 : 0.14) + snap;
+        head.rotation.z = (isStalk ? Math.sin(timeSec * 1.4) * 1.25 : Math.sin(timeSec * (chasing ? 28 : 11)) * (chasing ? 0.38 : 0.14)) + snap;
       }
     },
     updateDeath(dtSec, timeSec, ctx: EntityDeathContext) {
@@ -514,6 +639,18 @@ export function createInvertedCrawlerRig(): EntityRig {
  *   faíscas; o laser apaga de vez, a cabeça de câmera tomba pesada sem energia e o corpo desaba!
  */
 export function createCamHeadRig(): EntityRig {
+  const glb = createGLBEntityRig('monster_camhead', {
+    height: 2.35,
+    animMode: 'biped',
+    shaderMode: 'broken_limp',
+    rigParams: { armDropRad: 0.08, shoulderY: 0.68, shoulderX: 0.095, armMinY: 0.24 },
+    deathStyle: 'shatter_twitch',
+    twitchRate: 1.25,
+    emissiveColor: 0x241616,
+    emissiveIntensity: 0.24,
+  });
+  if (glb) return glb;
+
   const root = new THREE.Group();
   const pivot = new THREE.Group();
   root.add(pivot);
@@ -523,8 +660,9 @@ export function createCamHeadRig(): EntityRig {
   const acts: Record<string, THREE.AnimationAction | null> = {
     scan: null,
     walk: null,
-    scream: null,
+    windup: null,
     grab: null,
+    flee: null,
     ending: null,
   };
   let active = 'walk';
@@ -554,18 +692,21 @@ export function createCamHeadRig(): EntityRig {
     mixer = new THREE.AnimationMixer(model);
     const find = (n: string) => THREE.AnimationClip.findByName(gltf.animations, n);
     const wClip = find('Walk') || gltf.animations[0];
-    const tClip = find('TouchWindow') || find('BehindMonitor') || wClip;
-    const sClip = find('Scream') || wClip;
-    const gClip = find('Grab') || sClip;
-    const eClip = find('Ending') || find('LeaveWindow') || sClip;
+    const tClip = find('TouchWindow') || wClip;
+    // BehindMonitor (36 ossos móveis!) para windup em vez do Scream travado (2 ossos)!
+    const wuClip = find('BehindMonitor') || find('Scream') || wClip;
+    const gClip = find('Grab') || wuClip;
+    const fClip = find('LeaveWindow') || wClip;
+    const eClip = find('Ending') || fClip;
 
     if (tClip) acts.scan = mixer.clipAction(tClip);
     if (wClip) {
       acts.walk = mixer.clipAction(wClip);
-      acts.walk.play();
+      acts.walk.reset().setEffectiveWeight(1).play();
     }
-    if (sClip) acts.scream = mixer.clipAction(sClip);
+    if (wuClip) acts.windup = mixer.clipAction(wuClip);
     if (gClip) acts.grab = mixer.clipAction(gClip);
+    if (fClip) acts.flee = mixer.clipAction(fClip);
     if (eClip) acts.ending = mixer.clipAction(eClip);
   }
 
@@ -591,11 +732,19 @@ export function createCamHeadRig(): EntityRig {
     root,
     deathDuration: 2.85,
     update(dtSec, timeSec, state, speed, distToPlayer = 99) {
-      const chasing = state === 'chase';
+      const chasing = isAggressiveEntityState(state);
+      const isWindup = state === 'windup';
+      const isFlee = state === 'flee';
+
+      if (shutterBone && restShutter) shutterBone.rotation.copy(restShutter);
+      if (cameraBone && restCamera) cameraBone.rotation.copy(restCamera);
+      if (jawBone && restJaw) jawBone.rotation.copy(restJaw);
+
       if (state === 'stunned') {
         beam.visible = Math.sin(timeSec * 42) > 0.4;
         pivot.rotation.z = Math.sin(timeSec * 34) * 0.22;
-        mixer?.update(dtSec * 0.15);
+        ensureActionAlive(acts[active], 0.25);
+        mixer?.update(dtSec * 0.25);
         return;
       }
 
@@ -606,57 +755,68 @@ export function createCamHeadRig(): EntityRig {
         ? 0.28 + Math.sin(timeSec * 28) * 0.14
         : 0.13;
 
-      if (shutterBone && restShutter) shutterBone.rotation.copy(restShutter);
-      if (cameraBone && restCamera) cameraBone.rotation.copy(restCamera);
-      if (jawBone && restJaw) jawBone.rotation.copy(restJaw);
-
       if (mixer) {
-        const nextMode =
-          chasing && distToPlayer < 4.5
-            ? 'grab'
-            : chasing
-              ? 'scream'
-              : speed < 0.25
-                ? 'scan'
-                : 'walk';
+        // Walk acelerado na perseguição (pernas andando de verdade!), Grab no ataque/lunge, BehindMonitor no windup!
+        const nextMode = isWindup
+          ? 'windup'
+          : isFlee
+            ? 'flee'
+            : chasing && (state === 'attack' || state === 'lunge' || distToPlayer < 4.2)
+              ? 'grab'
+              : chasing
+                ? 'walk'
+                : state === 'stalk' || speed < 0.25
+                  ? 'scan'
+                  : 'walk';
+
+        const ts =
+          nextMode === 'grab'
+            ? 1.55
+            : nextMode === 'windup'
+              ? 1.35
+              : nextMode === 'flee'
+                ? 1.45
+                : chasing
+                  ? 1.68
+                  : nextMode === 'scan'
+                    ? 0.85
+                    : 1.0;
+
         if (nextMode !== active) {
           const prevA = acts[active];
           const nextA = acts[nextMode];
           active = nextMode;
-          if (nextA) {
-            const ts = nextMode === 'grab' ? 1.45 : chasing ? 1.5 : nextMode === 'scan' ? 0.78 : 0.96;
-            nextA.reset().setEffectiveTimeScale(ts).play();
-            if (prevA && prevA !== nextA) prevA.crossFadeTo(nextA, 0.16, false);
-          }
+          crossfadeAction(prevA, nextA, 0.15, ts);
+        } else {
+          ensureActionAlive(acts[active], ts);
         }
-        // Reprodução fluida em 60 FPS!
         mixer.update(dtSec);
       }
 
       // Micro-cliques mecânicos limitados (sem acúmulo infinito!)
       if (shutterBone) {
-        const click = Math.sin(timeSec * (chasing ? 24 : 5)) > 0.75 ? 0.28 : 0;
+        const click = isWindup || Math.sin(timeSec * (chasing ? 24 : 5)) > 0.75 ? 0.32 : 0;
         shutterBone.rotation.z += click;
       }
       if (cameraBone) {
-        cameraBone.rotation.y += panAngle * 0.35;
+        cameraBone.rotation.y += panAngle * 0.42;
       }
       if (jawBone && chasing) {
-        jawBone.rotation.x += 0.22 + Math.abs(Math.sin(timeSec * 16)) * 0.22;
+        jawBone.rotation.x += 0.24 + Math.abs(Math.sin(timeSec * 18)) * 0.26;
       }
 
-      pivot.rotation.z = chasing ? Math.sin(timeSec * 14) * 0.07 : 0;
+      pivot.rotation.x = isWindup ? -0.15 : state === 'lunge' ? 0.24 : chasing ? 0.12 : 0;
+      pivot.rotation.z = chasing ? Math.sin(timeSec * 14) * 0.075 : 0;
     },
     updateDeath(dtSec, timeSec, ctx: EntityDeathContext) {
       const p = ctx.elapsed / ctx.duration;
       if (!deathStarted) {
         deathStarted = true;
-        const endAct = acts.ending || acts.scream;
+        const endAct = acts.ending || acts.windup;
         if (endAct) {
           const prevA = acts[active];
           active = 'ending';
-          endAct.reset().setEffectiveTimeScale(0.65).play();
-          if (prevA && prevA !== endAct) prevA.crossFadeTo(endAct, 0.12, false);
+          crossfadeAction(prevA, endAct, 0.12, 0.65);
         }
       }
 
@@ -703,6 +863,26 @@ export function createCamHeadRig(): EntityRig {
  *   linha horizontal brilhante de tubo CRT desligando, vira um ponto central e some em faíscas!
  */
 export function createGlitchPhantomRig(): EntityRig {
+  const glb = createGLBEntityRig('monster_glitch_phantom', {
+    height: 2.25,
+    animMode: 'stopmotion',
+    yawOffset: -Math.PI / 2,
+    deathStyle: 'shatter_twitch',
+    twitchRate: 2.0,
+    clipMap: {
+      idle: /ArmatureAction/i,
+      stalk: /ArmatureAction/i,
+      walk: /ArmatureAction/i,
+      run: /ArmatureAction/i,
+      lunge: /ArmatureAction/i,
+      die: null,
+    },
+    emissiveColor: 0x2e1065,
+    emissiveIntensity: 0.26,
+    bloodOnDeath: false,
+  });
+  if (glb) return glb;
+
   const root = new THREE.Group();
   const baseTex = getVhsGlitchTexture(0);
 
@@ -748,7 +928,10 @@ export function createGlitchPhantomRig(): EntityRig {
       (cyanSprite.material as THREE.SpriteMaterial).map = tex;
       (redSprite.material as THREE.SpriteMaterial).map = tex;
 
-      const chasing = state === 'chase';
+      const chasing = isAggressiveEntityState(state);
+      const isWindup = state === 'windup';
+      const isAttack = state === 'attack' || state === 'lunge';
+      const isFlee = state === 'flee';
       const closeness = Math.max(0, 1 - distToPlayer / 9.0);
       if (state === 'stunned') {
         mainSprite.scale.set(0.82, 1.35, 1);
@@ -761,13 +944,43 @@ export function createGlitchPhantomRig(): EntityRig {
       cyanSprite.visible = true;
       redSprite.visible = true;
       const blink = Math.sin(timeSec * 31) * Math.cos(timeSec * 13);
-      (mainSprite.material as THREE.SpriteMaterial).opacity = blink > 0.8 ? 0.14 : 0.96;
+      (mainSprite.material as THREE.SpriteMaterial).opacity = isWindup
+        ? 0.45 + Math.abs(Math.sin(timeSec * 42)) * 0.55
+        : isFlee
+          ? 0.48
+          : blink > 0.8
+            ? 0.14
+            : 0.96;
 
-      const tear = chasing ? 0.22 + closeness * 0.28 + Math.abs(Math.sin(timeSec * 24)) * 0.2 : 0.09;
-      const jitterX = chasing ? Math.sin(timeSec * 53) * 0.18 : 0;
+      const tear = isAttack
+        ? 0.72 + Math.abs(Math.sin(timeSec * 46)) * 0.55
+        : isWindup
+          ? 0.52 + Math.abs(Math.sin(timeSec * 38)) * 0.48
+          : chasing
+            ? 0.22 + closeness * 0.28 + Math.abs(Math.sin(timeSec * 24)) * 0.2
+            : 0.09;
+      const jitterX = isAttack
+        ? Math.sin(timeSec * 88) * 0.34
+        : isWindup
+          ? Math.sin(timeSec * 78) * 0.26
+          : chasing
+            ? Math.sin(timeSec * 53) * 0.18
+            : 0;
       const bobY = 1.48 + Math.sin(timeSec * (chasing ? 16 : 5.5)) * 0.14;
-      const sx = chasing ? 1.7 + Math.sin(timeSec * 37) * 0.18 : 1.38;
-      const sy = chasing ? 2.55 + Math.sin(timeSec * 23) * 0.24 : 2.25;
+      const sx = isAttack
+        ? 2.25 + Math.sin(timeSec * 60) * 0.42
+        : isWindup
+          ? 1.95 + Math.sin(timeSec * 50) * 0.35
+          : chasing
+            ? 1.7 + Math.sin(timeSec * 37) * 0.18
+            : 1.38;
+      const sy = isAttack
+        ? 2.95 + Math.cos(timeSec * 52) * 0.35
+        : isWindup
+          ? 2.75 + Math.cos(timeSec * 44) * 0.3
+          : chasing
+            ? 2.55 + Math.sin(timeSec * 23) * 0.24
+            : 2.25;
 
       mainSprite.position.set(jitterX, bobY, 0);
       mainSprite.scale.set(sx, sy, 1);
@@ -878,21 +1091,40 @@ export function createSmilerRig(): EntityRig {
         (voidSprite.material as THREE.SpriteMaterial).opacity = 0.25;
         return;
       }
-      const chasing = state === 'chase';
+      const chasing = isAggressiveEntityState(state);
+      const isWindup = state === 'windup';
+      const isAttack = state === 'attack' || state === 'lunge';
+      const isFlee = state === 'flee';
       const closeness = Math.max(0, 1 - distToPlayer / 8.0);
-      const bob = Math.sin(timeSec * (chasing ? 5.8 : 2.1)) * 0.16;
-      const swayX = chasing ? Math.sin(timeSec * 7.4) * 0.16 : Math.sin(timeSec * 1.5) * 0.08;
-      const pulse = chasing ? 1.85 + closeness * 0.45 + Math.sin(timeSec * 14) * 0.16 : 1.48;
-      const flicker = chasing && Math.sin(timeSec * 41) > 0.86;
+      const bob = Math.sin(timeSec * (isAttack ? 12 : chasing ? 5.8 : 2.1)) * (isAttack ? 0.24 : 0.16);
+      const swayX = isWindup
+        ? Math.sin(timeSec * 44) * 0.14
+        : chasing
+          ? Math.sin(timeSec * 7.4) * 0.16
+          : Math.sin(timeSec * 1.5) * 0.08;
+      const pulse = isAttack
+        ? 2.25 + Math.sin(timeSec * 24) * 0.24
+        : isWindup
+          ? 1.95 + Math.sin(timeSec * 32) * 0.2
+          : isFlee
+            ? 1.25
+            : chasing
+              ? 1.85 + closeness * 0.45 + Math.sin(timeSec * 14) * 0.16
+              : 1.48;
+      const flicker = (isWindup || chasing) && Math.sin(timeSec * 41) > 0.86;
       const fx = swayX + (flicker ? (Math.random() - 0.5) * 0.3 : 0);
       const fy = 1.62 + bob;
 
-      faceSprite.position.set(fx, fy, 0);
-      faceSprite.scale.set(pulse * (1.0 + (chasing ? 0.18 + closeness * 0.24 : 0)), pulse, 1);
+      faceSprite.position.set(fx, fy, isAttack ? 0.35 : 0);
+      faceSprite.scale.set(
+        pulse * (1.0 + (isAttack ? 0.38 : isWindup ? 0.3 : chasing ? 0.18 + closeness * 0.24 : 0)),
+        pulse * (isAttack ? 1.2 : 1.0),
+        1,
+      );
 
       voidSprite.position.set(fx, fy - 0.08, -0.08);
       voidSprite.scale.set(pulse * 1.15, pulse * 1.45, 1);
-      (voidSprite.material as THREE.SpriteMaterial).opacity = chasing ? 0.82 : 0.62;
+      (voidSprite.material as THREE.SpriteMaterial).opacity = isFlee ? 0.35 : chasing ? 0.82 : 0.62;
     },
     updateDeath(_dtSec, timeSec, ctx: EntityDeathContext) {
       const p = ctx.elapsed / ctx.duration;
@@ -929,6 +1161,50 @@ export function createSmilerRig(): EntityRig {
           ctx.spawnAsh(ctx.x, 0.55, ctx.z, 0.9, 14);
         }
       }
+    },
+  };
+}
+
+// ============================================================================
+// 6. ROAD STALKER (Country Road Creature — Sketchfab Grotesque Horror Rig!)
+//    Modelo .glb real com 9 animações esqueléticas (Idle, Walk, Run, Attack,
+//    grabA/B/C, climb, start_climb) orientado para +Z (yawOffset = Math.PI).
+// ============================================================================
+
+export function createRoadStalkerRig(): EntityRig {
+  const glb = createGLBEntityRig('monster_road_stalker', {
+    height: 3.15,
+    animMode: 'giant',
+    yawOffset: Math.PI,
+    deathStyle: 'convulse_collapse',
+    twitchRate: 1.35,
+    clipMap: {
+      idle: /\|Idle$/i,
+      stalk: /\|start_climb$/i,
+      walk: /\|Walk$/i,
+      run: /\|Run$/i,
+      lunge: /\|grabA$/i,
+      attack: [/\|Attack$/i, /\|grabB$/i, /\|grabC$/i],
+      special: /\|climb$/i,
+      die: null,
+    },
+    emissiveColor: 0x1c1512,
+    emissiveIntensity: 0.22,
+  });
+  if (glb) return glb;
+
+  const root = new THREE.Group();
+  const body = new THREE.Mesh(
+    new THREE.ConeGeometry(0.45, 2.6, 7),
+    getCachedPS1Lambert(0x2e2924),
+  );
+  body.position.y = 1.35;
+  root.add(body);
+  return {
+    root,
+    deathDuration: 1.8,
+    update(_dtSec, timeSec) {
+      body.position.y = 1.35 + Math.sin(timeSec * 2.2) * 0.08;
     },
   };
 }

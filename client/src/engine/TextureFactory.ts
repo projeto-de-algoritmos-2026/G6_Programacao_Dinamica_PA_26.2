@@ -1,15 +1,16 @@
 import * as THREE from 'three';
+import type { BackroomsZone } from '@spritebreach/shared';
 import { assetUrl } from '../assetUrl.js';
 
 const textureLoader = new THREE.TextureLoader();
 
-function loadPS1Texture(url: string, repeat = 1): THREE.Texture {
+function loadPS1Texture(url: string, repeat = 1, clampVertical = false): THREE.Texture {
   const tex = textureLoader.load(assetUrl(url));
   tex.magFilter = THREE.NearestFilter;
   tex.minFilter = THREE.NearestFilter;
   tex.generateMipmaps = false;
   tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
+  tex.wrapT = clampVertical ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
   tex.repeat.set(repeat, repeat);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -44,123 +45,100 @@ function makeExitDoorTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-function makeDeadMallFloorTexture(): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 128;
-  const ctx = c.getContext('2d')!;
-  // Ladrilho terrazzo/mármore anos 90 de shopping abandonado (claro e liminal!)
-  const tile = 32;
-  for (let y = 0; y < 4; y++) {
-    for (let x = 0; x < 4; x++) {
-      const alt = (x + y) % 2 === 0;
-      ctx.fillStyle = alt ? '#dfe4e8' : '#ccd5dc';
-      ctx.fillRect(x * tile, y * tile, tile, tile);
-      // Rejunte sutil
-      ctx.strokeStyle = '#9aa7b2';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(x * tile + 0.5, y * tile + 0.5, tile - 1, tile - 1);
-    }
-  }
-  // Pontinhos discretos de granilite (terrazzo)
-  for (let i = 0; i < 95; i++) {
-    const px = (i * 37) % 128;
-    const py = (i * 53) % 128;
-    ctx.fillStyle = i % 3 === 0 ? '#7896a3' : i % 3 === 1 ? '#b8a99a' : '#f4f7f9';
-    ctx.fillRect(px, py, 2, 2);
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.magFilter = THREE.NearestFilter;
-  tex.minFilter = THREE.NearestFilter;
-  tex.generateMipmaps = false;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function makeDeadMallWallTexture(): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 128;
-  const ctx = c.getContext('2d')!;
-  // Fachada limpa de shopping anos 90 com faixa pastel/turquesa e vitrines escuras
-  ctx.fillStyle = '#e5e3dc';
-  ctx.fillRect(0, 0, 128, 128);
-  // Painéis arquiteturais verticais
-  ctx.fillStyle = '#d7d4ca';
-  ctx.fillRect(0, 0, 128, 22);
-  // Faixa de friso turquesa/rosa anos 90
-  ctx.fillStyle = '#5eaab5';
-  ctx.fillRect(0, 22, 128, 7);
-  ctx.fillStyle = '#d48aa8';
-  ctx.fillRect(0, 29, 128, 3);
-  // Moldura de vitrine apagada/fechada de loja
-  ctx.fillStyle = '#25303b';
-  ctx.fillRect(14, 42, 100, 68);
-  // Reflexo diagonal suave no vidro escuro da vitrine
-  ctx.fillStyle = 'rgba(186, 220, 235, 0.18)';
-  ctx.beginPath();
-  ctx.moveTo(22, 108);
-  ctx.lineTo(54, 44);
-  ctx.lineTo(74, 44);
-  ctx.lineTo(42, 108);
-  ctx.closePath();
-  ctx.fill();
-  // Grades metálicas / divisórias da vitrine
-  ctx.strokeStyle = '#9aa4ad';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(14, 42, 100, 68);
-  ctx.beginPath();
-  ctx.moveTo(64, 42);
-  ctx.lineTo(64, 110);
-  ctx.stroke();
-  // Rodapé de mármore cinza
-  ctx.fillStyle = '#8b9299';
-  ctx.fillRect(0, 116, 128, 12);
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.magFilter = THREE.NearestFilter;
-  tex.minFilter = THREE.NearestFilter;
-  tex.generateMipmaps = false;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+export interface ZoneTextureSet {
+  wall: THREE.Texture;
+  floor: THREE.Texture;
+  ceiling?: THREE.Texture;
 }
 
 export interface BackroomsTextures {
-  level0Wall: THREE.Texture;
-  level0Floor: THREE.Texture;
-  level0Ceiling: THREE.Texture;
-  level1Wall: THREE.Texture;
-  mallWall: THREE.Texture;
-  mallFloor: THREE.Texture;
-  level2Wall: THREE.Texture;
-  poolWall: THREE.Texture;
-  levelFunWall: THREE.Texture;
-  levelRunWall: THREE.Texture;
-  level94Wall: THREE.Texture;
-  level6Wall: THREE.Texture;
-  level188Wall: THREE.Texture;
+  zones: Record<BackroomsZone, ZoneTextureSet>;
   exitDoor: THREE.Texture;
 }
 
 export function createBackroomsTextures(): BackroomsTextures {
   return {
-    level0Wall: loadPS1Texture('/textures/level0_wall.jpg', 1),
-    level0Floor: loadPS1Texture('/textures/level0_floor.jpg', 1),
-    level0Ceiling: loadPS1Texture('/textures/level0_ceiling.jpg', 1),
-    level1Wall: loadPS1Texture('/textures/level1_wall.jpg', 1),
-    mallWall: makeDeadMallWallTexture(),
-    mallFloor: makeDeadMallFloorTexture(),
-    level2Wall: loadPS1Texture('/textures/level2_wall.jpg', 1),
-    poolWall: loadPS1Texture('/textures/pool_wall.jpg', 1),
-    levelFunWall: loadPS1Texture('/textures/levelfun_wall.jpg', 1),
-    levelRunWall: loadPS1Texture('/textures/levelrun_wall.jpg', 1),
-    level94Wall: loadPS1Texture('/textures/level94_wall.jpg', 1),
-    level6Wall: loadPS1Texture('/textures/level6_wall.jpg', 1),
-    level188Wall: loadPS1Texture('/textures/level188_wall.jpg', 1),
+    zones: {
+      0: {
+        wall: loadPS1Texture('/textures/level0_wall.jpg', 1, true),
+        floor: loadPS1Texture('/textures/level0_floor.jpg', 1),
+        ceiling: loadPS1Texture('/textures/level0_ceiling.jpg', 1),
+      },
+      1: {
+        wall: loadPS1Texture('/textures/level1_wall.jpg', 1),
+        floor: loadPS1Texture('/textures/level1_floor.jpg', 1),
+        ceiling: loadPS1Texture('/textures/level1_ceiling.jpg', 1),
+      },
+      2: {
+        wall: loadPS1Texture('/textures/level974_wall.jpg', 1, true),
+        floor: loadPS1Texture('/textures/level974_floor.jpg', 1),
+        ceiling: loadPS1Texture('/textures/level974_ceiling.jpg', 1),
+      },
+      3: {
+        wall: loadPS1Texture('/textures/pool_wall.jpg', 1),
+        floor: loadPS1Texture('/textures/pool_floor.jpg', 1),
+        ceiling: loadPS1Texture('/textures/pool_ceiling.jpg', 1),
+      },
+      4: {
+        wall: loadPS1Texture('/textures/levelfun_wall.jpg', 1, true),
+        floor: loadPS1Texture('/textures/levelfun_floor.jpg', 1),
+        ceiling: loadPS1Texture('/textures/levelfun_ceiling.jpg', 1),
+      },
+      5: {
+        wall: loadPS1Texture('/textures/levelrun_wall.jpg', 1, true),
+        floor: loadPS1Texture('/textures/levelrun_floor.jpg', 1),
+        ceiling: loadPS1Texture('/textures/levelrun_ceiling.jpg', 1),
+      },
+      6: {
+        wall: loadPS1Texture('/textures/level94_wall.jpg', 1, true),
+        floor: loadPS1Texture('/textures/level94_floor.jpg', 1),
+      },
+      7: {
+        wall: loadPS1Texture('/textures/level3999_wall.jpg', 1),
+        floor: loadPS1Texture('/textures/level3999_floor.jpg', 1),
+        ceiling: loadPS1Texture('/textures/level3999_ceiling.jpg', 1),
+      },
+      8: {
+        wall: loadPS1Texture('/textures/level188_wall.jpg', 1),
+        floor: loadPS1Texture('/textures/level188_floor.jpg', 1),
+      },
+      9: {
+        wall: loadPS1Texture('/textures/level4_wall.jpg', 1, true),
+        floor: loadPS1Texture('/textures/level4_floor.jpg', 1),
+        ceiling: loadPS1Texture('/textures/level4_ceiling.jpg', 1),
+      },
+      10: {
+        wall: loadPS1Texture('/textures/level5_wall.jpg', 1, true),
+        floor: loadPS1Texture('/textures/level5_floor.jpg', 1),
+        ceiling: loadPS1Texture('/textures/level5_ceiling.jpg', 1),
+      },
+      11: {
+        wall: loadPS1Texture('/textures/level11_wall.jpg', 1),
+        floor: loadPS1Texture('/textures/level11_floor.jpg', 1),
+      },
+      12: {
+        wall: loadPS1Texture('/textures/level7_wall.jpg', 1),
+        floor: loadPS1Texture('/textures/level7_floor.jpg', 1),
+      },
+      13: {
+        wall: loadPS1Texture('/textures/theend_wall.jpg', 1, true),
+        floor: loadPS1Texture('/textures/theend_floor.jpg', 1),
+        ceiling: loadPS1Texture('/textures/theend_ceiling.jpg', 1),
+      },
+      14: {
+        wall: loadPS1Texture('/textures/level9_wall.jpg', 1, true),
+        floor: loadPS1Texture('/textures/level9_floor.jpg', 1),
+      },
+      15: {
+        wall: loadPS1Texture('/textures/level33_wall.jpg', 1, true),
+        floor: loadPS1Texture('/textures/level33_floor.jpg', 1),
+        ceiling: loadPS1Texture('/textures/level33_ceiling.jpg', 1),
+      },
+      16: {
+        wall: loadPS1Texture('/textures/level150_wall.jpg', 1, true),
+        floor: loadPS1Texture('/textures/level150_floor.jpg', 1),
+      },
+    },
     exitDoor: makeExitDoorTexture(),
   };
 }

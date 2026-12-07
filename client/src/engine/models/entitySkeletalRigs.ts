@@ -1,7 +1,13 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { gltfCache, normalizeModelToHeight, stylizePS1Model } from './assetCache.js';
+import { captureWorldBone, setModelRot, type WorldBone } from './entityBoneDrivers.js';
 import type { EntityDeathContext, EntityRig } from './entityRigs.js';
+import {
+  ensureActionAlive,
+  isAggressiveEntityState,
+  sanitizeSkeletonClips,
+} from './entityRigHelpers.js';
 
 export interface BoneRest {
   obj: THREE.Object3D;
@@ -96,216 +102,94 @@ export function createTheLocustRig(): EntityRig {
   model.position.y -= sBox.min.y;
   pivot.add(model);
 
-  const bones = captureBoneRests(model, [
-    'spine_01',
-    'spine001_02',
-    'spine002_03',
-    'spine003_04',
-    'spine004_05',
-    'spine005_06',
-    'spine006_07',
-    'jaw_08',
-    'face_09',
-    'shoulderL_010',
-    'upper_armL_011',
-    'forearmL_012',
-    'handL_013',
-    'shoulderR_014',
-    'upper_armR_015',
-    'forearmR_016',
-    'handR_017',
-    'thighL_020',
-    'shinL_021',
-    'thighR_022',
-    'shinR_023',
-  ]);
-
-  const spineChain = [
-    'spine001_02',
-    'spine002_03',
-    'spine003_04',
-    'spine004_05',
-    'spine005_06',
-  ];
+  // Usa o clipe real embutido (`locust_metarig|locust_metarigAction`, 22 canais!) sanitizado contra root-motion!
+  let mixer: THREE.AnimationMixer | null = null;
+  let mainAction: THREE.AnimationAction | null = null;
+  if (sfGltf.animations.length > 0) {
+    mixer = new THREE.AnimationMixer(model);
+    const sanitized = sanitizeSkeletonClips(model, pivot, sfGltf.animations, undefined, sfGltf.animations[0]);
+    const clip = sanitized.get(sfGltf.animations[0]) ?? sfGltf.animations[0];
+    mainAction = mixer.clipAction(clip);
+    mainAction.setLoop(THREE.LoopRepeat, Infinity);
+    mainAction.reset().setEffectiveWeight(1).play();
+    mixer.update(0.05);
+  }
 
   const seed = Math.random() * 25;
   let uncoilBlend = 0;
-  let walkPhase = seed;
   let slamBurstDone = false;
 
   return {
     root,
     deathDuration: 2.9,
     update(dtSec, timeSec, state, speed, distToPlayer = 99) {
-      const chasing = state === 'chase';
+      const chasing = isAggressiveEntityState(state);
+      const isWindup = state === 'windup';
+      const isLunge = state === 'lunge';
+      const isAttack = state === 'attack';
+      const isFlee = state === 'flee';
       const stunned = state === 'stunned';
       const closeness = Math.max(0, 1 - distToPlayer / 7.2);
       const t = timeSec + seed;
+      const clampedDt = Math.min(0.08, Math.max(0.001, dtSec));
 
       uncoilBlend = THREE.MathUtils.lerp(
         uncoilBlend,
-        chasing ? 1.0 : 0.0,
-        Math.min(1, dtSec * (chasing ? 6.2 : 2.8)),
+        chasing || isFlee ? 1.0 : 0.0,
+        Math.min(1, clampedDt * (chasing ? 6.2 : 2.8)),
       );
 
       if (stunned) {
-        // Recuo defensivo curvado: braços protegem o rosto e mandíbula estala furiosa
-        pivot.position.y = -0.22;
-        pivot.rotation.z = Math.sin(timeSec * 32) * 0.18;
-        pivot.rotation.x = -0.22;
-        if (bones.jaw_08) {
-          bones.jaw_08.obj.rotation.x = bones.jaw_08.baseRot.x + 0.56 + Math.sin(timeSec * 44) * 0.18;
-        }
-        if (bones.upper_armL_011 && bones.upper_armR_015) {
-          bones.upper_armL_011.obj.rotation.x = bones.upper_armL_011.baseRot.x + 0.65;
-          bones.upper_armR_015.obj.rotation.x = bones.upper_armR_015.baseRot.x + 0.65;
-          bones.upper_armL_011.obj.rotation.z = bones.upper_armL_011.baseRot.z + 0.65;
-          bones.upper_armR_015.obj.rotation.z = bones.upper_armR_015.baseRot.z - 0.65;
+        pivot.position.y = -0.18;
+        pivot.rotation.z = Math.sin(timeSec * 22) * 0.14;
+        pivot.rotation.x = -0.2;
+        if (mixer && mainAction) {
+          ensureActionAlive(mainAction, 0.25);
+          mixer.update(clampedDt * 0.25);
         }
         return;
       }
 
-      const effSpeed = Math.max(chasing ? 4.8 : 0.0, speed);
-      walkPhase += dtSec * (effSpeed * 1.52);
-      const strideSin = Math.sin(walkPhase);
-      const strideCos = Math.cos(walkPhase);
-      const moveAmt = THREE.MathUtils.clamp(effSpeed / 5.2, 0, 1);
-
-      const crouchDrop = (1 - uncoilBlend) * -0.46;
-      const strideBounce = Math.abs(strideSin) * 0.18 * moveAmt;
-      pivot.position.y = crouchDrop + strideBounce;
-      pivot.rotation.z = strideSin * 0.1 * moveAmt + Math.sin(t * 2.1) * 0.025;
-      pivot.rotation.x = THREE.MathUtils.lerp(0.14, 0.22 + closeness * 0.14, uncoilBlend);
-
-      if (bones.spine_01) {
-        bones.spine_01.obj.rotation.x =
-          bones.spine_01.baseRot.x + (1 - uncoilBlend) * 0.24 + uncoilBlend * 0.15;
-        bones.spine_01.obj.rotation.y = bones.spine_01.baseRot.y + strideSin * 0.22 * moveAmt;
-        bones.spine_01.obj.rotation.z = bones.spine_01.baseRot.z + strideCos * 0.09 * moveAmt;
+      if (mixer && mainAction) {
+        const animSpeed = isAttack
+          ? 2.0
+          : isLunge
+            ? 1.85
+            : isWindup
+              ? 0.55
+              : chasing || isFlee
+                ? 1.45 + closeness * 0.3
+                : speed > 0.35
+                  ? THREE.MathUtils.clamp(speed / 2.8, 0.75, 1.25)
+                  : 0.42;
+        ensureActionAlive(mainAction, animSpeed);
+        mixer.update(clampedDt * animSpeed);
       }
 
-      spineChain.forEach((bn, idx) => {
-        const b = bones[bn];
-        if (!b) return;
-        const crouchBend = (1 - uncoilBlend) * (0.14 + idx * 0.022);
-        const chaseLunge = uncoilBlend * (0.06 + closeness * 0.06);
-        const breathe = Math.sin(t * (chasing ? 6.8 : 2.0) - idx * 0.6) * (chasing ? 0.075 : 0.038);
-        const slither = Math.sin(walkPhase - idx * 0.52) * 0.09 * moveAmt;
-        b.obj.rotation.x = b.baseRot.x + crouchBend + chaseLunge + breathe;
-        b.obj.rotation.z = b.baseRot.z + slither;
-      });
-
-      if (bones.spine006_07) {
-        const twitch =
-          Math.sin(t * 29) * Math.sin(t * 11) > 0.8 ? Math.sin(t * 92) * 0.34 : 0;
-        bones.spine006_07.obj.rotation.y =
-          bones.spine006_07.baseRot.y +
-          (1 - uncoilBlend) * Math.sin(t * 1.4) * 0.52 +
-          uncoilBlend * Math.sin(t * 7.5) * 0.12;
-        bones.spine006_07.obj.rotation.z = bones.spine006_07.baseRot.z + twitch;
-        bones.spine006_07.obj.rotation.x =
-          bones.spine006_07.baseRot.x - (1 - uncoilBlend) * 0.36 - uncoilBlend * 0.16;
-      }
-
-      if (bones.jaw_08) {
-        const chitter = Math.abs(Math.sin(t * (chasing ? 21 : 7.5))) * (chasing ? 0.26 : 0.07);
-        const wideOpen = uncoilBlend * (0.26 + closeness * 0.58);
-        bones.jaw_08.obj.rotation.x = bones.jaw_08.baseRot.x + wideOpen + chitter;
-      }
-      if (bones.face_09) {
-        const faceTwitch = chasing && Math.sin(t * 37) > 0.84 ? Math.sin(t * 108) * 0.16 : 0;
-        bones.face_09.obj.rotation.z = bones.face_09.baseRot.z + faceTwitch;
-      }
-
-      const crouchThigh = (1 - uncoilBlend) * -0.6;
-      const crouchShin = (1 - uncoilBlend) * 1.08;
-      const legSwingL = -strideSin * 0.72 * moveAmt;
-      const legSwingR = strideSin * 0.72 * moveAmt;
-      const kneeLiftL = Math.max(0, strideCos) * 0.82 * moveAmt;
-      const kneeLiftR = Math.max(0, -strideCos) * 0.82 * moveAmt;
-
-      if (bones.thighL_020) bones.thighL_020.obj.rotation.x = bones.thighL_020.baseRot.x + crouchThigh + legSwingL;
-      if (bones.shinL_021) bones.shinL_021.obj.rotation.x = bones.shinL_021.baseRot.x + crouchShin + kneeLiftL;
-      if (bones.thighR_022) bones.thighR_022.obj.rotation.x = bones.thighR_022.baseRot.x + crouchThigh + legSwingR;
-      if (bones.shinR_023) bones.shinR_023.obj.rotation.x = bones.shinR_023.baseRot.x + crouchShin + kneeLiftR;
-
-      // Golpe alternado de foices quando fecha distância!
-      const closeSlash = closeness > 0.35 ? Math.sin(t * 13.5) * 0.55 * closeness : 0;
-      const slashL = uncoilBlend * (0.68 + closeness * 0.55 + Math.sin(walkPhase + 0.5) * 0.52) + closeSlash;
-      const slashR = uncoilBlend * (0.68 + closeness * 0.55 - Math.sin(walkPhase + 0.5) * 0.52) - closeSlash;
-      const idleArmTwitchL = (1 - uncoilBlend) * (0.28 + Math.sin(t * 3.4) * 0.08);
-      const idleArmTwitchR = (1 - uncoilBlend) * (0.28 + Math.cos(t * 3.1) * 0.08);
-
-      if (bones.shoulderL_010) {
-        bones.shoulderL_010.obj.rotation.y = bones.shoulderL_010.baseRot.y - strideSin * 0.16 * moveAmt;
-      }
-      if (bones.shoulderR_014) {
-        bones.shoulderR_014.obj.rotation.y = bones.shoulderR_014.baseRot.y + strideSin * 0.16 * moveAmt;
-      }
-
-      if (bones.upper_armL_011) {
-        bones.upper_armL_011.obj.rotation.x = bones.upper_armL_011.baseRot.x + idleArmTwitchL + slashL;
-        bones.upper_armL_011.obj.rotation.z =
-          bones.upper_armL_011.baseRot.z + uncoilBlend * (0.24 + Math.cos(walkPhase) * 0.16);
-      }
-      if (bones.forearmL_012) {
-        bones.forearmL_012.obj.rotation.x =
-          bones.forearmL_012.baseRot.x +
-          (1 - uncoilBlend) * 0.85 +
-          uncoilBlend * (0.45 - closeness * 0.35 + Math.cos(walkPhase) * 0.38);
-      }
-      if (bones.handL_013) {
-        bones.handL_013.obj.rotation.x =
-          bones.handL_013.baseRot.x + Math.sin(t * (chasing ? 12 : 4)) * (chasing ? 0.42 : 0.14);
-        bones.handL_013.obj.rotation.z =
-          bones.handL_013.baseRot.z + Math.cos(t * (chasing ? 9 : 3)) * 0.22;
-      }
-
-      if (bones.upper_armR_015) {
-        bones.upper_armR_015.obj.rotation.x = bones.upper_armR_015.baseRot.x + idleArmTwitchR + slashR;
-        bones.upper_armR_015.obj.rotation.z =
-          bones.upper_armR_015.baseRot.z - uncoilBlend * (0.24 - Math.cos(walkPhase) * 0.16);
-      }
-      if (bones.forearmR_016) {
-        bones.forearmR_016.obj.rotation.x =
-          bones.forearmR_016.baseRot.x +
-          (1 - uncoilBlend) * 0.85 +
-          uncoilBlend * (0.45 - closeness * 0.35 - Math.cos(walkPhase) * 0.38);
-      }
-      if (bones.handR_017) {
-        bones.handR_017.obj.rotation.x =
-          bones.handR_017.baseRot.x + Math.cos(t * (chasing ? 12 : 4)) * (chasing ? 0.42 : 0.14);
-        bones.handR_017.obj.rotation.z =
-          bones.handR_017.baseRot.z - Math.sin(t * (chasing ? 9 : 3)) * 0.22;
-      }
+      const crouchDrop = (1 - uncoilBlend) * -0.18 + (isWindup ? 0.14 : 0);
+      pivot.position.y = crouchDrop;
+      pivot.rotation.z = isWindup ? Math.sin(t * 28) * 0.06 : 0;
+      pivot.rotation.x = isWindup
+        ? -0.14
+        : isLunge
+          ? 0.22
+          : isAttack
+            ? 0.18
+            : THREE.MathUtils.lerp(0.04, 0.1 + closeness * 0.08, uncoilBlend);
     },
-    updateDeath(_dtSec, timeSec, ctx: EntityDeathContext) {
+    updateDeath(dtSec, timeSec, ctx: EntityDeathContext) {
       const p = ctx.elapsed / ctx.duration;
+      if (mixer && mainAction) {
+        mixer.update(Math.min(0.08, dtSec) * Math.max(0.05, 0.6 * (1 - p)));
+      }
       if (p < 0.3) {
-        // Estágio 1: Empina-se gritando com mandíbula escancarada e foices jogadas para o alto!
         const r = p / 0.3;
         const ease = 1 - Math.pow(1 - r, 2);
-        const tremor = Math.sin(timeSec * 44) * 0.14;
-        pivot.position.y = ease * 0.24;
-        pivot.rotation.x = -ease * 0.42;
-        pivot.rotation.z = tremor * 0.6;
-        spineChain.forEach((bn, idx) => {
-          const b = bones[bn];
-          if (!b) return;
-          b.obj.rotation.x = b.baseRot.x - ease * (0.12 + idx * 0.03);
-          b.obj.rotation.z = b.baseRot.z + tremor * (idx % 2 === 0 ? 1 : -1);
-        });
-        if (bones.jaw_08) {
-          bones.jaw_08.obj.rotation.x = bones.jaw_08.baseRot.x + 0.92 + Math.sin(timeSec * 36) * 0.14;
-        }
-        if (bones.upper_armL_011 && bones.upper_armR_015) {
-          bones.upper_armL_011.obj.rotation.x = bones.upper_armL_011.baseRot.x - ease * 1.35 + tremor;
-          bones.upper_armR_015.obj.rotation.x = bones.upper_armR_015.baseRot.x - ease * 1.35 - tremor;
-          bones.upper_armL_011.obj.rotation.z = bones.upper_armL_011.baseRot.z + ease * 0.72;
-          bones.upper_armR_015.obj.rotation.z = bones.upper_armR_015.baseRot.z - ease * 0.72;
-        }
+        const tremor = Math.sin(timeSec * 36) * 0.1;
+        pivot.position.y = ease * 0.18;
+        pivot.rotation.x = -ease * 0.35;
+        pivot.rotation.z = tremor * 0.5;
       } else {
-        // Estágio 2 & 3: Joelhos cedem, desaba no chão e enrola-se em "death-curl" insetoide!
         const c = Math.min(1, (p - 0.3) / 0.42);
         const fallEase = c * c * (3 - 2 * c);
         if (c > 0.62 && !slamBurstDone) {
@@ -313,40 +197,11 @@ export function createTheLocustRig(): EntityRig {
           ctx.spawnBlood(ctx.x, 0.35, ctx.z, 12, true);
           ctx.spawnPool(ctx.x, ctx.z, 1.8);
         }
-        const dyingTwitch = Math.sin(timeSec * 28) * Math.max(0, 1 - p) * 0.18;
+        const dyingTwitch = Math.sin(timeSec * 24) * Math.max(0, 1 - p) * 0.12;
+        pivot.position.y = THREE.MathUtils.lerp(0.18, 0.14, fallEase);
+        pivot.rotation.x = THREE.MathUtils.lerp(-0.35, 1.48, fallEase);
+        pivot.rotation.z = ctx.fallDir * fallEase * 0.45 + dyingTwitch * 0.25;
 
-        pivot.position.y = THREE.MathUtils.lerp(0.24, 0.22, fallEase);
-        pivot.rotation.x = THREE.MathUtils.lerp(-0.42, 1.48, fallEase);
-        pivot.rotation.z = ctx.fallDir * fallEase * 0.48 + dyingTwitch * 0.3;
-
-        // Coluna enrola em arco fechado
-        spineChain.forEach((bn, idx) => {
-          const b = bones[bn];
-          if (!b) return;
-          b.obj.rotation.x = b.baseRot.x + fallEase * (0.28 + idx * 0.04);
-          b.obj.rotation.z = b.baseRot.z + dyingTwitch * 0.4;
-        });
-        // Pernas e braços-foice recolhem apertados contra o peito como um gafanhoto morto
-        if (bones.thighL_020) bones.thighL_020.obj.rotation.x = bones.thighL_020.baseRot.x - fallEase * 1.25 + dyingTwitch;
-        if (bones.thighR_022) bones.thighR_022.obj.rotation.x = bones.thighR_022.baseRot.x - fallEase * 1.18 - dyingTwitch;
-        if (bones.shinL_021) bones.shinL_021.obj.rotation.x = bones.shinL_021.baseRot.x + fallEase * 1.85;
-        if (bones.shinR_023) bones.shinR_023.obj.rotation.x = bones.shinR_023.baseRot.x + fallEase * 1.75;
-
-        if (bones.upper_armL_011) {
-          bones.upper_armL_011.obj.rotation.x = bones.upper_armL_011.baseRot.x + fallEase * 1.1 + dyingTwitch;
-          bones.upper_armL_011.obj.rotation.z = bones.upper_armL_011.baseRot.z - fallEase * 0.32;
-        }
-        if (bones.upper_armR_015) {
-          bones.upper_armR_015.obj.rotation.x = bones.upper_armR_015.baseRot.x + fallEase * 1.1 - dyingTwitch;
-          bones.upper_armR_015.obj.rotation.z = bones.upper_armR_015.baseRot.z + fallEase * 0.32;
-        }
-        if (bones.forearmL_012) bones.forearmL_012.obj.rotation.x = bones.forearmL_012.baseRot.x + fallEase * 1.55;
-        if (bones.forearmR_016) bones.forearmR_016.obj.rotation.x = bones.forearmR_016.baseRot.x + fallEase * 1.55;
-        if (bones.jaw_08) {
-          bones.jaw_08.obj.rotation.x = bones.jaw_08.baseRot.x + 0.35 + Math.abs(dyingTwitch) * 1.4;
-        }
-
-        // Resseca no terço final
         if (p > 0.72) {
           const shrink = (p - 0.72) / 0.28;
           pivot.scale.set(1 - shrink * 0.65, 1 - shrink * 0.75, 1 - shrink * 0.65);
@@ -379,27 +234,18 @@ export function createBoiledOneRig(): EntityRig {
   });
   normalizeModelToHeight(model, 3.18);
   pivot.add(model);
+  pivot.updateMatrixWorld(true);
+  const pivotInv = pivot.getWorldQuaternion(new THREE.Quaternion()).invert();
 
-  const bones = captureBoneRests(model, [
-    'Root_00',
-    'Body_01',
-    'Body1_02',
-    'Body2_03',
-    'Body3_04',
-    'Body4_05',
-    'Body5_06',
-    'Neck_07',
-    'Head_08',
-    'Arm_09',
-    'Elbow_010',
-    'Hand_011',
-    'Finger1_014',
-    'Finger2_012',
-    'Finger3_013',
-  ]);
+  const wb = (name: string): WorldBone | null => captureWorldBone(model.getObjectByName(name) || null, pivotInv);
+  const spineBones = ['Body_01', 'Body1_02', 'Body2_03', 'Body3_04', 'Body4_05', 'Body5_06'].map(wb);
+  const neckBone = wb('Neck_07');
+  const headBone = wb('Head_08');
+  const armBone = wb('Arm_09');
+  const elbowBone = wb('Elbow_010');
+  const handBone = wb('Hand_011');
+  const fingerBones = ['Finger1_014', 'Finger2_012', 'Finger3_013'].map(wb);
 
-  const spineNames = ['Body_01', 'Body1_02', 'Body2_03', 'Body3_04', 'Body4_05', 'Body5_06'];
-  const fingerNames = ['Finger1_014', 'Finger2_012', 'Finger3_013'];
   const seed = Math.random() * 20;
   let reachBlend = 0;
   let implodeBurstDone = false;
@@ -409,122 +255,88 @@ export function createBoiledOneRig(): EntityRig {
     deathDuration: 3.0,
     update(dtSec, timeSec, state, _speed, distToPlayer = 99) {
       if (state === 'stunned') {
-        pivot.rotation.z = Math.sin(timeSec * 36) * 0.2;
-        if (bones.Head_08) {
-          bones.Head_08.obj.rotation.x = bones.Head_08.baseRot.x - 0.38;
-          bones.Head_08.obj.rotation.z = bones.Head_08.baseRot.z + Math.sin(timeSec * 52) * 0.35;
-        }
+        pivot.rotation.z = Math.sin(timeSec * 22) * 0.14;
+        setModelRot(headBone, -0.32, 0, Math.sin(timeSec * 28) * 0.28);
         return;
       }
-      const chasing = state === 'chase';
+      const chasing = isAggressiveEntityState(state);
+      const isWindup = state === 'windup';
+      const isAttack = state === 'attack' || state === 'lunge';
       const closeness = Math.max(0, 1 - distToPlayer / 13.0);
       reachBlend = THREE.MathUtils.lerp(reachBlend, chasing ? 1 : 0, Math.min(1, dtSec * 4.5));
       const t = timeSec + seed;
 
-      // Ondulação fluida com micro-glitches de transmissão (sem travar em baixo FPS!)
       const glitchSnap =
-        chasing && Math.sin(t * 29) * Math.cos(t * 17) > 0.78 ? Math.sin(t * 113) * 0.34 : 0;
+        isWindup || isAttack
+          ? Math.sin(t * 28) * 0.24
+          : Math.sin(t * 13) * Math.cos(t * 7) > 0.84
+            ? Math.sin(t * 36) * 0.2
+            : 0;
 
-      pivot.position.y = Math.sin(t * 1.75) * 0.1 + closeness * 0.16;
-      pivot.rotation.z = Math.sin(t * 1.35) * 0.045;
-      const loom = 1.0 + closeness * 0.08 * Math.sin(t * 5.2);
+      pivot.position.y = Math.sin(t * (isWindup ? 3.0 : 1.7)) * 0.08 + closeness * 0.14 + (isWindup ? 0.18 : 0);
+      pivot.rotation.z = Math.sin(t * 1.35) * 0.035;
+      pivot.rotation.x = isAttack ? 0.16 : isWindup ? -0.1 : 0;
+      const loom = 1.0 + (closeness * 0.06 + (isWindup ? 0.08 : 0)) * Math.sin(t * 4.6) + (isWindup ? 0.05 : 0);
       pivot.scale.set(1.0, loom, 1.0);
 
-      spineNames.forEach((bn, idx) => {
-        const entry = bones[bn];
-        if (!entry) return;
-        const amp = (0.045 + reachBlend * 0.055) * (1 + idx * 0.14);
-        entry.obj.rotation.z =
-          entry.baseRot.z + Math.sin(t * (1.8 + reachBlend * 2.1) - idx * 0.52) * amp;
-        entry.obj.rotation.x =
-          entry.baseRot.x + Math.cos(t * 1.9 - idx * 0.42) * 0.038 + reachBlend * 0.035;
-      });
-
-      if (bones.Neck_07) {
-        bones.Neck_07.obj.rotation.z = bones.Neck_07.baseRot.z + Math.sin(t * 1.9) * 0.14;
-        bones.Neck_07.obj.rotation.x = bones.Neck_07.baseRot.x + closeness * 0.18;
-      }
-      if (bones.Head_08) {
-        bones.Head_08.obj.rotation.z =
-          bones.Head_08.baseRot.z + Math.sin(t * 2.2) * 0.2 + glitchSnap;
-        bones.Head_08.obj.rotation.y = bones.Head_08.baseRot.y + Math.sin(t * 1.5) * 0.18;
-        bones.Head_08.obj.rotation.x = bones.Head_08.baseRot.x + Math.sin(t * 3.1) * 0.08;
+      for (let idx = 0; idx < spineBones.length; idx++) {
+        const amp = (0.04 + reachBlend * 0.045) * (1 + idx * 0.12);
+        setModelRot(
+          spineBones[idx],
+          Math.cos(t * 1.9 - idx * 0.42) * 0.032 + reachBlend * 0.028,
+          0,
+          Math.sin(t * (1.8 + reachBlend * 1.8) - idx * 0.52) * amp,
+        );
       }
 
-      if (bones.Arm_09) {
-        bones.Arm_09.obj.rotation.x =
-          bones.Arm_09.baseRot.x + reachBlend * (0.45 + closeness * 0.52) + Math.sin(t * 4.2) * 0.16;
-        bones.Arm_09.obj.rotation.z =
-          bones.Arm_09.baseRot.z + Math.cos(t * 3.0) * (0.09 + reachBlend * 0.14);
+      setModelRot(neckBone, closeness * 0.15, 0, Math.sin(t * 1.9) * 0.12);
+      setModelRot(headBone, Math.sin(t * 2.6) * 0.07, Math.sin(t * 1.5) * 0.16, Math.sin(t * 2.1) * 0.16 + glitchSnap);
+
+      setModelRot(
+        armBone,
+        -(reachBlend * (0.42 + closeness * 0.48) + (isAttack ? 0.45 + Math.sin(t * 14) * 0.22 : 0) + Math.sin(t * 3.2) * 0.12),
+        0,
+        Math.cos(t * 2.6) * (0.08 + reachBlend * 0.12),
+      );
+      setModelRot(elbowBone, -reachBlend * (0.24 + closeness * 0.2), 0, Math.sin(t * 4.2) * (0.08 + reachBlend * 0.18));
+      setModelRot(handBone, Math.cos(t * 4.2) * 0.18, 0, Math.sin(t * 5.6) * 0.22);
+
+      for (let idx = 0; idx < fingerBones.length; idx++) {
+        const grasp = Math.sin(t * (chasing ? 8.5 : 3.0) + idx * 0.9) * (0.22 + reachBlend * 0.4);
+        setModelRot(fingerBones[idx], grasp + closeness * 0.28, 0, 0);
       }
-      if (bones.Elbow_010) {
-        bones.Elbow_010.obj.rotation.z =
-          bones.Elbow_010.baseRot.z + Math.sin(t * 5.2) * (0.1 + reachBlend * 0.24);
-        bones.Elbow_010.obj.rotation.x =
-          bones.Elbow_010.baseRot.x + reachBlend * (0.26 + closeness * 0.24);
-      }
-      if (bones.Hand_011) {
-        bones.Hand_011.obj.rotation.z = bones.Hand_011.baseRot.z + Math.sin(t * 7.2) * 0.28;
-        bones.Hand_011.obj.rotation.x = bones.Hand_011.baseRot.x + Math.cos(t * 5.0) * 0.22;
-      }
-      fingerNames.forEach((fn, idx) => {
-        const f = bones[fn];
-        if (!f) return;
-        const grasp = Math.sin(t * (chasing ? 11 : 3.4) + idx * 0.9) * (0.26 + reachBlend * 0.52);
-        f.obj.rotation.x = f.baseRot.x + grasp + closeness * 0.36;
-      });
     },
     updateDeath(_dtSec, timeSec, ctx: EntityDeathContext) {
       const p = ctx.elapsed / ctx.duration;
       if (p < 0.36) {
-        // Estágio 1: Sobrecarga de sinal! Levita em arco tenso, cabeça chicoteando e mão implorando!
         const r = p / 0.36;
         const ease = 1 - Math.pow(1 - r, 2);
-        pivot.position.y = ease * 0.44 + Math.sin(timeSec * 40) * 0.04;
-        pivot.scale.set(1 - ease * 0.08, 1 + ease * 0.16, 1 - ease * 0.08);
-        spineNames.forEach((bn, idx) => {
-          const e = bones[bn];
-          if (!e) return;
-          e.obj.rotation.x = e.baseRot.x - ease * (0.09 + idx * 0.025);
-          e.obj.rotation.z = e.baseRot.z + Math.sin(timeSec * 34 + idx * 1.1) * 0.12;
-        });
-        if (bones.Head_08) {
-          bones.Head_08.obj.rotation.z = bones.Head_08.baseRot.z + Math.sin(timeSec * 58) * 0.62;
-          bones.Head_08.obj.rotation.x = bones.Head_08.baseRot.x - 0.45 * ease;
+        pivot.position.y = ease * 0.38 + Math.sin(timeSec * 32) * 0.035;
+        pivot.scale.set(1 - ease * 0.08, 1 + ease * 0.15, 1 - ease * 0.08);
+        for (let idx = 0; idx < spineBones.length; idx++) {
+          setModelRot(spineBones[idx], -ease * (0.08 + idx * 0.022), 0, Math.sin(timeSec * 28 + idx) * 0.1);
         }
-        if (bones.Arm_09) {
-          bones.Arm_09.obj.rotation.x = bones.Arm_09.baseRot.x + 1.05 * ease + Math.sin(timeSec * 30) * 0.2;
-        }
-        fingerNames.forEach((fn, idx) => {
-          const f = bones[fn];
-          if (f) f.obj.rotation.x = f.baseRot.x + Math.sin(timeSec * 36 + idx) * 0.85;
-        });
+        setModelRot(headBone, -0.4 * ease, 0, Math.sin(timeSec * 42) * 0.45);
+        setModelRot(armBone, -0.95 * ease, 0, Math.sin(timeSec * 24) * 0.18);
       } else {
-        // Estágio 2 & 3: Coluna dobra em espiral saca-rolha derretendo verticalmente e implode!
         const m = Math.min(1, (p - 0.36) / 0.64);
         const meltEase = m * m;
-        pivot.position.y = THREE.MathUtils.lerp(0.44, -0.08, Math.min(1, m * 1.4));
-        pivot.rotation.y += 0.04 * (1 - m * 0.5) * ctx.fallDir;
+        pivot.position.y = THREE.MathUtils.lerp(0.38, -0.08, Math.min(1, m * 1.4));
+        pivot.rotation.y += 0.035 * (1 - m * 0.5) * ctx.fallDir;
 
-        // Saca-rolha agonizante nas 6 vértebras
-        spineNames.forEach((bn, idx) => {
-          const e = bones[bn];
-          if (!e) return;
-          e.obj.rotation.y = e.baseRot.y + m * (0.55 + idx * 0.28) * ctx.fallDir;
-          e.obj.rotation.x = e.baseRot.x + m * (0.34 + idx * 0.08);
-          e.obj.rotation.z = e.baseRot.z + (idx % 2 === 0 ? 1 : -1) * m * 0.36;
-        });
-        if (bones.Head_08) {
-          bones.Head_08.obj.rotation.x = bones.Head_08.baseRot.x + 0.85 * m;
-          bones.Head_08.obj.rotation.z = bones.Head_08.baseRot.z + 0.72 * m * ctx.fallDir;
+        for (let idx = 0; idx < spineBones.length; idx++) {
+          setModelRot(
+            spineBones[idx],
+            m * (0.28 + idx * 0.06),
+            m * (0.45 + idx * 0.2) * ctx.fallDir,
+            (idx % 2 === 0 ? 1 : -1) * m * 0.28,
+          );
         }
-        if (bones.Arm_09) {
-          bones.Arm_09.obj.rotation.x = bones.Arm_09.baseRot.x + (1 - m) * 0.9 - m * 0.5;
-        }
+        setModelRot(headBone, 0.72 * m, 0, 0.62 * m * ctx.fallDir);
+        setModelRot(armBone, -(1 - m) * 0.8 + m * 0.45, 0, 0);
 
-        // Derrete verticalmente primeiro e depois implode num ponto estreito
-        const sy = Math.max(0.06, 1.14 * (1 - meltEase * 0.92));
-        const sxz = m < 0.6 ? 1 + m * 0.35 : Math.max(0.05, 1.21 * (1 - (m - 0.6) / 0.4));
+        const sy = Math.max(0.06, 1.12 * (1 - meltEase * 0.92));
+        const sxz = m < 0.6 ? 1 + m * 0.32 : Math.max(0.05, 1.19 * (1 - (m - 0.6) / 0.4));
         pivot.scale.set(sxz, sy, sxz);
 
         if (m > 0.75 && !implodeBurstDone) {
@@ -591,17 +403,27 @@ export function createKunekuneRig(): EntityRig {
         });
         return;
       }
-      const chasing = state === 'chase';
+      const chasing = isAggressiveEntityState(state);
+      const isWindup = state === 'windup';
+      const isAttack = state === 'attack' || state === 'lunge';
       const closeness = Math.max(0, 1 - distToPlayer / 9.5);
       rageBlend = THREE.MathUtils.lerp(rageBlend, chasing ? 1 : 0, Math.min(1, dtSec * 3.8));
 
-      const speedMul = THREE.MathUtils.lerp(2.5, 8.2 + closeness * 2.4, rageBlend);
+      const speedMul = isAttack
+        ? 14.5
+        : isWindup
+          ? 12.0
+          : THREE.MathUtils.lerp(2.5, 8.2 + closeness * 2.4, rageBlend);
       phaseAcc += dtSec * speedMul;
-      const amp = THREE.MathUtils.lerp(0.28, 0.44 + closeness * 0.12, rageBlend);
+      const amp = isAttack
+        ? 0.62
+        : isWindup
+          ? 0.22
+          : THREE.MathUtils.lerp(0.28, 0.44 + closeness * 0.12, rageBlend);
 
       pivot.position.y = Math.sin(phaseAcc * 0.7) * 0.09 * rageBlend;
-      pivot.rotation.x = rageBlend * (0.2 + closeness * 0.14);
-      const stretchY = 1.0 + rageBlend * (0.09 + Math.sin(phaseAcc * 1.5) * 0.06);
+      pivot.rotation.x = isAttack ? 0.38 : isWindup ? -0.18 : rageBlend * (0.2 + closeness * 0.14);
+      const stretchY = 1.0 + (isWindup ? 0.16 : rageBlend * (0.09 + Math.sin(phaseAcc * 1.5) * 0.06));
       pivot.scale.set(1 / Math.sqrt(stretchY), stretchY, 1);
 
       spineSegs.forEach((seg, idx) => {

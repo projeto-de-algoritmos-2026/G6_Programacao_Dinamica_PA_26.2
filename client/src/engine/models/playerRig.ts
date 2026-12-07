@@ -197,7 +197,7 @@ export function buildWeapon3D(weaponId: WeaponId, rarity: Rarity): THREE.Group {
 export interface PlayerRig {
   root: THREE.Group;
   setWeapon: (weaponId: WeaponId, rarity: Rarity) => void;
-  setCarriedSprite: (spriteType: string) => void;
+  setCarriedSprite: (spriteType: string, isSleeping?: boolean) => void;
   setSuitColor: (hexColor: string) => void;
   triggerRecoil: (weaponId?: WeaponId) => void;
   triggerReload: (durationMs: number) => void;
@@ -511,18 +511,18 @@ export function createPlayerRig(_isLocal: boolean, initialSuitColor = '#eab308')
 
       const backAttach = new THREE.Group();
       backAttach.scale.setScalar(inv);
-      backAttach.position.set(0, 0.02 * inv, -0.22 * inv);
+      backAttach.position.set(0, -0.06 * inv, -0.225 * inv);
       backAnchorBone.add(backAttach);
 
       // Gira 180° para o rosto fofo e emblema do Sprite ficarem voltados para a câmera (Back Bling Fortnite!)
-      spriteBackSlot.position.set(0, -0.14, 0);
+      spriteBackSlot.position.set(0, -0.18, 0);
       spriteBackSlot.rotation.y = Math.PI;
-      spriteBackSlot.scale.setScalar(0.84);
+      spriteBackSlot.scale.setScalar(0.76);
       backAttach.add(spriteBackSlot);
     } else {
-      spriteBackSlot.position.set(0, 1.08, 0.24);
+      spriteBackSlot.position.set(0, 0.92, 0.235);
       spriteBackSlot.rotation.y = Math.PI;
-      spriteBackSlot.scale.setScalar(0.84);
+      spriteBackSlot.scale.setScalar(0.76);
       modelContainer.add(spriteBackSlot);
     }
   }
@@ -532,6 +532,7 @@ export function createPlayerRig(_isLocal: boolean, initialSuitColor = '#eab308')
   let currentWeaponMesh: THREE.Group | null = null;
   const cachedWeapons = new Map<string, THREE.Group>();
   let currentSpriteType = '';
+  let carriedSpriteSleeping = false;
   let currentSuitColor = initialSuitColor;
   let carriedSpriteRig: SpriteRig | null = null;
   const cachedSprites = new Map<string, SpriteRig>();
@@ -776,7 +777,8 @@ export function createPlayerRig(_isLocal: boolean, initialSuitColor = '#eab308')
         muzzleFlash.position.set(0, 0.04, -0.28);
       }
     },
-    setCarriedSprite(spriteType) {
+    setCarriedSprite(spriteType, isSleeping = false) {
+      carriedSpriteSleeping = isSleeping;
       if (currentSpriteType === spriteType) return;
       currentSpriteType = spriteType;
       if (carriedSpriteRig) {
@@ -963,7 +965,7 @@ export function createPlayerRig(_isLocal: boolean, initialSuitColor = '#eab308')
       applyUpperBodyAndIK(timeSec, moveSpeed, aimPitch);
 
       if (carriedSpriteRig) {
-        carriedSpriteRig.update(timeSec, moveSpeed > 6.5 ? 2.2 : 1.2, true);
+        carriedSpriteRig.update(timeSec, moveSpeed > 6.5 ? 2.2 : 1.2, true, carriedSpriteSleeping);
       }
     },
   };

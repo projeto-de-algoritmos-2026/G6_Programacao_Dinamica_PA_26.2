@@ -5,14 +5,19 @@ import { getCachedPS1Lambert } from './assetCache.js';
 
 export type AccessoryUpdater = (timeSec: number, phaseOffset: number, isCarried: boolean) => void;
 
-// Geometrias compartilhadas (DRY & zero-GC no loop)
-const sharedBubbleGeo = new THREE.SphereGeometry(0.038, 7, 6);
-const sharedSparkleGeo = new THREE.OctahedronGeometry(0.036, 0);
-const sharedTailSegGeo = new THREE.CapsuleGeometry(0.044, 0.16, 4, 8);
-const sharedTailTipGeo = new THREE.ConeGeometry(0.046, 0.14, 7);
-const sharedFloatieGeo = new THREE.TorusGeometry(0.225, 0.056, 7, 16);
-const sharedGoggleRingGeo = new THREE.TorusGeometry(0.052, 0.015, 5, 10);
-const sharedBandGeo = new THREE.BoxGeometry(0.41, 0.055, 0.29);
+// ============================================================================
+// ACESSÓRIOS 3D EXCLUSIVOS DOS 14 SPRITES (ZERO PointLight, ZERO GC NO LOOP!)
+// ============================================================================
+
+const sharedBubbleGeo = new THREE.SphereGeometry(0.036, 7, 6);
+const sharedSparkleGeo = new THREE.OctahedronGeometry(0.038, 0);
+const sharedFloatieGeo = new THREE.TorusGeometry(0.232, 0.052, 7, 16);
+const sharedGoggleRingGeo = new THREE.TorusGeometry(0.05, 0.014, 5, 10);
+const sharedHaloGeo = new THREE.TorusGeometry(0.18, 0.018, 6, 16);
+const sharedConeEarGeo = new THREE.ConeGeometry(0.072, 0.145, 5);
+const sharedSmallBoxGeo = new THREE.BoxGeometry(0.08, 0.08, 0.02);
+
+const sharedTexCache = new Map<string, THREE.CanvasTexture>();
 
 function makeMat(hex: number, emissiveHex = 0x000000, emissiveIntensity = 0): THREE.MeshLambertMaterial {
   if (emissiveIntensity <= 0) return getCachedPS1Lambert(hex);
@@ -25,608 +30,723 @@ function makeMat(hex: number, emissiveHex = 0x000000, emissiveIntensity = 0): TH
   );
 }
 
-/**
- * Monta os acessórios 3D temáticos / collab estilo Fortnite (Miku, Hazmat, Poolrooms, Boss, etc.)
- * sobre o corpo pillow-loaf base e devolve um callback zero-GC para animá-los a 60 FPS.
- */
+function getStripedFloatieTexture(): THREE.CanvasTexture {
+  const key = 'floatie_stripe';
+  if (sharedTexCache.has(key)) return sharedTexCache.get(key)!;
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 32;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#f472b6';
+  ctx.fillRect(0, 0, 128, 32);
+  ctx.fillStyle = '#ffffff';
+  for (let i = 0; i < 4; i++) ctx.fillRect(i * 32, 0, 12, 32);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  sharedTexCache.set(key, tex);
+  return tex;
+}
+
 export function attachSpriteAccessories(
   spriteType: SpriteType,
   bodyPivot: THREE.Group,
 ): AccessoryUpdater {
-  if (spriteType === 'neru') {
-    // =========================================================================
-    // AKITA NERU SPRITE ("A Amarela que nem existe!" — Backrooms Dead Mall Collab!)
-    // Rabo de cavalo LATERAL ÚNICO loiro-dourado, gravata amarela, headset e CELULAR FLIP retrô!
-    // =========================================================================
-    const hairMat = makeMat(0xfacc15, 0xeab308, 0.28);
-    const tieMat = makeMat(0xeab308, 0xfacc15, 0.34);
-    const accentMat = makeMat(0xef4444, 0xdc2626, 0.32);
-    const darkMat = getCachedPS1Lambert(0x18181f);
-    const phoneBodyMat = getCachedPS1Lambert(0x334155);
-    const phoneScreenMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+  // ---------------------------------------------------------------------------
+  // 0) LOBBY — Auréola de tubo fluorescente + crachá A-Sync
+  // ---------------------------------------------------------------------------
+  if (spriteType === 'lobby') {
+    const tubeMat = makeMat(0xfef9c3, 0xfde047, 0.85);
+    const capMat = getCachedPS1Lambert(0x3f3f46);
+    const tubeGroup = new THREE.Group();
+    tubeGroup.position.set(0, 0.59, 0);
 
-    // Franja loira-dourada estilizada no topo da testa + mecha lateral
-    const bangsGroup = new THREE.Group();
-    bangsGroup.position.set(0, 0.54, 0.105);
-    const bangCenter = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.085, 0.07), hairMat);
-    const bangL = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.115, 0.065), hairMat);
-    bangL.position.set(-0.14, -0.048, 0.006);
-    bangL.rotation.z = 0.14;
-    const bangR = bangL.clone();
-    bangR.position.x = 0.14;
-    bangR.rotation.z = -0.14;
-    bangsGroup.add(bangCenter, bangL, bangR);
-    bodyPivot.add(bangsGroup);
+    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.32, 8), tubeMat);
+    tube.rotation.z = Math.PI / 2;
+    const capL = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.04, 8), capMat);
+    capL.rotation.z = Math.PI / 2;
+    capL.position.x = -0.17;
+    const capR = capL.clone();
+    capR.position.x = 0.17;
+    tubeGroup.add(tube, capL, capR);
+    bodyPivot.add(tubeGroup);
 
-    const hairCap = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.12, 0.24), hairMat);
-    hairCap.position.set(0, 0.555, -0.02);
-    bodyPivot.add(hairCap);
+    // Crachá A-Sync no peito
+    const badge = new THREE.Mesh(
+      new THREE.BoxGeometry(0.075, 0.095, 0.014),
+      makeMat(0xfef08a, 0xeab308, 0.35),
+    );
+    badge.position.set(0.115, 0.23, 0.172);
+    badge.rotation.set(0.12, 0.38, -0.1);
+    bodyPivot.add(badge);
 
-    // RABO DE CAVALO LATERAL ÚNICO (marca registrada da Akita Neru — só de um lado!)
-    const sideTail = new THREE.Group();
-    sideTail.position.set(-0.205, 0.52, -0.02);
-    const clipOuter = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.072, 0.072), darkMat);
-    const clipAccent = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.042, 0.082), accentMat);
-    sideTail.add(clipOuter, clipAccent);
-
-    const seg1 = new THREE.Mesh(sharedTailSegGeo, hairMat);
-    seg1.position.set(-0.06, -0.14, -0.01);
-    seg1.rotation.z = -0.3;
-    const tip = new THREE.Mesh(sharedTailTipGeo, hairMat);
-    tip.position.set(-0.115, -0.33, -0.015);
-    tip.rotation.z = Math.PI - 0.24;
-    sideTail.add(seg1, tip);
-    bodyPivot.add(sideTail);
-
-    // Headset preto/amarelo retrô
-    const headsetBand = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.018, 5, 14, Math.PI), darkMat);
-    headsetBand.position.set(0, 0.44, 0.01);
-    bodyPivot.add(headsetBand);
-    for (const s of [-1, 1]) {
-      const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.032, 8), darkMat);
-      cup.rotation.z = Math.PI / 2;
-      cup.position.set(s * 0.195, 0.43, 0.015);
-      const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.036, 8), tieMat);
-      ring.rotation.z = Math.PI / 2;
-      ring.position.set(s * 0.198, 0.43, 0.015);
-      bodyPivot.add(cup, ring);
-    }
-
-    // Gravata amarela icônica no peito!
-    const necktie = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.155, 0.025), tieMat);
-    necktie.position.set(0, 0.25, 0.148);
-    const tieTip = new THREE.Mesh(new THREE.ConeGeometry(0.038, 0.055, 4), tieMat);
-    tieTip.rotation.z = Math.PI;
-    tieTip.position.set(0, 0.155, 0.148);
-    bodyPivot.add(necktie, tieTip);
-
-    // CELULAR FLIP RETRÔ (marca registrada da Neru teclando "bip bip bip"!)
-    const phoneGroup = new THREE.Group();
-    phoneGroup.position.set(0.245, 0.285, 0.11);
-    phoneGroup.rotation.set(-0.22, -0.45, -0.18);
-    const phoneBase = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.095, 0.02), phoneBodyMat);
-    const phoneLid = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.095, 0.018), phoneBodyMat);
-    phoneLid.position.set(0, 0.088, -0.022);
-    phoneLid.rotation.x = -0.38;
-    const phoneScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.052, 0.068), phoneScreenMat);
-    phoneScreen.position.set(0, 0.088, -0.01);
-    phoneScreen.rotation.x = -0.38;
-    phoneGroup.add(phoneBase, phoneLid, phoneScreen);
-    bodyPivot.add(phoneGroup);
-
-    // Sinais de "bip" / glitchezinhos amarelos subindo do celular!
-    const beepsGroup = new THREE.Group();
-    beepsGroup.position.set(0.25, 0.44, 0.12);
-    bodyPivot.add(beepsGroup);
-    const beepMeshes: THREE.Mesh[] = [];
-    for (let i = 0; i < 3; i++) {
-      const bMat = new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xfef08a : 0xfacc15 });
-      const bm = new THREE.Mesh(sharedSparkleGeo, bMat);
-      beepsGroup.add(bm);
-      beepMeshes.push(bm);
-    }
-
-    return (timeSec, phaseOffset, isCarried) => {
-      const t = timeSec * 4.4 + phaseOffset;
-      const swing = Math.sin(t) * (isCarried ? 0.28 : 0.36);
-      sideTail.rotation.z = 0.14 + swing;
-      sideTail.rotation.x = Math.cos(t * 0.85) * 0.16;
-
-      // Celular balança enquanto ela tecla impaciente!
-      phoneGroup.rotation.z = -0.18 + Math.sin(timeSec * 12 + phaseOffset) * 0.1;
-      phoneScreenMat.color.setHex(Math.sin(timeSec * 9 + phaseOffset) > 0.2 ? 0xfef08a : 0x38bdf8);
-
-      for (let i = 0; i < beepMeshes.length; i++) {
-        const cyc = (timeSec * 1.1 + i * 0.33) % 1.0;
-        beepMeshes[i].position.set(
-          Math.sin(timeSec * 4 + i * 2) * 0.04,
-          cyc * 0.2,
-          Math.cos(timeSec * 3.5 + i) * 0.03,
-        );
-        const sc = Math.sin(cyc * Math.PI) * 0.75;
-        beepMeshes[i].scale.setScalar(Math.max(0.05, sc));
-      }
+    return (timeSec, phaseOffset) => {
+      const t = timeSec * 4.5 + phaseOffset;
+      tubeGroup.position.y = 0.59 + Math.sin(t) * 0.025;
+      tubeGroup.rotation.z = Math.sin(t * 0.6) * 0.08;
+      tubeMat.emissiveIntensity = 0.65 + (Math.sin(timeSec * 19 + phaseOffset) > 0.85 ? -0.35 : 0.25);
     };
   }
 
-  if (spriteType === 'hazmat') {
-    // =========================================================================
-    // HAZMAT A-SYNC SPRITE (Level 0 Lobby Collab!)
-    // Moldura de máscara de gás + respirador cilíndrico + cinto utilitário preto!
-    // =========================================================================
-    const darkMat = getCachedPS1Lambert(0x16181e);
-    const visorMat = makeMat(0x22d3ee, 0x06b6d4, 0.36);
-    visorMat.transparent = true;
-    visorMat.opacity = 0.42;
-    const buckleMat = getCachedPS1Lambert(0xcbd5e1);
-
-    // Moldura retangular preta do visor + vidro ciano translúcido
-    const frameTop = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.032, 0.05), darkMat);
-    frameTop.position.set(0, 0.485, 0.142);
-    const frameBot = frameTop.clone();
-    frameBot.position.y = 0.345;
-    const frameL = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.16, 0.05), darkMat);
-    frameL.position.set(-0.155, 0.415, 0.142);
-    const frameR = frameL.clone();
-    frameR.position.x = 0.155;
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.12, 0.02), visorMat);
-    glass.position.set(0, 0.415, 0.152);
-    bodyPivot.add(frameTop, frameBot, frameL, frameR, glass);
-
-    // Filtro respirador cilíndrico embaixo do visor
-    const snout = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.054, 0.065, 8), darkMat);
-    snout.rotation.x = Math.PI / 2;
-    snout.position.set(0, 0.315, 0.165);
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.072, 8), buckleMat);
-    cap.rotation.x = Math.PI / 2;
-    cap.position.set(0, 0.315, 0.168);
-    bodyPivot.add(snout, cap);
-
-    // Cinto utilitário preto na cintura com fivela prateada
-    const belt = new THREE.Mesh(sharedBandGeo, darkMat);
-    belt.position.set(0, 0.175, 0);
-    const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.068, 0.035), buckleMat);
-    buckle.position.set(0, 0.175, 0.148);
-    bodyPivot.add(belt, buckle);
-
-    return () => {};
-  }
-
-  if (spriteType === 'pipe') {
-    // =========================================================================
-    // PIPE DREAMS WORKER SPRITE (Level 2 Collab!)
-    // Capacete laranja de obra + lanterna frontal + válvula vermelha + baforadas de vapor!
-    // =========================================================================
-    const helmetMat = makeMat(0xf97316, 0xea580c, 0.22);
-    const lampMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
-    const valveMat = makeMat(0xdc2626, 0x991b1b, 0.22);
-    const brassMat = getCachedPS1Lambert(0xb45309);
-    const steamMat = new THREE.MeshBasicMaterial({
-      color: 0xe2e8f0,
-      transparent: true,
-      opacity: 0.72,
-    });
-
-    // Capacete de obra laranja com aba
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.21, 10, 7, 0, Math.PI * 2, 0, Math.PI * 0.55), helmetMat);
-    dome.scale.set(1.02, 0.82, 0.88);
-    dome.position.set(0, 0.515, 0);
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.24, 0.028, 12), helmetMat);
-    brim.scale.set(1.0, 1.0, 0.88);
-    brim.position.set(0, 0.52, 0.025);
-    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.04, 0.04, 8), lampMat);
-    lamp.rotation.x = Math.PI / 2;
-    lamp.position.set(0, 0.585, 0.165);
-    bodyPivot.add(dome, brim, lamp);
-
-    // Chaminé de latão no lado direito do capacete + volante de válvula vermelho nas costas!
-    const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.03, 0.12, 7), brassMat);
-    chimney.position.set(0.14, 0.64, -0.02);
-    chimney.rotation.z = -0.25;
-    bodyPivot.add(chimney);
-
-    const valveWheel = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.018, 6, 10), valveMat);
-    valveWheel.position.set(0, 0.34, -0.16);
-    bodyPivot.add(valveWheel);
-
-    // 4 baforadas de vapor branco subindo da chaminé!
-    const puffs: Array<{ m: THREE.Mesh; phase: number }> = [];
-    for (let i = 0; i < 4; i++) {
-      const m = new THREE.Mesh(sharedBubbleGeo, steamMat);
-      bodyPivot.add(m);
-      puffs.push({ m, phase: i * 0.25 });
-    }
-
-    return (timeSec) => {
-      valveWheel.rotation.z = timeSec * 1.4;
-      for (let i = 0; i < puffs.length; i++) {
-        const cyc = (timeSec * 0.85 + puffs[i].phase) % 1.0;
-        puffs[i].m.position.set(
-          0.16 + Math.sin(timeSec * 3 + i) * 0.03 + cyc * 0.05,
-          0.7 + cyc * 0.22,
-          -0.02,
-        );
-        const sc = Math.sin(cyc * Math.PI) * (0.85 + cyc * 0.8);
-        puffs[i].m.scale.setScalar(Math.max(0.05, sc));
-      }
-    };
-  }
-
-  if (spriteType === 'water') {
-    // =========================================================================
-    // POOLROOMS WATER SPRITE (Fortnite Water Sprite + Boia Listrada + Óculos de Piscina!)
-    // =========================================================================
-    const floatieMat = makeMat(0xf472b6, 0xec4899, 0.26);
-    const stripeMat = makeMat(0xffffff, 0xfef2f2, 0.2);
-    const goggleMat = makeMat(0x0284c7, 0x38bdf8, 0.32);
-    const lensMat = new THREE.MeshBasicMaterial({
-      color: 0xbae6fd,
-      transparent: true,
-      opacity: 0.72,
-    });
-    const bubMatA = makeMat(0x0284c7, 0x7dd3fc, 0.45);
-    bubMatA.transparent = true;
-    bubMatA.opacity = 0.85;
-    const bubMatB = new THREE.MeshBasicMaterial({
-      color: 0x7dd3fc,
-      transparent: true,
-      opacity: 0.78,
-    });
-
-    // Boia inflável rosa-e-branca fofinha ao redor da cintura!
-    const floatie = new THREE.Mesh(sharedFloatieGeo, floatieMat);
-    floatie.rotation.x = Math.PI / 2;
-    floatie.scale.set(1.04, 0.82, 0.92);
-    floatie.position.set(0, 0.195, 0);
-    bodyPivot.add(floatie);
-    for (let i = 0; i < 4; i++) {
-      const ang = (i / 4) * Math.PI * 2 + Math.PI / 4;
-      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.095, 0.115), stripeMat);
-      stripe.position.set(Math.cos(ang) * 0.23, 0.195, Math.sin(ang) * 0.185);
-      stripe.rotation.y = -ang;
-      bodyPivot.add(stripe);
-    }
-
-    // Óculos de piscina azuis apoiados na testa
-    const goggleGroup = new THREE.Group();
-    goggleGroup.position.set(0, 0.515, 0.13);
-    goggleGroup.rotation.x = -0.22;
-    for (const s of [-1, 1]) {
-      const ring = new THREE.Mesh(sharedGoggleRingGeo, goggleMat);
-      ring.position.x = s * 0.068;
-      const lens = new THREE.Mesh(new THREE.CircleGeometry(0.044, 8), lensMat);
-      lens.position.set(s * 0.068, 0, 0.005);
-      goggleGroup.add(ring, lens);
-    }
-    bodyPivot.add(goggleGroup);
-
-    // 7 bolhas azuis subindo do topo líquido + 2 gotinhas na frente
-    const topperGroup = new THREE.Group();
-    topperGroup.position.set(0, 0.59, 0);
-    bodyPivot.add(topperGroup);
-    const bubbles: Array<{ mesh: THREE.Mesh; bx: number; by: number; bz: number; sc: number; ph: number; sp: number }> = [];
-    const specs = [
-      [-0.08, 0.05, 0.02, 0.95],
-      [0.06, 0.09, -0.02, 1.05],
-      [0.0, 0.14, 0.03, 0.85],
-      [-0.03, 0.02, -0.03, 0.72],
-      [0.12, 0.04, 0.02, 0.78],
-      [-0.12, 0.11, -0.01, 0.65],
-      [0.04, 0.18, 0.0, 0.68],
-    ];
-    specs.forEach(([bx, by, bz, sc], idx) => {
-      const m = new THREE.Mesh(sharedBubbleGeo, idx % 2 === 0 ? bubMatA : bubMatB);
-      topperGroup.add(m);
-      bubbles.push({ mesh: m, bx, by, bz, sc, ph: idx * 0.92, sp: 1.0 + (idx % 3) * 0.28 });
-    });
-
-    const drop1 = new THREE.Mesh(sharedBubbleGeo, bubMatB);
-    drop1.scale.set(0.55, 0.75, 0.45);
-    drop1.position.set(0.11, 0.44, 0.142);
-    bodyPivot.add(drop1);
-
-    return (timeSec) => {
-      for (let i = 0; i < bubbles.length; i++) {
-        const b = bubbles[i];
-        const cyc = (timeSec * 0.72 * b.sp + b.ph) % 1.0;
-        b.mesh.position.set(
-          b.bx + Math.sin(timeSec * 3.2 + b.ph) * 0.025,
-          b.by + cyc * 0.19,
-          b.bz + Math.cos(timeSec * 2.8 + b.ph) * 0.02,
-        );
-        b.mesh.scale.setScalar(Math.max(0.05, b.sc * Math.sin(cyc * Math.PI)));
-      }
-    };
-  }
-
-  if (spriteType === 'party') {
-    // =========================================================================
-    // PARTY SPRITE '=)' (Level Fun Collab!)
-    // Chapéu de festa listrado + pom-pom + gravata borboleta + balãozinho vermelho!
-    // =========================================================================
-    const hatMat = makeMat(0xec4899, 0xdb2777, 0.28);
-    const pomMat = makeMat(0xfef08a, 0xfde047, 0.4);
-    const bowMat = makeMat(0xa855f7, 0x9333ea, 0.28);
-    const balloonMat = makeMat(0xef4444, 0xdc2626, 0.4);
-    const strMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
-
-    // Chapéu de festa inclinado com pom-pom
+  // ---------------------------------------------------------------------------
+  // 1) WAREHOUSE — Capacete M.E.G. com lanterna frontal + válvula giratória
+  // ---------------------------------------------------------------------------
+  if (spriteType === 'warehouse') {
     const hatGroup = new THREE.Group();
-    hatGroup.position.set(0.03, 0.66, 0);
-    hatGroup.rotation.z = -0.18;
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.115, 0.24, 8), hatMat);
-    const pom = new THREE.Mesh(new THREE.SphereGeometry(0.036, 7, 6), pomMat);
-    pom.position.y = 0.13;
-    hatGroup.add(cone, pom);
+    hatGroup.position.set(0, 0.465, 0);
+    const dome = new THREE.Mesh(
+      new THREE.SphereGeometry(0.185, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.54),
+      makeMat(0xf97316, 0xea580c, 0.25),
+    );
+    const brim = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.205, 0.215, 0.022, 10),
+      getCachedPS1Lambert(0xea580c),
+    );
+    brim.position.set(0, 0.01, 0.025);
+    const lampCase = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.038, 0.04, 0.05, 8),
+      getCachedPS1Lambert(0x1e293b),
+    );
+    lampCase.rotation.x = Math.PI / 2;
+    lampCase.position.set(0, 0.08, 0.168);
+    const lampLens = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.03, 0.03, 0.014, 8),
+      makeMat(0xfef9c3, 0xfef08a, 0.9),
+    );
+    lampLens.rotation.x = Math.PI / 2;
+    lampLens.position.set(0, 0.08, 0.195);
+    hatGroup.add(dome, brim, lampCase, lampLens);
     bodyPivot.add(hatGroup);
 
-    // Gravata borboleta fofa no peito
-    const bowL = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.07, 4), bowMat);
-    bowL.rotation.z = -Math.PI / 2;
-    bowL.position.set(-0.04, 0.295, 0.148);
-    const bowR = bowL.clone();
-    bowR.rotation.z = Math.PI / 2;
-    bowR.position.x = 0.04;
-    const bowKnot = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 5), pomMat);
-    bowKnot.position.set(0, 0.295, 0.152);
-    bodyPivot.add(bowL, bowR, bowKnot);
+    // Válvula de vapor na lateral
+    const valve = new THREE.Mesh(
+      new THREE.TorusGeometry(0.064, 0.014, 5, 8),
+      makeMat(0xfacc15, 0xca8a04, 0.28),
+    );
+    valve.rotation.y = Math.PI / 2;
+    valve.position.set(-0.22, 0.3, 0);
+    bodyPivot.add(valve);
 
-    // Balãozinho vermelho preso à mãozinha direita!
-    const balloonGroup = new THREE.Group();
-    balloonGroup.position.set(0.28, 0.62, 0.02);
-    const bBall = new THREE.Mesh(new THREE.SphereGeometry(0.095, 8, 7), balloonMat);
-    bBall.scale.set(0.92, 1.12, 0.92);
-    const bString = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.34, 4), strMat);
-    bString.position.y = -0.22;
-    balloonGroup.add(bBall, bString);
-    bodyPivot.add(balloonGroup);
+    return (timeSec, phaseOffset) => {
+      valve.rotation.x = timeSec * 3.8 + phaseOffset;
+      hatGroup.rotation.z = Math.sin(timeSec * 3.2 + phaseOffset) * 0.04;
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // 2) KITTY — Orelhas 3D de gato pastel + laço rosa + estrela dourada orbitando
+  // ---------------------------------------------------------------------------
+  if (spriteType === 'kitty') {
+    const outerEarMat = makeMat(0xf9a8d4, 0xf472b6, 0.28);
+    const innerEarMat = makeMat(0xfdf2f8, 0xfbcfe8, 0.35);
+    const earL = new THREE.Group();
+    earL.position.set(-0.115, 0.49, 0.01);
+    earL.rotation.z = 0.28;
+    const earLOuter = new THREE.Mesh(sharedConeEarGeo, outerEarMat);
+    const earLInner = new THREE.Mesh(sharedConeEarGeo, innerEarMat);
+    earLInner.scale.set(0.58, 0.65, 0.55);
+    earLInner.position.set(0, -0.01, 0.025);
+    earL.add(earLOuter, earLInner);
+
+    const earR = earL.clone();
+    earR.position.x = 0.115;
+    earR.rotation.z = -0.28;
+    bodyPivot.add(earL, earR);
+
+    // Laço de fita rosa na orelha direita
+    const bowMat = makeMat(0xec4899, 0xdb2777, 0.35);
+    const bow = new THREE.Group();
+    bow.position.set(0.1, 0.48, 0.095);
+    const bowL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.042, 0.024), bowMat);
+    bowL.position.x = -0.036;
+    bowL.rotation.z = 0.22;
+    const bowR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.042, 0.024), bowMat);
+    bowR.position.x = 0.036;
+    bowR.rotation.z = -0.22;
+    const bowCenter = new THREE.Mesh(new THREE.SphereGeometry(0.02, 6, 5), makeMat(0xfef08a, 0xfacc15, 0.5));
+    bow.add(bowL, bowR, bowCenter);
+    bodyPivot.add(bow);
+
+    const star = new THREE.Mesh(sharedSparkleGeo, makeMat(0xfef08a, 0xfacc15, 0.85));
+    bodyPivot.add(star);
 
     return (timeSec, phaseOffset) => {
       const t = timeSec * 2.8 + phaseOffset;
-      balloonGroup.position.y = 0.62 + Math.sin(t) * 0.045;
-      balloonGroup.rotation.z = Math.sin(t * 0.85) * 0.16;
+      earL.rotation.z = 0.28 + Math.sin(t * 2.2) * 0.08;
+      earR.rotation.z = -0.28 - Math.sin(t * 2.2 + 0.5) * 0.08;
+      star.position.set(Math.cos(t) * 0.26, 0.5 + Math.sin(t * 2) * 0.045, Math.sin(t) * 0.22);
+      star.rotation.y = t * 2.5;
     };
   }
 
-  if (spriteType === 'air') {
-    // =========================================================================
-    // SPRITE ENFERMEIRO ! (Level ! — Corredor Hospitalar de Emergência!)
-    // Touca hospitalar branca com cruz vermelha + giroflex de ambulância girando no topo!
-    // =========================================================================
-    const capMat = makeMat(0xf8fafc, 0xe2e8f0, 0.25);
-    const redMat = makeMat(0xef4444, 0xdc2626, 0.45);
-    const darkMat = getCachedPS1Lambert(0x1f2937);
-    const domeMat = new THREE.MeshBasicMaterial({
-      color: 0xff2222,
-      transparent: true,
-      opacity: 0.58,
-    });
-    const coreGlowMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
-
-    // Touca dobrada clássica de enfermeiro(a) na testa
-    const capGroup = new THREE.Group();
-    capGroup.position.set(0, 0.59, 0.02);
-    capGroup.rotation.x = -0.14;
-    const capPlate = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.11, 0.06), capMat);
-    const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.068, 0.015), redMat);
-    crossV.position.set(0, 0, 0.032);
-    const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.026, 0.015), redMat);
-    crossH.position.set(0, 0, 0.032);
-    capGroup.add(capPlate, crossV, crossH);
-    bodyPivot.add(capGroup);
-
-    // Giroflex vermelho de emergência girando atrás/ao lado da touca!
-    const sirenBase = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.078, 0.036, 10), darkMat);
-    sirenBase.position.set(-0.09, 0.595, -0.04);
-    const sirenDome = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.052, 0.058, 0.095, 10),
-      domeMat,
+  // ---------------------------------------------------------------------------
+  // 3) POOL — Boia listrada na cintura + óculos de mergulho + 3 bolhas subindo
+  // ---------------------------------------------------------------------------
+  if (spriteType === 'pool') {
+    const floatie = new THREE.Mesh(
+      sharedFloatieGeo,
+      applyPS1Material(
+        new THREE.MeshLambertMaterial({
+          map: getStripedFloatieTexture(),
+          emissive: 0xf472b6,
+          emissiveIntensity: 0.22,
+        }),
+      ),
     );
-    sirenDome.position.set(-0.09, 0.655, -0.04);
-    const rotorPivot = new THREE.Group();
-    rotorPivot.position.set(-0.09, 0.655, -0.04);
-    const rotorBar = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.055, 0.02), coreGlowMat);
-    rotorPivot.add(rotorBar);
-    bodyPivot.add(sirenBase, sirenDome, rotorPivot);
+    floatie.rotation.x = Math.PI / 2;
+    floatie.position.set(0, 0.21, 0);
+    bodyPivot.add(floatie);
 
-    // Pequena bolsinha de primeiros-socorros na lateral
-    const kit = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.08, 0.055), capMat);
-    kit.position.set(-0.18, 0.17, 0.08);
-    const kitCross = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.015, 0.06), redMat);
-    kitCross.position.copy(kit.position);
-    bodyPivot.add(kit, kitCross);
-
-    return (timeSec, phaseOffset) => {
-      rotorPivot.rotation.y = timeSec * 11.5 + phaseOffset;
-      domeMat.opacity = 0.45 + Math.abs(Math.sin(timeSec * 11.5 + phaseOffset)) * 0.42;
-    };
-  }
-
-  if (spriteType === 'scarecrow') {
-    // =========================================================================
-    // SCARECROW / WHEAT-FIELD SPRITE (Level 94 Motion + Fortnite Earth Sprite!)
-    // Chapéu de palha largo + brotinho verde balançando + lenço vermelho!
-    // =========================================================================
-    const strawMat = makeMat(0xeab308, 0xca8a04, 0.18);
-    const ribbonMat = makeMat(0xdc2626, 0x991b1b, 0.22);
-    const leafMat = makeMat(0x4ade80, 0x22c55e, 0.35);
-
-    // Chapéu de palha largo
-    const hatGroup = new THREE.Group();
-    hatGroup.position.set(0, 0.56, 0);
-    hatGroup.rotation.z = 0.06;
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.34, 0.024, 12), strawMat);
-    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.19, 0.14, 10), strawMat);
-    crown.position.y = 0.075;
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.185, 0.195, 0.036, 10), ribbonMat);
-    band.position.y = 0.025;
-    hatGroup.add(brim, crown, band);
-    bodyPivot.add(hatGroup);
-
-    // Brotinho verde (inspirado no Earth Sprite!) saindo do topo do chapéu
-    const sprout = new THREE.Group();
-    sprout.position.set(0, 0.15, 0);
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.012, 0.09, 5), leafMat);
-    stem.position.y = 0.04;
-    const leafL = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 5), leafMat);
-    leafL.scale.set(1.4, 0.35, 0.8);
-    leafL.position.set(-0.048, 0.088, 0);
-    leafL.rotation.z = 0.35;
-    const leafR = leafL.clone();
-    leafR.position.x = 0.048;
-    leafR.rotation.z = -0.35;
-    sprout.add(stem, leafL, leafR);
-    hatGroup.add(sprout);
-
-    // Lenço vermelho de fazendeiro no pescoço
-    const bandana = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.1, 4), ribbonMat);
-    bandana.rotation.z = Math.PI;
-    bandana.rotation.y = Math.PI / 4;
-    bandana.position.set(0, 0.26, 0.145);
-    bodyPivot.add(bandana);
-
-    return (timeSec, phaseOffset) => {
-      sprout.rotation.z = Math.sin(timeSec * 5.2 + phaseOffset) * 0.24;
-    };
-  }
-
-  if (spriteType === 'light') {
-    // =========================================================================
-    // RETRO CRT LIGHT SPRITE (Level 6 Lights Out Collab!)
-    // Moldura de TV retrô + antenas "orelha de coelho" com pontas brilhantes + estrelas!
-    // =========================================================================
-    const darkMat = getCachedPS1Lambert(0x1e2028);
-    const tipMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
-    const sparkMatA = new THREE.MeshBasicMaterial({ color: 0xfef08a });
-    const sparkMatB = new THREE.MeshBasicMaterial({ color: 0xffffff });
-
-    // Antenas em V de TV retrô no topo da cabeça
-    for (const s of [-1, 1]) {
-      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.01, 0.22, 5), darkMat);
-      rod.position.set(s * 0.07, 0.66, 0);
-      rod.rotation.z = -s * 0.42;
-      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.028, 6, 5), tipMat);
-      orb.position.set(s * 0.115, 0.755, 0);
-      bodyPivot.add(rod, orb);
+    // Óculos de mergulho na testa
+    const goggleMat = makeMat(0xfacc15, 0xeab308, 0.28);
+    const lensMat = applyPS1Material(
+      new THREE.MeshLambertMaterial({
+        color: 0x38bdf8,
+        emissive: 0x7dd3fc,
+        emissiveIntensity: 0.45,
+        transparent: true,
+        opacity: 0.78,
+      }),
+    );
+    for (const side of [-1, 1]) {
+      const ring = new THREE.Mesh(sharedGoggleRingGeo, goggleMat);
+      ring.position.set(side * 0.068, 0.455, 0.132);
+      ring.rotation.set(-0.35, side * 0.22, 0);
+      const lens = new THREE.Mesh(new THREE.CircleGeometry(0.044, 8), lensMat);
+      lens.position.set(side * 0.068, 0.455, 0.136);
+      lens.rotation.set(-0.35, side * 0.22, 0);
+      bodyPivot.add(ring, lens);
     }
 
-    // Moldura fina de tela CRT ao redor do rosto luminoso
-    const tvTop = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.025, 0.03), darkMat);
-    tvTop.position.set(0, 0.515, 0.142);
-    const tvBot = tvTop.clone();
-    tvBot.position.y = 0.315;
-    const tvL = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.22, 0.03), darkMat);
-    tvL.position.set(-0.155, 0.415, 0.142);
-    const tvR = tvL.clone();
-    tvR.position.x = 0.155;
-    bodyPivot.add(tvTop, tvBot, tvL, tvR);
-
-    // 5 estrelinhas brilhantes orbitando o topo
-    const orbitGroup = new THREE.Group();
-    orbitGroup.position.set(0, 0.62, 0);
-    bodyPivot.add(orbitGroup);
-    const sparks: Array<{ mesh: THREE.Mesh; bx: number; by: number; bz: number; ph: number }> = [];
-    for (let i = 0; i < 5; i++) {
-      const ang = (i / 5) * Math.PI * 2;
-      const m = new THREE.Mesh(sharedSparkleGeo, i % 2 === 0 ? sparkMatA : sparkMatB);
-      orbitGroup.add(m);
-      sparks.push({
-        mesh: m,
-        bx: Math.cos(ang) * 0.24,
-        by: 0.04 + (i % 2) * 0.07,
-        bz: Math.sin(ang) * 0.16,
-        ph: i * 1.25,
-      });
+    const bubbleMat = applyPS1Material(
+      new THREE.MeshLambertMaterial({
+        color: 0xe0f2fe,
+        emissive: 0x38bdf8,
+        emissiveIntensity: 0.45,
+        transparent: true,
+        opacity: 0.75,
+      }),
+    );
+    const bubbles: THREE.Mesh[] = [];
+    for (let i = 0; i < 3; i++) {
+      const b = new THREE.Mesh(sharedBubbleGeo, bubbleMat);
+      bodyPivot.add(b);
+      bubbles.push(b);
     }
 
     return (timeSec, phaseOffset) => {
-      orbitGroup.rotation.y = timeSec * 1.6 + phaseOffset;
-      for (let i = 0; i < sparks.length; i++) {
-        const sp = sparks[i];
-        const tw = 0.65 + Math.abs(Math.sin(timeSec * 4.5 + sp.ph)) * 0.65;
-        sp.mesh.position.set(sp.bx, sp.by + Math.sin(timeSec * 3.0 + sp.ph) * 0.04, sp.bz);
-        sp.mesh.scale.set(0.65 * tw, 1.3 * tw, 0.65 * tw);
-        sp.mesh.rotation.y = timeSec * 3.0 + sp.ph;
+      floatie.rotation.z = Math.sin(timeSec * 3.0 + phaseOffset) * 0.14;
+      for (let i = 0; i < bubbles.length; i++) {
+        const cyc = (timeSec * 0.8 + i * 0.33 + phaseOffset * 0.2) % 1;
+        const a = timeSec * 1.8 + i * 2.1;
+        bubbles[i].position.set(Math.cos(a) * 0.23, 0.28 + cyc * 0.42, Math.sin(a) * 0.2);
+        const s = 0.5 + Math.sin(cyc * Math.PI) * 0.75;
+        bubbles[i].scale.setScalar(s);
       }
     };
   }
 
-  // =========================================================================
-  // SPRITE PORTEIRO 188 (Level 188 — Pátio do Hotel de 1000 Janelas!)
-  // Quepe bordô de mensageiro de hotel + botões dourados + ombreiras + CHAVE-MESTRA 188!
-  // =========================================================================
-  const burgundyMat = makeMat(0x881337, 0x4c0519, 0.22);
-  const goldMat = makeMat(0xfacc15, 0xeab308, 0.45);
-  const darkMat = getCachedPS1Lambert(0x18181b);
-  const tagMat = makeMat(0x0f766e, 0x14b8a6, 0.25);
+  // ---------------------------------------------------------------------------
+  // 4) FUN — Chapéu cônico de festa + balão vermelho balançando + gravatinha
+  // ---------------------------------------------------------------------------
+  if (spriteType === 'fun') {
+    const hatGroup = new THREE.Group();
+    hatGroup.position.set(0, 0.5, 0);
+    hatGroup.rotation.z = -0.14;
+    const cone = new THREE.Mesh(
+      new THREE.ConeGeometry(0.105, 0.21, 8),
+      makeMat(0xec4899, 0xdb2777, 0.35),
+    );
+    cone.position.y = 0.095;
+    const pompom = new THREE.Mesh(
+      new THREE.SphereGeometry(0.036, 6, 5),
+      makeMat(0xfef08a, 0xfacc15, 0.6),
+    );
+    pompom.position.y = 0.205;
+    hatGroup.add(cone, pompom);
+    bodyPivot.add(hatGroup);
 
-  // Quepe pillbox bordô de porteiro inclinado com faixa dourada!
-  const hatGroup = new THREE.Group();
-  hatGroup.position.set(0.04, 0.615, 0.01);
-  hatGroup.rotation.z = -0.18;
-  const pillbox = new THREE.Mesh(new THREE.CylinderGeometry(0.118, 0.128, 0.11, 12), burgundyMat);
-  const goldTrim = new THREE.Mesh(new THREE.CylinderGeometry(0.129, 0.132, 0.024, 12), goldMat);
-  goldTrim.position.y = -0.04;
-  const topBtn = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 5), goldMat);
-  topBtn.position.y = 0.06;
-  hatGroup.add(pillbox, goldTrim, topBtn);
-  bodyPivot.add(hatGroup);
+    // Balão vermelho flutuando preso por um fio
+    const balloonPivot = new THREE.Group();
+    balloonPivot.position.set(0.21, 0.28, 0.02);
+    const stringMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.005, 0.005, 0.34, 4),
+      getCachedPS1Lambert(0xf8fafc),
+    );
+    stringMesh.position.y = 0.17;
+    const balloon = new THREE.Mesh(
+      new THREE.SphereGeometry(0.095, 8, 7),
+      makeMat(0xef4444, 0xdc2626, 0.4),
+    );
+    balloon.scale.set(0.92, 1.18, 0.92);
+    balloon.position.y = 0.39;
+    balloonPivot.add(stringMesh, balloon);
+    bodyPivot.add(balloonPivot);
 
-  // Ombreiras douradas + fileira dupla de 6 botões dourados no paletó!
-  for (const s of [-1, 1]) {
-    const ep = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.026, 0.14), goldMat);
-    ep.position.set(s * 0.165, 0.35, 0);
-    bodyPivot.add(ep);
-    for (let r = 0; r < 3; r++) {
-      const btn = new THREE.Mesh(new THREE.SphereGeometry(0.016, 6, 5), goldMat);
-      btn.position.set(s * 0.068, 0.31 - r * 0.048, 0.145);
-      bodyPivot.add(btn);
-    }
+    return (timeSec, phaseOffset) => {
+      const t = timeSec * 3.4 + phaseOffset;
+      balloonPivot.rotation.z = -0.15 + Math.sin(t) * 0.22;
+      balloonPivot.rotation.x = Math.cos(t * 0.7) * 0.15;
+      hatGroup.rotation.z = -0.14 + Math.sin(t * 1.4) * 0.06;
+    };
   }
 
-  // Cinto preto fino com fivela dourada
-  const belt = new THREE.Mesh(sharedBandGeo, darkMat);
-  belt.position.set(0, 0.175, 0);
-  bodyPivot.add(belt);
+  // ---------------------------------------------------------------------------
+  // 5) RUN — Quepe clínico + giroflex de emergência girando + asinhas turbo
+  // ---------------------------------------------------------------------------
+  if (spriteType === 'run') {
+    const beaconBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.08, 0.095, 0.04, 8),
+      getCachedPS1Lambert(0xf8fafc),
+    );
+    beaconBase.position.set(0, 0.515, 0);
+    const beaconDome = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.058, 0.068, 0.085, 8),
+      makeMat(0xef4444, 0xff2222, 0.85),
+    );
+    beaconDome.position.set(0, 0.57, 0);
+    const spinner = new THREE.Mesh(
+      new THREE.BoxGeometry(0.1, 0.045, 0.028),
+      makeMat(0xffffff, 0xffffff, 0.95),
+    );
+    spinner.position.set(0, 0.57, 0);
+    bodyPivot.add(beaconBase, beaconDome, spinner);
 
-  // CHAVE-MESTRA DOURADA 188 com tag clássica de hotel balançando na mãozinha direita!
-  const keyPivot = new THREE.Group();
-  keyPivot.position.set(0.245, 0.25, 0.06);
-  const keyRing = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.011, 5, 10), goldMat);
-  const keyShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.14, 6), goldMat);
-  keyShaft.position.y = -0.095;
-  const keyTooth1 = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.016, 0.014), goldMat);
-  keyTooth1.position.set(0.02, -0.14, 0);
-  const keyTooth2 = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.016, 0.014), goldMat);
-  keyTooth2.position.set(0.016, -0.115, 0);
-  const fobTag = new THREE.Mesh(new THREE.OctahedronGeometry(0.048, 0), tagMat);
-  fobTag.scale.set(0.75, 1.25, 0.25);
-  fobTag.position.set(-0.042, -0.05, 0.01);
-  fobTag.rotation.z = 0.25;
-  keyPivot.add(keyRing, keyShaft, keyTooth1, keyTooth2, fobTag);
-  bodyPivot.add(keyPivot);
+    // Asinhas brancas nas laterais (boost de corrida!)
+    const wingMat = makeMat(0xffffff, 0xfecaca, 0.42);
+    const wingGeo = new THREE.BoxGeometry(0.13, 0.07, 0.025);
+    const wingL = new THREE.Mesh(wingGeo, wingMat);
+    wingL.position.set(-0.24, 0.34, -0.05);
+    const wingR = new THREE.Mesh(wingGeo, wingMat);
+    wingR.position.set(0.24, 0.34, -0.05);
+    bodyPivot.add(wingL, wingR);
 
-  // 3 brilhos dourados discretos de raridade mítica ao redor do quepe
-  const sparkMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
-  const sparkles: THREE.Mesh[] = [];
+    return (timeSec, phaseOffset) => {
+      spinner.rotation.y = timeSec * 12 + phaseOffset;
+      const flap = Math.sin(timeSec * 14 + phaseOffset) * 0.45;
+      wingL.rotation.z = 0.25 + flap;
+      wingR.rotation.z = -0.25 - flap;
+      beaconDome.scale.setScalar(1 + Math.sin(timeSec * 12 + phaseOffset) * 0.06);
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // 6) MOTION — Chapéu de palha com broto verde + nuvem stop-motion orbitando
+  // ---------------------------------------------------------------------------
+  if (spriteType === 'motion') {
+    const hatBrim = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.23, 0.24, 0.02, 10),
+      makeMat(0xfde047, 0xca8a04, 0.22),
+    );
+    hatBrim.position.set(0, 0.495, 0);
+    const hatCrown = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.13, 0.15, 0.1, 8),
+      makeMat(0xeab308, 0xca8a04, 0.2),
+    );
+    hatCrown.position.set(0, 0.545, 0);
+    bodyPivot.add(hatBrim, hatCrown);
+
+    // Broto verde no topo do chapéu
+    const sproutPivot = new THREE.Group();
+    sproutPivot.position.set(0, 0.595, 0);
+    const stem = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.012, 0.015, 0.1, 5),
+      makeMat(0x22c55e, 0x16a34a, 0.35),
+    );
+    stem.position.y = 0.05;
+    const leafGeo = new THREE.SphereGeometry(0.042, 6, 5);
+    const leafL = new THREE.Mesh(leafGeo, makeMat(0x84cc16, 0x4d7c0f, 0.4));
+    leafL.scale.set(1.4, 0.5, 0.8);
+    leafL.position.set(-0.05, 0.1, 0);
+    leafL.rotation.z = 0.35;
+    const leafR = leafL.clone();
+    leafR.position.x = 0.05;
+    leafR.rotation.z = -0.35;
+    sproutPivot.add(stem, leafL, leafR);
+    bodyPivot.add(sproutPivot);
+
+    // Nuvem de massinha orbitando
+    const cloud = new THREE.Group();
+    const cloudMat = makeMat(0xffffff, 0xe0f2fe, 0.38);
+    const c1 = new THREE.Mesh(new THREE.SphereGeometry(0.052, 6, 5), cloudMat);
+    const c2 = new THREE.Mesh(new THREE.SphereGeometry(0.038, 6, 5), cloudMat);
+    c2.position.set(0.045, -0.008, 0);
+    const c3 = c2.clone();
+    c3.position.x = -0.045;
+    cloud.add(c1, c2, c3);
+    bodyPivot.add(cloud);
+
+    return (timeSec, phaseOffset) => {
+      const t = timeSec * 2.4 + phaseOffset;
+      sproutPivot.rotation.z = Math.sin(t * 2.6) * 0.2;
+      cloud.position.set(Math.cos(t) * 0.3, 0.55 + Math.sin(t * 2) * 0.04, Math.sin(t) * 0.24);
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // 7) ARCADE — Faixa/visor neon na testa (deixando o rosto Fortnite visível!) + antenas-joystick
+  // ---------------------------------------------------------------------------
+  if (spriteType === 'arcade') {
+    const visor = new THREE.Mesh(
+      new THREE.BoxGeometry(0.24, 0.045, 0.04),
+      makeMat(0x22d3ee, 0x06b6d4, 0.72),
+    );
+    visor.position.set(0, 0.455, 0.138);
+    visor.rotation.x = -0.32;
+    bodyPivot.add(visor);
+
+    const antPivotL = new THREE.Group();
+    antPivotL.position.set(-0.095, 0.495, 0);
+    const stickGeo = new THREE.CylinderGeometry(0.012, 0.014, 0.125, 5);
+    const ballGeo = new THREE.SphereGeometry(0.038, 7, 6);
+    const stickL = new THREE.Mesh(stickGeo, getCachedPS1Lambert(0xe2e8f0));
+    stickL.position.y = 0.062;
+    const ballL = new THREE.Mesh(ballGeo, makeMat(0xec4899, 0xd946ef, 0.85));
+    ballL.position.y = 0.135;
+    antPivotL.add(stickL, ballL);
+
+    const antPivotR = new THREE.Group();
+    antPivotR.position.set(0.095, 0.495, 0);
+    const stickR = new THREE.Mesh(stickGeo, getCachedPS1Lambert(0xe2e8f0));
+    stickR.position.y = 0.062;
+    const ballR = new THREE.Mesh(ballGeo, makeMat(0x22d3ee, 0x06b6d4, 0.85));
+    ballR.position.y = 0.135;
+    antPivotR.add(stickR, ballR);
+    bodyPivot.add(antPivotL, antPivotR);
+
+    return (timeSec, phaseOffset) => {
+      const t = timeSec * 5.2 + phaseOffset;
+      antPivotL.rotation.z = 0.24 + Math.sin(t) * 0.22;
+      antPivotR.rotation.z = -0.24 - Math.cos(t) * 0.22;
+      visor.scale.x = 1 + Math.sin(t * 2) * 0.03;
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // 8) WINDOW — Janela 3D iluminada nas costas + chave dourada flutuando
+  // ---------------------------------------------------------------------------
+  if (spriteType === 'window') {
+    const winGroup = new THREE.Group();
+    winGroup.position.set(0, 0.3, -0.172);
+    const frame = new THREE.Mesh(
+      new THREE.BoxGeometry(0.24, 0.27, 0.032),
+      getCachedPS1Lambert(0x334155),
+    );
+    const glass = new THREE.Mesh(
+      new THREE.BoxGeometry(0.19, 0.22, 0.038),
+      makeMat(0xfef9c3, 0xfef08a, 0.82),
+    );
+    const barV = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.23, 0.044), getCachedPS1Lambert(0x1e293b));
+    const barH = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.02, 0.044), getCachedPS1Lambert(0x1e293b));
+    winGroup.add(frame, glass, barV, barH);
+    bodyPivot.add(winGroup);
+
+    const keyGroup = new THREE.Group();
+    keyGroup.position.set(0, 0.62, 0);
+    const goldMat = makeMat(0xfacc15, 0xfde047, 0.7);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.048, 0.014, 5, 8), goldMat);
+    ring.position.x = -0.055;
+    const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.02, 0.016), goldMat);
+    shaft.position.x = 0.038;
+    const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.04, 0.016), goldMat);
+    tooth.position.set(0.08, -0.022, 0);
+    keyGroup.add(ring, shaft, tooth);
+    bodyPivot.add(keyGroup);
+
+    return (timeSec, phaseOffset) => {
+      const t = timeSec * 2.8 + phaseOffset;
+      keyGroup.position.y = 0.62 + Math.sin(t * 1.4) * 0.032;
+      keyGroup.rotation.y = t * 1.8;
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // 9) OFFICE — Mini monitor CRT retrô na cabeça + gravatinha corporativa
+  // ---------------------------------------------------------------------------
+  if (spriteType === 'office') {
+    const crt = new THREE.Group();
+    crt.position.set(0, 0.57, 0);
+    const shell = new THREE.Mesh(
+      new THREE.BoxGeometry(0.21, 0.15, 0.16),
+      getCachedPS1Lambert(0xd6d3d1),
+    );
+    const screen = new THREE.Mesh(
+      new THREE.BoxGeometry(0.16, 0.1, 0.014),
+      makeMat(0x22c55e, 0x4ade80, 0.75),
+    );
+    screen.position.set(0, 0.004, 0.08);
+    crt.add(shell, screen);
+    bodyPivot.add(crt);
+
+    const tie = new THREE.Mesh(
+      new THREE.ConeGeometry(0.036, 0.11, 4),
+      makeMat(0x16a34a, 0x22c55e, 0.32),
+    );
+    tie.rotation.x = Math.PI;
+    tie.position.set(0, 0.18, 0.186);
+    bodyPivot.add(tie);
+
+    return (timeSec, phaseOffset) => {
+      crt.rotation.y = Math.sin(timeSec * 2.1 + phaseOffset) * 0.18;
+      screen.scale.y = 0.96 + Math.sin(timeSec * 16 + phaseOffset) * 0.04;
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // 10) HOTEL — Quepe de mensageiro vinho & ouro + monóculo + sininho flutuante
+  // ---------------------------------------------------------------------------
+  if (spriteType === 'hotel') {
+    const cap = new THREE.Group();
+    cap.position.set(0, 0.525, 0);
+    cap.rotation.z = 0.12;
+    const cyl = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.105, 0.115, 0.095, 10),
+      makeMat(0x9f1239, 0x881337, 0.25),
+    );
+    const goldBand = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.118, 0.118, 0.022, 10),
+      makeMat(0xfacc15, 0xf59e0b, 0.55),
+    );
+    goldBand.position.y = -0.035;
+    cap.add(cyl, goldBand);
+    bodyPivot.add(cap);
+
+    const monocle = new THREE.Mesh(
+      sharedGoggleRingGeo,
+      makeMat(0xfde047, 0xf59e0b, 0.65),
+    );
+    monocle.position.set(0.078, 0.335, 0.172);
+    monocle.rotation.y = 0.32;
+    bodyPivot.add(monocle);
+
+    // Sininho de recepção dourado orbitando
+    const bell = new THREE.Group();
+    const bellDome = new THREE.Mesh(
+      new THREE.SphereGeometry(0.054, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.55),
+      makeMat(0xf59e0b, 0xfacc15, 0.65),
+    );
+    const bellBtn = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.014, 0.014, 0.022, 6),
+      makeMat(0xfef08a, 0xfacc15, 0.8),
+    );
+    bellBtn.position.y = 0.056;
+    bell.add(bellDome, bellBtn);
+    bodyPivot.add(bell);
+
+    return (timeSec, phaseOffset) => {
+      const t = timeSec * 2.6 + phaseOffset;
+      bell.position.set(Math.cos(t) * 0.28, 0.45 + Math.sin(t * 2.2) * 0.04, Math.sin(t) * 0.22);
+      bell.rotation.y = t * 1.5;
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // 11) METRO — Semáforo urbano ciclando (R/Y/G) no topo + fones de ouvido
+  // ---------------------------------------------------------------------------
+  if (spriteType === 'metro') {
+    const housing = new THREE.Mesh(
+      new THREE.BoxGeometry(0.1, 0.22, 0.085),
+      getCachedPS1Lambert(0x0f172a),
+    );
+    housing.position.set(0, 0.62, 0);
+    const pole = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.016, 0.016, 0.07, 6),
+      getCachedPS1Lambert(0x475569),
+    );
+    pole.position.set(0, 0.505, 0);
+    bodyPivot.add(housing, pole);
+
+    const lightGeo = new THREE.SphereGeometry(0.024, 6, 5);
+    const redMat = makeMat(0xef4444, 0xef4444, 0.2);
+    const yelMat = makeMat(0xfacc15, 0xfacc15, 0.2);
+    const grnMat = makeMat(0x22c55e, 0x22c55e, 0.9);
+    const redL = new THREE.Mesh(lightGeo, redMat);
+    redL.position.set(0, 0.68, 0.042);
+    const yelL = new THREE.Mesh(lightGeo, yelMat);
+    yelL.position.set(0, 0.62, 0.042);
+    const grnL = new THREE.Mesh(lightGeo, grnMat);
+    grnL.position.set(0, 0.56, 0.042);
+    bodyPivot.add(redL, yelL, grnL);
+
+    // Fones urbanos nas laterais
+    const cupGeo = new THREE.CylinderGeometry(0.052, 0.052, 0.038, 8);
+    const cupMat = makeMat(0x3b82f6, 0x60a5fa, 0.4);
+    const cupL = new THREE.Mesh(cupGeo, cupMat);
+    cupL.rotation.z = Math.PI / 2;
+    cupL.position.set(-0.21, 0.34, 0);
+    const cupR = cupL.clone();
+    cupR.position.x = 0.21;
+    bodyPivot.add(cupL, cupR);
+
+    return (timeSec, phaseOffset) => {
+      const stage = Math.floor((timeSec * 0.9 + phaseOffset) % 3);
+      redMat.emissiveIntensity = stage === 0 ? 1.0 : 0.12;
+      yelMat.emissiveIntensity = stage === 1 ? 1.0 : 0.12;
+      grnMat.emissiveIntensity = stage === 2 ? 1.0 : 0.12;
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // 12) ABYSS — Colar de escafandro de bronze + antena bioluminescente de peixe
+  // ---------------------------------------------------------------------------
+  if (spriteType === 'abyss') {
+    const collar = new THREE.Mesh(
+      new THREE.TorusGeometry(0.165, 0.028, 6, 12),
+      makeMat(0xb45309, 0x78350f, 0.25),
+    );
+    collar.rotation.x = Math.PI / 2;
+    collar.position.set(0, 0.455, 0);
+    bodyPivot.add(collar);
+
+    const lurePivot = new THREE.Group();
+    lurePivot.position.set(0, 0.515, 0.03);
+    const stalk1 = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.01, 0.014, 0.16, 5),
+      getCachedPS1Lambert(0x0f172a),
+    );
+    stalk1.position.set(0, 0.075, 0.04);
+    stalk1.rotation.x = 0.48;
+    const stalk2 = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.008, 0.01, 0.14, 5),
+      getCachedPS1Lambert(0x0f172a),
+    );
+    stalk2.position.set(0, 0.11, 0.14);
+    stalk2.rotation.x = 1.65;
+    const bulbMat = makeMat(0x67e8f9, 0x22d3ee, 1.0);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.044, 7, 6), bulbMat);
+    bulb.position.set(0, 0.07, 0.21);
+    lurePivot.add(stalk1, stalk2, bulb);
+    bodyPivot.add(lurePivot);
+
+    return (timeSec, phaseOffset) => {
+      const t = timeSec * 3.0 + phaseOffset;
+      lurePivot.rotation.z = Math.sin(t) * 0.24;
+      lurePivot.rotation.x = Math.cos(t * 1.3) * 0.12;
+      bulbMat.emissiveIntensity = 0.75 + Math.sin(t * 3.5) * 0.3;
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // 14) SUBURB (Nível 9) — Auréola dourada de vigília + par de asinhas + lanterninha
+  // ---------------------------------------------------------------------------
+  if (spriteType === 'suburb') {
+    const halo = new THREE.Mesh(sharedHaloGeo, makeMat(0xfde68a, 0xf59e0b, 0.92));
+    halo.rotation.x = Math.PI / 2;
+    halo.position.set(0, 0.59, 0);
+    bodyPivot.add(halo);
+
+    const wingMat = makeMat(0xf1f5f9, 0x94a3b8, 0.35);
+    const wingGeo = new THREE.BoxGeometry(0.16, 0.075, 0.024);
+    const wingL = new THREE.Mesh(wingGeo, wingMat);
+    wingL.position.set(-0.22, 0.32, -0.15);
+    wingL.rotation.set(0, 0.35, 0.28);
+    const wingR = new THREE.Mesh(wingGeo, wingMat);
+    wingR.position.set(0.22, 0.32, -0.15);
+    wingR.rotation.set(0, -0.35, -0.28);
+    bodyPivot.add(wingL, wingR);
+
+    const lantern = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.05, 0),
+      makeMat(0xfcd34d, 0xf59e0b, 0.95),
+    );
+    lantern.position.set(0.23, 0.22, 0.14);
+    bodyPivot.add(lantern);
+
+    return (timeSec, phaseOffset) => {
+      const t = timeSec * 2.5 + phaseOffset;
+      halo.position.y = 0.59 + Math.sin(t) * 0.022;
+      wingL.rotation.z = 0.28 + Math.sin(t * 2.2) * 0.18;
+      wingR.rotation.z = -0.28 - Math.sin(t * 2.2) * 0.18;
+      lantern.position.y = 0.22 + Math.sin(t * 1.6) * 0.026;
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // 15) MALL (Nível 33) — Corneta de gramofone sépia no topo + fotos orbitando
+  // ---------------------------------------------------------------------------
+  if (spriteType === 'mall') {
+    const brassMat = makeMat(0xc9a35d, 0x92400e, 0.38);
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.025, 0.12, 7), brassMat);
+    stem.position.set(0, 0.505, -0.02);
+    const horn = new THREE.Mesh(new THREE.ConeGeometry(0.125, 0.19, 10, 1, true), brassMat);
+    horn.position.set(0, 0.6, 0.045);
+    horn.rotation.x = -1.1;
+    bodyPivot.add(stem, horn);
+
+    const cards: THREE.Mesh[] = [];
+    const cardMat = makeMat(0xf3e5c8, 0xd6b68c, 0.55);
+    for (let i = 0; i < 3; i++) {
+      const card = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.075, 0.01), cardMat);
+      bodyPivot.add(card);
+      cards.push(card);
+    }
+
+    return (timeSec, phaseOffset) => {
+      const t = timeSec * 1.7 + phaseOffset;
+      horn.rotation.z = Math.sin(t * 1.4) * 0.12;
+      for (let i = 0; i < cards.length; i++) {
+        const a = t + (i * Math.PI * 2) / 3;
+        cards[i].position.set(Math.cos(a) * 0.28, 0.36 + Math.sin(t * 2 + i) * 0.045, Math.sin(a) * 0.24);
+        cards[i].rotation.y = -a + Math.PI / 2;
+      }
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // 16) SUNROOM (Nível 150) — Coroa de pétalas de girassol giratória + pólen brilhante
+  // ---------------------------------------------------------------------------
+  if (spriteType === 'sunroom') {
+    const crown = new THREE.Group();
+    crown.position.set(0, 0.49, 0);
+    const petalMat = makeMat(0xfde047, 0xeab308, 0.85);
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      const p = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.1, 5), petalMat);
+      p.position.set(Math.cos(a) * 0.155, 0.02, Math.sin(a) * 0.155);
+      p.rotation.set(0, -a, -Math.PI / 3);
+      crown.add(p);
+    }
+    const core = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.11, 0.13, 0.04, 10),
+      getCachedPS1Lambert(0x5c2b0e),
+    );
+    crown.add(core);
+    bodyPivot.add(crown);
+
+    return (timeSec, phaseOffset) => {
+      const t = timeSec * 2.1 + phaseOffset;
+      crown.rotation.y = t * 0.9;
+      crown.position.y = 0.49 + Math.sin(t * 1.8) * 0.018;
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // 13) END — Coroa orbitante de 3 disquetes esmeralda + auréola dourada mítica
+  // ---------------------------------------------------------------------------
+  const halo = new THREE.Mesh(sharedHaloGeo, makeMat(0xfde047, 0xfacc15, 0.85));
+  halo.rotation.x = Math.PI / 2;
+  halo.position.set(0, 0.6, 0);
+  bodyPivot.add(halo);
+
+  const floppies: THREE.Mesh[] = [];
+  const floppyMat = makeMat(0x34d399, 0x10b981, 0.82);
   for (let i = 0; i < 3; i++) {
-    const sm = new THREE.Mesh(sharedSparkleGeo, sparkMat);
-    sm.scale.setScalar(0.65);
-    bodyPivot.add(sm);
-    sparkles.push(sm);
+    const f = new THREE.Mesh(sharedSmallBoxGeo, floppyMat);
+    bodyPivot.add(f);
+    floppies.push(f);
   }
 
   return (timeSec, phaseOffset) => {
-    keyPivot.rotation.z = 0.18 + Math.sin(timeSec * 4.2 + phaseOffset) * 0.28;
-    keyPivot.rotation.x = Math.cos(timeSec * 3.1 + phaseOffset) * 0.16;
-    for (let i = 0; i < sparkles.length; i++) {
-      const a = timeSec * 1.5 + i * ((Math.PI * 2) / 3) + phaseOffset;
-      sparkles[i].position.set(
-        Math.cos(a) * 0.24,
-        0.62 + Math.sin(timeSec * 3.2 + i * 2) * 0.05,
-        Math.sin(a) * 0.18,
-      );
-      sparkles[i].rotation.y = timeSec * 3;
+    const t = timeSec * 2.2 + phaseOffset;
+    halo.position.y = 0.6 + Math.sin(t * 1.8) * 0.025;
+    halo.rotation.z = t * 1.4;
+    for (let i = 0; i < floppies.length; i++) {
+      const a = t * 1.6 + (i * Math.PI * 2) / 3;
+      floppies[i].position.set(Math.cos(a) * 0.28, 0.38 + Math.sin(t * 2 + i) * 0.05, Math.sin(a) * 0.24);
+      floppies[i].rotation.y = -a + Math.PI / 2;
     }
   };
 }

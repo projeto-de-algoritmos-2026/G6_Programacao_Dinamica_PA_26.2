@@ -9,6 +9,12 @@ import {
   stylizePS1Model,
 } from './assetCache.js';
 import type { EntityDeathContext, EntityRig } from './entityRigs.js';
+import {
+  createGLBEntityRig,
+  crossfadeAction,
+  ensureActionAlive,
+  isAggressiveEntityState,
+} from './entityRigHelpers.js';
 import { captureBoneRests, type BoneRest } from './entitySkeletalRigs.js';
 
 let cachedPartygoerCalmTex: THREE.CanvasTexture | null = null;
@@ -169,11 +175,15 @@ export function createWatcherRig(): EntityRig {
     root,
     deathDuration: 2.7,
     update(dtSec, timeSec, state, _speed, distToPlayer = 99) {
-      const chasing = state === 'chase';
+      const chasing = isAggressiveEntityState(state);
+      const isWindup = state === 'windup';
+      const isAttack = state === 'attack' || state === 'lunge';
+      const isStalk = state === 'stalk';
+      const isFlee = state === 'flee';
       const stunned = state === 'stunned';
       chaseBlend = THREE.MathUtils.lerp(chaseBlend, chasing ? 1 : 0, Math.min(1, dtSec * 6));
       const closeness = Math.max(0, 1 - distToPlayer / 10);
-      const fps = stunned ? 4 : THREE.MathUtils.lerp(11, 22, chaseBlend);
+      const fps = stunned ? 4 : isAttack ? 28 : isWindup ? 24 : THREE.MathUtils.lerp(11, 22, chaseBlend);
 
       const curW = (baseSheet.image as HTMLCanvasElement | undefined)?.width ?? 0;
       const sheetJustLoaded = curW > 4 && curW !== lastCanvasWidth;
@@ -191,17 +201,30 @@ export function createWatcherRig(): EntityRig {
 
         const spread = stunned
           ? 1.58
-          : THREE.MathUtils.lerp(1.0, 1.3 - closeness * 0.44, chaseBlend);
-        const orbitMul = stunned ? 2.6 : 1.0 + chaseBlend * 1.15;
+          : isWindup
+            ? 0.68
+            : isAttack
+              ? 1.38
+              : isFlee
+                ? 1.44
+                : isStalk
+                  ? 0.84
+                  : THREE.MathUtils.lerp(1.0, 1.3 - closeness * 0.44, chaseBlend);
+        const orbitMul = stunned ? 2.6 : isWindup ? 2.8 : isAttack ? 2.2 : 1.0 + chaseBlend * 1.15;
         const ox = e.isCenter
-          ? Math.sin(timeSec * 2.2) * 0.05
+          ? Math.sin(timeSec * (isWindup ? 22 : 2.2)) * (isWindup ? 0.12 : 0.05)
           : Math.cos(timeSec * e.orbitSpeed * orbitMul + e.phase) * e.orbitRadius * (1 + chaseBlend * 0.55);
         const oz = e.isCenter
-          ? 0
-          : Math.sin(timeSec * e.orbitSpeed * orbitMul + e.phase) * e.orbitRadius * (1 + chaseBlend * 0.55);
+          ? isAttack
+            ? 0.45
+            : 0
+          : Math.sin(timeSec * e.orbitSpeed * orbitMul + e.phase) * e.orbitRadius * (1 + chaseBlend * 0.55) +
+            (isAttack ? 0.25 : 0);
         const bob = Math.sin(timeSec * (1.8 + chaseBlend * 3.0) + e.phase) * (0.14 + chaseBlend * 0.06);
         const jitterX =
-          chasing && Math.sin(timeSec * 43 + idx * 5) > 0.82 ? (Math.random() - 0.5) * 0.24 : 0;
+          (isWindup || (chasing && Math.sin(timeSec * 43 + idx * 5) > 0.82))
+            ? (Math.random() - 0.5) * (isWindup ? 0.3 : 0.24)
+            : 0;
 
         e.sprite.position.set(
           e.basePos.x * spread + ox + jitterX,
@@ -210,15 +233,19 @@ export function createWatcherRig(): EntityRig {
         );
 
         const blinkWave = Math.sin(timeSec * (chasing ? 3.4 : 1.65) - idx * 0.55);
-        const blinkSquash = !e.isCenter && blinkWave > 0.95 ? 0.16 : 1.0;
+        const blinkSquash = !e.isCenter && !isAttack && blinkWave > 0.95 ? 0.16 : 1.0;
 
         const baseSz =
           e.baseScale *
           (stunned
             ? 0.62
-            : 1.0 + chaseBlend * (0.18 + closeness * 0.26 + Math.sin(timeSec * 12 + idx) * 0.09));
+            : isAttack
+              ? 1.42 + Math.sin(timeSec * 24 + idx) * 0.14
+              : isWindup
+                ? 1.24 + Math.sin(timeSec * 36 + idx) * 0.12
+                : 1.0 + chaseBlend * (0.18 + closeness * 0.26 + Math.sin(timeSec * 12 + idx) * 0.09));
         e.sprite.scale.set(baseSz, baseSz * blinkSquash, 1);
-        e.mat.opacity = stunned ? 0.45 + Math.sin(timeSec * 25 + idx) * 0.25 : e.isCenter ? 1.0 : 0.92;
+        e.mat.opacity = stunned ? 0.45 + Math.sin(timeSec * 25 + idx) * 0.25 : isFlee ? 0.62 : e.isCenter ? 1.0 : 0.92;
       });
     },
     updateDeath(_dtSec, timeSec, ctx: EntityDeathContext) {
@@ -374,7 +401,7 @@ function createSketchfabMonsterRig(
   return {
     root,
     update(dtSec, timeSec, state) {
-      const chasing = state === 'chase';
+      const chasing = isAggressiveEntityState(state);
       if (state === 'stunned') {
         pivot.rotation.z = Math.sin(timeSec * 36) * 0.22;
         return;
@@ -382,16 +409,14 @@ function createSketchfabMonsterRig(
 
       if (mixer && idleAct && chaseAct) {
         const next: 'idle' | 'chase' = chasing ? 'chase' : 'idle';
+        const ts = chasing ? 1.38 : 0.92;
         if (next !== active) {
           const prevA = active === 'idle' ? idleAct : chaseAct;
           const nextA = next === 'idle' ? idleAct : chaseAct;
           active = next;
-          if (prevA !== nextA) {
-            nextA.reset().setEffectiveTimeScale(chasing ? 1.35 : 0.9).play();
-            prevA.crossFadeTo(nextA, 0.16, false);
-          } else {
-            nextA.setEffectiveTimeScale(chasing ? 1.45 : 0.85);
-          }
+          crossfadeAction(prevA, nextA, 0.16, ts);
+        } else {
+          ensureActionAlive(active === 'idle' ? idleAct : chaseAct, ts);
         }
         mixer.update(dtSec);
         pivot.rotation.z = chasing ? Math.sin(timeSec * 14) * 0.055 : 0;
@@ -472,28 +497,45 @@ export function createBacteriaRig(): EntityRig {
         });
         return;
       }
-      const chasing = state === 'chase';
+      const chasing = isAggressiveEntityState(state);
+      const isWindup = state === 'windup';
+      const isAttack = state === 'attack';
+      const isLunge = state === 'lunge';
+      const isStalk = state === 'stalk';
+      const isFlee = state === 'flee';
       const closeness = Math.max(0, 1 - distToPlayer / 8.0);
-      const effSpeed = Math.max(chasing ? 5.4 : 1.4, speed);
+      const effSpeed = Math.max(isWindup ? 0.6 : isLunge ? 8.0 : chasing ? 5.4 : isFlee ? 5.0 : 1.4, speed);
       stridePhase += dtSec * effSpeed * 1.72;
 
       const stride = Math.sin(stridePhase);
       const strideCos = Math.cos(stridePhase);
-      const headBurst = chasing && Math.sin(timeSec * 19) * Math.cos(timeSec * 7.3) > 0.65;
+      const headBurst = isWindup || isAttack || (chasing && Math.sin(timeSec * 19) * Math.cos(timeSec * 7.3) > 0.65);
 
-      pivot.position.y = Math.abs(stride) * (chasing ? 0.22 : 0.075);
-      pivot.rotation.x = (chasing ? 0.24 + closeness * 0.16 : 0.08) + Math.sin(stridePhase * 2) * 0.05;
-      pivot.rotation.z = stride * (chasing ? 0.18 : 0.08);
-      const stretch = chasing ? 1.0 + Math.sin(stridePhase * 2) * 0.08 : 1.0;
+      pivot.position.y = isWindup
+        ? 0.14 + Math.sin(timeSec * 42) * 0.05
+        : isLunge
+          ? 0.24
+          : Math.abs(stride) * (chasing ? 0.22 : 0.075) - (isStalk ? 0.14 : 0);
+      pivot.rotation.x = isWindup
+        ? -0.26
+        : isLunge
+          ? 0.42
+          : isAttack
+            ? 0.34
+            : isStalk
+              ? 0.18
+              : (chasing ? 0.24 + closeness * 0.16 : 0.08) + Math.sin(stridePhase * 2) * 0.05;
+      pivot.rotation.z = isWindup ? Math.sin(timeSec * 52) * 0.16 : stride * (chasing ? 0.18 : 0.08);
+      const stretch = isWindup ? 1.12 : isLunge ? 1.14 : chasing ? 1.0 + Math.sin(stridePhase * 2) * 0.08 : 1.0 + Math.sin(timeSec * 2.2) * 0.025;
       pivot.scale.set(1 / Math.sqrt(stretch), stretch, 1.0 + (chasing ? 0.08 : 0));
 
       // Cabeça e pescoço: balanço orgânico + surtos pontuais estilo Jacob's Ladder!
       if (parts.Head) {
-        const shake = headBurst ? Math.sin(timeSec * 74) * 0.44 : Math.sin(timeSec * (chasing ? 7 : 2.8)) * 0.14;
+        const shake = headBurst ? Math.sin(timeSec * 74) * 0.46 : Math.sin(timeSec * (chasing ? 7 : 2.8)) * 0.16;
         parts.Head.obj.rotation.set(
-          parts.Head.baseRot.x + (headBurst ? Math.cos(timeSec * 56) * 0.26 : 0.06),
+          parts.Head.baseRot.x + (headBurst ? Math.cos(timeSec * 56) * 0.28 : isStalk ? 0.22 : 0.06),
           parts.Head.baseRot.y + shake,
-          parts.Head.baseRot.z + Math.sin(stridePhase) * (chasing ? 0.34 : 0.12),
+          parts.Head.baseRot.z + Math.sin(stridePhase) * (chasing ? 0.34 : 0.12) + (isStalk ? 0.26 : 0),
         );
       }
       if (parts.Neck) {
@@ -503,20 +545,21 @@ export function createBacteriaRig(): EntityRig {
         parts.Neck2.obj.rotation.y = parts.Neck2.baseRot.y + Math.cos(stridePhase) * (chasing ? 0.22 : 0.07);
       }
 
-      // Braços compridos de fios avançando como ganchos predatórios!
-      const lungeReach = chasing ? 0.38 + closeness * 0.42 : 0;
+      // Braços compridos de fios avançando como ganchos predatórios (golpe alternado no attack!)
+      const slash = isAttack ? Math.sin(timeSec * 22) * 0.95 : 0;
+      const lungeReach = isLunge ? 0.95 : isAttack ? 0.72 : isWindup ? -0.45 : isFlee ? 0.25 : chasing ? 0.38 + closeness * 0.42 : 0.08;
       if (parts.LeftArm) {
         parts.LeftArm.obj.rotation.set(
-          parts.LeftArm.baseRot.x + stride * (chasing ? 0.62 : 0.24) + lungeReach,
+          parts.LeftArm.baseRot.x + stride * (chasing ? 0.62 : 0.24) + lungeReach + slash,
           parts.LeftArm.baseRot.y + strideCos * (chasing ? 0.28 : 0.09),
-          parts.LeftArm.baseRot.z + Math.sin(stridePhase + 0.5) * (chasing ? 0.22 : 0.07),
+          parts.LeftArm.baseRot.z + Math.sin(stridePhase + 0.5) * (chasing ? 0.22 : 0.07) + (isWindup ? 0.45 : 0),
         );
       }
       if (parts.RightArm) {
         parts.RightArm.obj.rotation.set(
-          parts.RightArm.baseRot.x - stride * (chasing ? 0.62 : 0.24) + lungeReach,
+          parts.RightArm.baseRot.x - stride * (chasing ? 0.62 : 0.24) + lungeReach - slash,
           parts.RightArm.baseRot.y - strideCos * (chasing ? 0.28 : 0.09),
-          parts.RightArm.baseRot.z - Math.sin(stridePhase + 0.5) * (chasing ? 0.22 : 0.07),
+          parts.RightArm.baseRot.z - Math.sin(stridePhase + 0.5) * (chasing ? 0.22 : 0.07) - (isWindup ? 0.45 : 0),
         );
       }
       if (parts.Legs) {
@@ -665,16 +708,40 @@ export function createMannequinRig(): EntityRig {
     deathDuration: 2.6,
     update(dtSec, timeSec, state, speed) {
       if (state === 'stunned') {
-        pivot.rotation.z = poses[poseIndex].rz + Math.sin(timeSec * 46) * 0.16;
+        pivot.rotation.z = poses[poseIndex].rz + Math.sin(timeSec * 46) * 0.2;
+        pivot.rotation.x = poses[poseIndex].rx - 0.25;
         return;
       }
-      const moving = state === 'chase' && speed > 0.45;
+      if (state === 'windup') {
+        // Estalo de porcelana sob tensão iminente!
+        const p = poses[poseIndex];
+        pivot.rotation.set(p.rx - 0.12, p.ry + Math.sin(timeSec * 52) * 0.1, p.rz + Math.cos(timeSec * 60) * 0.12);
+        for (let i = 0; i < subMeshes.length; i++) {
+          const sm = subMeshes[i];
+          const vib = Math.sin(timeSec * 64 + i * 1.7) * 0.06;
+          sm.obj.rotation.set(sm.baseRot.x + vib, sm.baseRot.y - vib, sm.baseRot.z + vib);
+        }
+        return;
+      }
+      if (state === 'attack') {
+        // Avanço súbito travado em pose de agarre grotesca!
+        pivot.rotation.set(0.46, ((poseIndex % 2 === 0 ? 1 : -1) * 0.24), ((poseIndex % 2 === 0 ? -1 : 1) * 0.34));
+        pivot.position.y = 0.08;
+        for (let i = 0; i < subMeshes.length; i++) {
+          const sm = subMeshes[i];
+          const s = (i % 2 === 0 ? 1 : -1) * 0.16;
+          sm.obj.rotation.set(sm.baseRot.x + s, sm.baseRot.y, sm.baseRot.z - s * 0.8);
+        }
+        return;
+      }
+      const moving = isAggressiveEntityState(state) && speed > 0.35;
       if (!moving) {
+        // Congela como Weeping Angel na pose grotesca atual (mas garante peças contorcidas!)
         return;
       }
 
       poseTimer += dtSec;
-      if (poseTimer >= 0.095) {
+      if (poseTimer >= 0.09) {
         poseTimer = 0;
         poseIndex = (poseIndex + 1 + Math.floor(Math.random() * 2)) % poses.length;
         const p = poses[poseIndex];
@@ -683,8 +750,9 @@ export function createMannequinRig(): EntityRig {
 
         for (let i = 0; i < subMeshes.length; i++) {
           const sm = subMeshes[i];
-          const jitter = ((poseIndex + i) % 3 - 1) * 0.035;
-          sm.obj.rotation.set(sm.baseRot.x + jitter, sm.baseRot.y, sm.baseRot.z - jitter);
+          const jx = (((poseIndex * 3 + i) % 5) - 2) * 0.09;
+          const jz = (((poseIndex * 2 + i * 3) % 5) - 2) * 0.08;
+          sm.obj.rotation.set(sm.baseRot.x + jx, sm.baseRot.y + jz * 0.5, sm.baseRot.z - jz);
         }
       }
     },
@@ -748,6 +816,17 @@ export function createMannequinRig(): EntityRig {
  *   desaba mole para o lado como um boneco sem fios!
  */
 export function createPartygoerRig(): EntityRig {
+  const glb = createGLBEntityRig('monster_partygoer', {
+    height: 2.35,
+    animMode: 'biped',
+    boneDriver: 'partygoer',
+    deathStyle: 'convulse_collapse',
+    twitchRate: 1.0,
+    emissiveColor: 0x3b2604,
+    emissiveIntensity: 0.22,
+  });
+  if (glb) return glb;
+
   const pgGltf = gltfCache.get('monster_partygoer');
   if (pgGltf && !pgGltf.scene.getObjectByName('head')) {
     return createSketchfabMonsterRig(pgGltf, {
@@ -767,7 +846,8 @@ export function createPartygoerRig(): EntityRig {
     walk: null,
     run: null,
     dash: null,
-    fightIdle: null,
+    windup: null,
+    lunge: null,
     punch: null,
     kick: null,
   };
@@ -836,10 +916,6 @@ export function createPartygoerRig(): EntityRig {
       emissiveColor: 0x3b2604,
       emissiveIntensity: 0.22,
     });
-    normalizeModelToHeight(model, 2.68);
-    model.scale.x *= 0.78;
-    model.scale.z *= 0.78;
-    pivot.add(model);
 
     headBone = model.getObjectByName('head') || model.getObjectByName('neck_01') || null;
     handLBone = model.getObjectByName('handl') || model.getObjectByName('hand.l') || null;
@@ -850,20 +926,35 @@ export function createPartygoerRig(): EntityRig {
     const iClip = findClip('idle') || wClip;
     const rClip = findClip('run') || wClip;
     const dClip = findClip('dash') || rClip;
-    const fiClip = findClip('fight_idle') || iClip;
+    const wuClip = findClip('idle_to_fight') || findClip('air_jump_anticipation') || iClip;
+    const lgClip = findClip('air_jump') || dClip;
     const pClip = findClip('fight_punch') || rClip;
     const kClip = findClip('fight_kick') || pClip;
 
     if (iClip) acts.idle = mixer.clipAction(iClip);
     if (wClip) {
       acts.walk = mixer.clipAction(wClip);
-      acts.walk.play();
+      acts.walk.reset().setEffectiveWeight(1).play();
     }
     if (rClip) acts.run = mixer.clipAction(rClip);
     if (dClip) acts.dash = mixer.clipAction(dClip);
-    if (fiClip) acts.fightIdle = mixer.clipAction(fiClip);
+    if (wuClip) acts.windup = mixer.clipAction(wuClip);
+    if (lgClip) acts.lunge = mixer.clipAction(lgClip);
     if (pClip) acts.punch = mixer.clipAction(pClip);
     if (kClip) acts.kick = mixer.clipAction(kClip);
+
+    // Avalia 1 frame do walk ANTES de medir Box3 (impede T-pose inicial e garante altura real!)
+    mixer.update(0.05);
+    model.updateMatrixWorld(true);
+    model.traverse((obj) => {
+      if ((obj as THREE.SkinnedMesh).isSkinnedMesh) {
+        (obj as THREE.SkinnedMesh).skeleton?.update();
+      }
+    });
+    normalizeModelToHeight(model, 2.68);
+    model.scale.x *= 0.78;
+    model.scale.z *= 0.78;
+    pivot.add(model);
   }
 
   headGroup.position.set(0, 2.44, 0.06);
@@ -883,39 +974,50 @@ export function createPartygoerRig(): EntityRig {
         mixer?.update(dtSec * 0.25);
         return;
       }
-      const chasing = state === 'chase';
+      const chasing = isAggressiveEntityState(state);
+      const isWindup = state === 'windup';
       maskMat.map = chasing ? faces.scream : faces.calm;
 
       if (mixer) {
         let nextMode = 'walk';
-        if (chasing) {
-          if (distToPlayer < 3.6) {
-            nextMode = Math.floor(timeSec * 1.45) % 2 === 0 ? 'punch' : 'kick';
+        if (isWindup) {
+          nextMode = 'windup';
+        } else if (state === 'lunge') {
+          nextMode = 'lunge';
+        } else if (chasing) {
+          if (state === 'attack' || distToPlayer < 3.4) {
+            nextMode = Math.floor(timeSec * 1.65) % 2 === 0 ? 'punch' : 'kick';
           } else if (distToPlayer < 9.0) {
             nextMode = 'dash';
           } else {
             nextMode = 'run';
           }
+        } else if (state === 'flee') {
+          nextMode = 'run';
         } else if (speed < 0.3) {
           nextMode = 'idle';
         }
+
+        const ts =
+          nextMode === 'punch' || nextMode === 'kick'
+            ? 1.5
+            : nextMode === 'lunge'
+              ? 1.35
+              : nextMode === 'dash'
+                ? 1.4
+                : nextMode === 'windup'
+                  ? 1.15
+                  : chasing || state === 'flee'
+                    ? 1.28
+                    : 0.94;
 
         if (nextMode !== activeClip) {
           const prev = acts[activeClip];
           const next = acts[nextMode];
           activeClip = nextMode;
-          if (next) {
-            const ts =
-              nextMode === 'punch' || nextMode === 'kick'
-                ? 1.45
-                : nextMode === 'dash'
-                  ? 1.38
-                  : chasing
-                    ? 1.25
-                    : 0.92;
-            next.reset().setEffectiveTimeScale(ts).play();
-            if (prev && prev !== next) prev.crossFadeTo(next, 0.16, false);
-          }
+          crossfadeAction(prev, next, 0.14, ts);
+        } else {
+          ensureActionAlive(acts[activeClip], ts);
         }
         // Reprodução esquelética fluida em 60 FPS!
         mixer.update(dtSec);
@@ -964,12 +1066,11 @@ export function createPartygoerRig(): EntityRig {
 
       if (!deathStarted) {
         deathStarted = true;
-        const fi = acts.fightIdle || acts.idle;
+        const fi = acts.windup || acts.idle;
         if (fi) {
           const prev = acts[activeClip];
-          activeClip = 'fightIdle';
-          fi.reset().setEffectiveTimeScale(0.45).play();
-          if (prev && prev !== fi) prev.crossFadeTo(fi, 0.12, false);
+          activeClip = 'windup';
+          crossfadeAction(prev, fi, 0.12, 0.45);
         }
       }
 
