@@ -2,7 +2,6 @@ import type { BackroomsZone, EntityKind, SpriteType, WeaponId } from '@spritebre
 import { assetUrl } from '../assetUrl.js';
 import { ENTITY_STEP_CFG, ENTITY_VOCAL_CFG } from './entityAudioCatalog.js';
 
-/** Lista única de sons (fonte única de verdade para SoundId e auditoria 1:1 — DRY!). */
 export const ALL_SOUNDS = [
   'amb_lobby', 'amb_level0', 'amb_level1', 'amb_level2', 'amb_level3', 'amb_level4',
   'amb_level5', 'amb_level6', 'amb_level7', 'amb_level8', 'amb_blackout',
@@ -67,21 +66,21 @@ const WEAPON_AUDIO: Record<WeaponId, { id: SoundId; vol: number; reverb: number 
 const ZONE_AMBIENT_MAP: Record<BackroomsZone, SoundId> = {
   0: 'amb_level0',
   1: 'amb_level1',
-  2: 'amb_level4', // Nível 974 — A Casa do Kitty
+  2: 'amb_level4',
   3: 'amb_level3',
   4: 'amb_level4',
   5: 'amb_level5',
   6: 'amb_level6',
-  7: 'amb_level7', // Nível 3999 — O Verdadeiro Fim (fliperama espacial)
+  7: 'amb_level7',
   8: 'amb_level8',
-  9: 'amb_level0', // Nível 4 — Escritório Abandonado
-  10: 'amb_level8', // Nível 5 — Hotel do Terror
-  11: 'amb_level1', // Nível 11 — A Cidade Infinita
-  12: 'amb_level3', // Nível 7 — Talassofobia (oceano)
-  13: 'amb_level1', // The End ("O Fim" — biblioteca moderna)
-  14: 'amb_level8', // Nível 9 — Os Subúrbios Noturnos
-  15: 'amb_level0', // Nível 33 — O Shopping Infinito
-  16: 'amb_level6', // Nível 150 — A Estufa Solar
+  9: 'amb_level0',
+  10: 'amb_level8',
+  11: 'amb_level1',
+  12: 'amb_level3',
+  13: 'amb_level1',
+  14: 'amb_level8',
+  15: 'amb_level0',
+  16: 'amb_level6',
 };
 
 const ZONE_AMBIENT_GAIN: Record<SoundId, number> = {
@@ -99,23 +98,23 @@ const ZONE_AMBIENT_GAIN: Record<SoundId, number> = {
 } as Record<SoundId, number>;
 
 const ZONE_REVERB_WET: Record<BackroomsZone, number> = {
-  0: 0.24, // Carpete úmido abafa um pouco, mas corredor ainda ecoa
-  1: 0.38, // Concreto úmido
-  2: 0.34, // Corredor metálico estreito
-  3: 0.68, // Poolrooms: eco enorme de piscina vazia!
-  4: 0.42, // Level Fun: salão vazio sombrio
-  5: 0.48, // Level !: corredor hospitalar longo
-  6: 0.54, // Level 94 — Motion: horizonte liminal pálido oco
-  7: 0.44, // Level 6 — Boiled Broadcast: breu estático opressivo
-  8: 0.62, // Level 188 — The Courtyard: pátio brutalista reverberante
-  9: 0.28, // Level 4 — Abandoned Office
-  10: 0.45, // Level 5 — Terror Hotel
-  11: 0.56, // Level 11 — Endless City
-  12: 0.64, // Level 7 — Flooded Mansion
-  13: 0.72, // The End — Biblioteca
-  14: 0.52, // Level 9 — Os Subúrbios Noturnos (eco aberto noturno)
-  15: 0.58, // Level 33 — O Shopping Infinito (átrio nostálgico reverberante)
-  16: 0.46, // Level 150 — A Estufa Solar (vidro e pedra sob sol aberto)
+  0: 0.24,
+  1: 0.38,
+  2: 0.34,
+  3: 0.68,
+  4: 0.42,
+  5: 0.48,
+  6: 0.54,
+  7: 0.44,
+  8: 0.62,
+  9: 0.28,
+  10: 0.45,
+  11: 0.56,
+  12: 0.64,
+  13: 0.72,
+  14: 0.52,
+  15: 0.58,
+  16: 0.46,
 };
 
 interface PlayOptions {
@@ -153,15 +152,6 @@ function pickRandom<T>(arr: readonly T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
-/**
- * Motor de Áudio Uncanny / PS1 Horror com:
- * - 55 assets CC0 masterizados em estética Backrooms VHS/PS1
- * - Áudio 3D espacial real (Web Audio HRTF PannerNode sincronizado com a câmera)
- * - Reverb convolucional de corredor liminal que muda por zona (ex.: Poolrooms eco cavernoso)
- * - Crossfade suave de paisagens sonoras entre os 6 níveis das Backrooms + Apagão
- * - Camada de pavor dinâmico (batimento cardíaco + zumbido analógico CRT por proximidade de entidades)
- * - Alucinações liminais distantes e imprevisíveis (portas, batidas atrás da parede, sussurros)
- */
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
@@ -169,14 +159,11 @@ export class AudioEngine {
   private reverbNode: ConvolverNode | null = null;
   private reverbReturnGain: GainNode | null = null;
 
-  // Camada procedural sutil de zumbido fluorescente 60Hz/120Hz (somada ao sample no Level 0)
   private ballastGain: GainNode | null = null;
-  // Camada de pavor/tinnitus analógico quando entidades se aproximam ou HP cai
   private dreadOsc: OscillatorNode | null = null;
   private dreadSubOsc: OscillatorNode | null = null;
   private dreadGain: GainNode | null = null;
 
-  // Loops ativos
   private currentAmb: ActiveLoop | null = null;
   private desiredAmbId: SoundId = 'amb_lobby';
   private heartbeatLoop: ActiveLoop | null = null;
@@ -184,12 +171,10 @@ export class AudioEngine {
   private activeRadio: ActiveSpatialRadio | null = null;
   private desiredRadioKey: string | null = null;
 
-  // Cache de buffers decodificados + carregamento sem duplicação
   private buffers = new Map<SoundId, AudioBuffer>();
   private loadingPromises = new Map<SoundId, Promise<AudioBuffer | null>>();
   private preloadingStarted = false;
 
-  // Estado & controle do usuário
   private volume = 0.8;
   private muted = false;
   private currentZone: BackroomsZone = 0;
@@ -219,7 +204,6 @@ export class AudioEngine {
     if (!this.ctx) return;
     const ctx = this.ctx;
 
-    // Compressor suave para evitar clipping em tiroteios + gritos + sirenes
     this.compressor = ctx.createDynamicsCompressor();
     this.compressor.threshold.value = -14;
     this.compressor.knee.value = 18;
@@ -233,7 +217,6 @@ export class AudioEngine {
     this.masterGain.connect(this.compressor);
     this.compressor.connect(ctx.destination);
 
-    // Reverb convolucional de corredor liminal (IR procedural stereo escuro e úmido)
     this.reverbNode = ctx.createConvolver();
     this.reverbNode.buffer = this.createLiminalImpulseResponse(ctx, 2.35, 2.6);
 
@@ -248,13 +231,12 @@ export class AudioEngine {
     reverbFilter.connect(this.reverbReturnGain);
     this.reverbReturnGain.connect(this.masterGain);
 
-    // Camada sutil de reator fluorescente 60Hz/120Hz (modulado por piscada da luz no Level 0)
     const hum1 = ctx.createOscillator();
     const hum2 = ctx.createOscillator();
     hum1.type = 'sawtooth';
     hum1.frequency.value = 60;
     hum2.type = 'sine';
-    hum2.frequency.value = 120.4; // leve batimento desafinado = sensação uncanny!
+    hum2.frequency.value = 120.4;
     const humFilter = ctx.createBiquadFilter();
     humFilter.type = 'lowpass';
     humFilter.frequency.value = 210;
@@ -267,16 +249,15 @@ export class AudioEngine {
     hum1.start();
     hum2.start();
 
-    // Camada de pavor analógico (sub-pressão + tinnitus CRT muito sutil perto de monstros)
     this.dreadOsc = ctx.createOscillator();
     this.dreadOsc.type = 'sine';
-    this.dreadOsc.frequency.value = 4180; // chiado CRT sutil de terror analógico
+    this.dreadOsc.frequency.value = 4180;
     const dreadHighGain = ctx.createGain();
     dreadHighGain.gain.value = 0.06;
 
     this.dreadSubOsc = ctx.createOscillator();
     this.dreadSubOsc.type = 'triangle';
-    this.dreadSubOsc.frequency.value = 43; // pressão sub-grave opressiva
+    this.dreadSubOsc.frequency.value = 43;
     const dreadSubFilter = ctx.createBiquadFilter();
     dreadSubFilter.type = 'lowpass';
     dreadSubFilter.frequency.value = 95;
@@ -294,10 +275,6 @@ export class AudioEngine {
     this.dreadSubOsc.start();
   }
 
-  /**
-   * Gera um Impulse Response estéreo com reflexões iniciais de corredor + cauda escura
-   * para dar sensação real de espaço vazio das Backrooms e eco de piscina nas Poolrooms.
-   */
   private createLiminalImpulseResponse(
     ctx: AudioContext,
     durationSec: number,
@@ -313,11 +290,9 @@ export class AudioEngine {
         const t = i / length;
         const env = Math.pow(1 - t, decay);
         const white = Math.random() * 2 - 1;
-        // Filtro passa-baixa progressivo na cauda para eco abafado de concreto/azulejo
         lp = lp * 0.62 + white * 0.38;
         data[i] = lp * env * 0.55;
       }
-      // Algumas reflexões iniciais de corredor estreito (slapback)
       const taps = [0.018, 0.041, 0.073, 0.115];
       taps.forEach((sec, idx) => {
         const pos = Math.floor(sec * rate) + (ch === 1 ? 19 : 0);
@@ -360,7 +335,6 @@ export class AudioEngine {
   }
 
   async preloadAll(): Promise<void> {
-    // Carrega primeiro os ambientes críticos e passos/tiros, depois o restante em lotes
     const priority: SoundId[] = [
       this.desiredAmbId,
       'amb_level0',
@@ -378,8 +352,6 @@ export class AudioEngine {
     ];
     await Promise.all(priority.map((id) => this.loadSound(id)));
 
-    // Carrega os demais efeitos em lotes, mas mantém as 16 faixas longas de rádio em LAZY-LOAD
-    // (carregam sob demanda ao se aproximar de um rádio — reduz ~65% da RAM e tempo de boot!)
     const rest = ALL_SOUNDS.filter((id) => !priority.includes(id) && !id.startsWith('radio_'));
     const batchSize = 8;
     for (let i = 0; i < rest.length; i += batchSize) {
@@ -404,9 +376,6 @@ export class AudioEngine {
     this.masterGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.04);
   }
 
-  /**
-   * Atualiza posição e orientação 3D do ouvinte (câmera) a cada frame.
-   */
   updateListener(
     x: number,
     y: number,
@@ -437,9 +406,6 @@ export class AudioEngine {
     }
   }
 
-  /**
-   * Define a paisagem sonora atual (lobby ou um dos 6 níveis das Backrooms / Apagão).
-   */
   setAtmosphere(
     mode: 'lobby' | 'raid',
     zone: BackroomsZone,
@@ -470,13 +436,11 @@ export class AudioEngine {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
 
-    // Ajustar o nível do reverb de acordo com a acústica da sala (Poolrooms ecoa muito!)
     if (this.reverbReturnGain) {
       const wetTarget = mode === 'lobby' ? 0.3 : isBlackout ? 0.45 : ZONE_REVERB_WET[zone] ?? 0.3;
       this.reverbReturnGain.gain.setTargetAtTime(wetTarget, now, 0.35);
     }
 
-    // Reator fluorescente sutil 60Hz apenas no Level 0 / Level 4 quando luz não está em apagão
     if (this.ballastGain) {
       const wantBallast =
         mode === 'raid' && !isBlackout && (zone === 0 || zone === 4)
@@ -504,7 +468,6 @@ export class AudioEngine {
     const now = this.ctx.currentTime;
     const fadeSec = 1.6;
 
-    // Fade-out suave da paisagem anterior
     if (this.currentAmb) {
       const prev = this.currentAmb;
       try {
@@ -513,7 +476,6 @@ export class AudioEngine {
         prev.gain.gain.linearRampToValueAtTime(0.0001, now + fadeSec);
         prev.source.stop(now + fadeSec + 0.08);
       } catch {
-        // already stopped
       }
       this.currentAmb = null;
     }
@@ -534,10 +496,6 @@ export class AudioEngine {
     this.currentAmb = { id, source: src, gain };
   }
 
-  /**
-   * Atualiza a tensão psicológica (batimento cardíaco + sub-pressão + tinnitus analógico)
-   * baseado na distância da entidade mais próxima e na vida restante do jogador.
-   */
   updateTerrorState(closestEntityDist: number, anyChasing: boolean, hpRatio: number): void {
     if (!this.ctx || !this.dreadGain || !this.masterGain) return;
     const now = this.ctx.currentTime;
@@ -549,11 +507,9 @@ export class AudioEngine {
     const lowHpThreat = hpRatio < 0.42 ? (0.42 - hpRatio) / 0.42 : 0;
     const terror = Math.min(1, Math.max(proxThreat, lowHpThreat));
 
-    // Pressão sub-grave + chiado CRT sutil sobem conforme terror aumenta
     const dreadVol = terror > 0.12 ? (terror - 0.12) * 0.095 : 0;
     this.dreadGain.gain.setTargetAtTime(dreadVol, now, 0.25);
 
-    // Batimento cardíaco dinâmico
     const desiredHb: 'none' | 'slow' | 'fast' =
       terror >= 0.58 ? 'fast' : terror >= 0.26 ? 'slow' : 'none';
 
@@ -580,7 +536,6 @@ export class AudioEngine {
         prev.gain.gain.linearRampToValueAtTime(0.0001, now + 0.5);
         prev.source.stop(now + 0.55);
       } catch {
-        // ignore
       }
       this.heartbeatLoop = null;
     }
@@ -606,9 +561,6 @@ export class AudioEngine {
     this.heartbeatLoop = { id, source: src, gain };
   }
 
-  /**
-   * Alucinações sonoras desativadas a pedido (mantido como no-op seguro para compatibilidade).
-   */
   tickUncannyHallucinations(
     _nowMs: number,
     _playerX: number,
@@ -616,12 +568,7 @@ export class AudioEngine {
     _zone: BackroomsZone,
     _isBlackout: boolean,
   ): void {
-    // Intencionalmente vazio: zero alucinações falsas de entidades ou batidas aleatórias.
   }
-
-  // =====================================================================
-  // REPRODUÇÃO CORE (2D e 3D ESPACIAL)
-  // =====================================================================
 
   private play2D(id: SoundId, opts: PlayOptions = {}): void {
     if (!this.ctx || !this.masterGain || this.muted) return;
@@ -709,11 +656,6 @@ export class AudioEngine {
     src.start(now);
   }
 
-  // =====================================================================
-  // API DE EVENTOS DO JOGO
-  // =====================================================================
-
-  /** Passos do jogador variando conforme o piso da zona atual das Backrooms (mais pesados se em sobrepeso) */
   playFootstep(zone: BackroomsZone, isSprinting: boolean, overencumbered = false): void {
     this.stepIdx = (this.stepIdx + 1) % 3;
     let id: SoundId;
@@ -783,13 +725,11 @@ export class AudioEngine {
     });
   }
 
-  /** Tiro local da arma equipada */
   playShot(weaponId: WeaponId): void {
     const cfg = WEAPON_AUDIO[weaponId] ?? WEAPON_AUDIO.pistol;
     this.play2D(cfg.id, { volume: cfg.vol, pitchJitter: 0.05, reverbSend: cfg.reverb });
   }
 
-  /** Tiro 3D espacializado de outro jogador / bot ecoando nos corredores */
   playSpatialShot(weaponId: WeaponId, x: number, z: number): void {
     const cfg = WEAPON_AUDIO[weaponId] ?? WEAPON_AUDIO.pistol;
     this.playSpatial(cfg.id, {
@@ -818,7 +758,6 @@ export class AudioEngine {
     }
   }
 
-  /** Efeitos sonoros de tela/encontro com monstros (estática VHS, sussurros, bafo da MalO, garras, zumbido, susto). */
   playEncounterFx(
     id:
       | 'fx_vhs_static'
@@ -844,7 +783,6 @@ export class AudioEngine {
     this.play2D('fx_ammo_pickup', { volume: 0.62, pitchJitter: 0.06, reverbSend: 0.18 });
   }
 
-  /** Estouro de lâmpada fluorescente + reator morrendo em apagão localizado 3D */
   playLocalBulbBlackout(x: number, y: number, z: number): void {
     this.playSpatial('fx_bulb_pop', {
       x,
@@ -871,7 +809,6 @@ export class AudioEngine {
     });
   }
 
-  /** Efeito espacial 3D genérico para falsos alertas psicológicos (passos atrás da nuca, batidas na parede) */
   playPsychologicalSpatial(
     id: 'fx_stalker_steps' | 'fx_distant_knock' | 'liminal_knock' | 'liminal_door' | 'fx_stalker_whisper',
     x: number,
@@ -894,7 +831,6 @@ export class AudioEngine {
     });
   }
 
-  /** Vocalização uncanny 3D espacializada com pools distintos por estado (idle/patrol, chase, attack, death)! */
   playEntityVocal(
     kind: EntityKind,
     x: number,
@@ -937,10 +873,9 @@ export class AudioEngine {
     });
   }
 
-  /** Passos 3D espacializados únicos por espécie de criatura. */
   playEntityFootstep(kind: EntityKind, x: number, z: number, isChasing: boolean): void {
     const cfg = ENTITY_STEP_CFG[kind];
-    if (!cfg) return; // Watcher / Smiler flutuam silenciosamente
+    if (!cfg) return;
     this.playSpatial(pickRandom(cfg.pool), {
       x, y: 0.25, z,
       volume: isChasing ? (cfg.chaseVol ?? 0.85) : (cfg.patrolVol ?? 0.52),
@@ -949,7 +884,6 @@ export class AudioEngine {
     });
   }
 
-  /** Som fofo-etéreo de contraste dos Sprites (local na mochila) */
   playSpriteChirp(): void {
     this.play2D(pickRandom(['sprite_chirp_1', 'sprite_chirp_2'] as const), {
       volume: 0.34,
@@ -958,7 +892,6 @@ export class AudioEngine {
     });
   }
 
-  /** Sprite perdido no mapa chamando por perto em 3D */
   playSpatialSpriteChirp(x: number, z: number): void {
     this.playSpatial(pickRandom(['sprite_chirp_1', 'sprite_chirp_2'] as const), {
       x,
@@ -989,7 +922,6 @@ export class AudioEngine {
     ) {
       this.play2D('sprite_activate_air', { volume: 0.6, reverbSend: 0.4 });
     } else {
-      // lobby, arcade, window, office, hotel, end
       this.play2D('sprite_activate_light', { volume: 0.65, reverbSend: 0.62 });
     }
   }
@@ -1019,10 +951,6 @@ export class AudioEngine {
     this.play2D('sfx_stamina_gasp', { volume: 0.36, pitchJitter: 0.06, reverbSend: 0.12 });
   }
 
-  /**
-   * Transmissão contínua 3D espacializada do rádio colecionável uncanny mais próximo no mapa!
-   * Ecoa pelos corredores com HRTF + reverb de zona para o jogador rastrear o rádio de ouvido.
-   */
   updateWorldRadio(radioId: string | null, trackId: SoundId | null, x: number, z: number): void {
     if (!this.ctx || !this.masterGain || this.muted || !radioId || !trackId) {
       this.stopWorldRadio(0.32);
@@ -1076,7 +1004,6 @@ export class AudioEngine {
         wetSend.connect(this.reverbNode);
       }
 
-      // Começa em ponto aleatório da gravação para parecer uma transmissão viva
       const startOffset = Math.random() * Math.max(0.1, buffer.duration - 0.5);
       source.start(t, startOffset);
       this.activeRadio = { radioId, trackId, source, gain, panner };
@@ -1099,11 +1026,9 @@ export class AudioEngine {
         try {
           prev.source.stop();
         } catch {
-          // ignore
         }
       }, Math.ceil(fadeSec * 1000) + 60);
     } catch {
-      // ignore
     }
   }
 
@@ -1119,7 +1044,6 @@ export class AudioEngine {
     this.play2D('ui_knapsack_opt', { volume: 0.52, reverbSend: 0.18 });
   }
 
-  /** Sirene industrial espacializada na Fenda de Extração */
   playExtractionSiren(x: number, z: number): void {
     this.playSpatial('ext_siren', {
       x,
@@ -1150,18 +1074,15 @@ export class AudioEngine {
     try {
       this.currentAmb?.source.stop();
     } catch {
-      // ignore
     }
     try {
       this.heartbeatLoop?.source.stop();
     } catch {
-      // ignore
     }
     try {
       this.dreadOsc?.stop();
       this.dreadSubOsc?.stop();
     } catch {
-      // ignore
     }
     this.stopWorldRadio(0.05);
     this.currentAmb = null;

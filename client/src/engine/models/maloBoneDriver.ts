@@ -6,25 +6,14 @@ import {
   type WorldBone,
 } from './entityBoneDrivers.js';
 
-// Scratch objects pré-alocados (ZERO alocações no loop 60 FPS!)
 const _invParentMat = new THREE.Matrix4();
 const _pivotToParentMat = new THREE.Matrix4();
 
-/**
- * Driver esquelético procedural completo da MalO / SCP-1471 (Bom39 Rig — 125 ossos, 0 clipes).
- *
- * - Postura de 4 bem aberta e alongada (braços e pernas afastados, zero corpo encolhido/esmagado).
- * - Anti-clipping de roupa no peito (`polygonOffset` no tanktop interno + `Phy_Breast` sem torção lateral).
- * - Personalidade travessa, provocadora e brincalhona em todos os estados — incluindo espreita rebolando,
- *   play-bow bem arqueado com "pounce wiggle", patadas teatrais e morte dramática esparramada.
- */
 export function createMaloBoneDriver(
   model: THREE.Object3D,
   pivot: THREE.Object3D,
   pInv: THREE.Quaternion,
 ): BoneDriverInstance {
-  // Evita que a regata branca interna (`mal0_Tanktop`) vaze pelo macacão laranja (`mal0_Dclass_Open`)
-  // nas bordas do peito em ângulos de arqueamento extremo!
   model.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
     if (!mesh.isMesh) return;
@@ -56,7 +45,6 @@ export function createMaloBoneDriver(
   const foreR = findWorldBone(model, pInv, ['Lower_ArmR']);
   const handR = findWorldBone(model, pInv, ['HandR']);
 
-  // Dedos/garras das patas dianteiras
   const fingersL: WorldBone[] = [
     findWorldBone(model, pInv, ['Index_ProximalL']),
     findWorldBone(model, pInv, ['Middle_ProximalL']),
@@ -70,7 +58,6 @@ export function createMaloBoneDriver(
     findWorldBone(model, pInv, ['Little_ProximalR']),
   ].filter((b): b is WorldBone => b !== null);
 
-  // Pernas traseiras digitígradas
   const thighL = findWorldBone(model, pInv, ['Upper_LegL']);
   const calfL = findWorldBone(model, pInv, ['Lower_LegL']);
   const footL = findWorldBone(model, pInv, ['FootL']);
@@ -80,7 +67,6 @@ export function createMaloBoneDriver(
   const footR = findWorldBone(model, pInv, ['FootR']);
   const toeR = findWorldBone(model, pInv, ['ToeR']);
 
-  // Orelhas lupinas articuladas (3 segmentos cada)
   const earL1 = findWorldBone(model, pInv, ['EarL001']);
   const earL2 = findWorldBone(model, pInv, ['EarL002']);
   const earL3 = findWorldBone(model, pInv, ['EarL003']);
@@ -88,12 +74,10 @@ export function createMaloBoneDriver(
   const earR2 = findWorldBone(model, pInv, ['EarR002']);
   const earR3 = findWorldBone(model, pInv, ['EarR003']);
 
-  // Língua ofegante / travessa
   const tongue1 = findWorldBone(model, pInv, ['Tongue001']);
   const tongue2 = findWorldBone(model, pInv, ['Tongue002']);
   const tongue3 = findWorldBone(model, pInv, ['Tongue003']);
 
-  // Cauda lupina completa (5 segmentos)
   const tail: WorldBone[] = [
     findWorldBone(model, pInv, ['tail001']),
     findWorldBone(model, pInv, ['tail002']),
@@ -102,7 +86,6 @@ export function createMaloBoneDriver(
     findWorldBone(model, pInv, ['tail005']),
   ].filter((b): b is WorldBone => b !== null);
 
-  // Follow-through secundário (cabelo & balanço sutil do quadril — sem torcer Phy_Breast lateralmente!)
   const hairBack: WorldBone[] = [
     findWorldBone(model, pInv, ['HairB001']),
     findWorldBone(model, pInv, ['HairB002']),
@@ -115,7 +98,6 @@ export function createMaloBoneDriver(
   const hairAhoge = findWorldBone(model, pInv, ['Hair_Ahoge001']);
   const phyButt = findWorldBone(model, pInv, ['Phy_Butt']);
 
-  // Base local pré-calculada para mover `Hips.position` em METROS do modelo (+X esq, +Y cima, +Z frente)
   const hipsRestPos = hips ? hips.obj.position.clone() : null;
   const hipsAxisX = new THREE.Vector3(1, 0, 0);
   const hipsAxisY = new THREE.Vector3(0, 1, 0);
@@ -171,7 +153,6 @@ export function createMaloBoneDriver(
 
       const move = THREE.MathUtils.clamp(speed / 4.2, 0, 1);
 
-      // Partição de unidade exata (soma = 1.0, ZERO overshoot nas transições!)
       const specialSum = windupBlend + gallopBlend + lungeBlend + attackBlend + stunBlend;
       const invNorm = specialSum > 1 ? 1 / specialSum : 1;
       const windW = windupBlend * invNorm;
@@ -182,7 +163,6 @@ export function createMaloBoneDriver(
       const baseW = Math.max(0, 1 - specialSum);
       const quadWeight = Math.max(0, 1 - attW * 0.88 - stunW * 0.65);
 
-      // Ritmo da passada sinuosa (stalk/patrol) e do galope lupino elástico (chase/flee)
       const prowlPh = walkPhase * 0.86;
       const sP = Math.sin(prowlPh);
       const cP = Math.cos(prowlPh);
@@ -190,18 +170,15 @@ export function createMaloBoneDriver(
       const sG = Math.sin(gallopPhase);
       const cG = Math.cos(gallopPhase);
 
-      // Ofego quente & micro-espasmo uncanny
       const pantFreq = 3.2 + stalkBlend * 1.8 + windW * 5.2 + gallW * 4.2 + closeness * 2.4;
       const breathe = Math.sin(t * pantFreq);
       const spasm = (twitch + windW * 0.22) * Math.sin(t * 52) * 0.16;
 
-      // Rebolado provocador LIMPO e estritamente limitado em [-1, +1] (evita somar ondas e jogar as pernas pro lado!)
       const teaseFreq = 2.6 + stalkBlend * 0.8;
       const idleWave = Math.sin(t * teaseFreq);
       const idleBounce = Math.sin(t * teaseFreq * 2.0) * (0.018 + stalkBlend * 0.014) * (1 - gallW);
       const pounceWiggle = Math.sin(t * 13.5);
       const pounceBounce = Math.sin(t * 27.0) * 0.022 * windW;
-      // Quando andando, o rebolado sincroniza 100% com a passada (sP); quando parada, usa onda suave (idleWave)!
       const moveWeight = THREE.MathUtils.clamp(move, 0, 1);
       const prowlHipWave = THREE.MathUtils.lerp(idleWave * (0.75 + stalkBlend * 0.25), sP, moveWeight);
       const hipWave = THREE.MathUtils.clamp(
@@ -210,12 +187,6 @@ export function createMaloBoneDriver(
         1,
       );
 
-      // -----------------------------------------------------------------------
-      // 1. QUADRIL (POSTURA ABERTA & ESTÁVEL — ZERO PERNAS VOANDO PRO LADO!)
-      // -----------------------------------------------------------------------
-      // Lembrete Euler 'XYZ' em pitch ~1.9 rad (de 4):
-      // - `yaw` (2º arg) inclina uma nádega pra cima (hip-hike real de passarela!)
-      // - `roll` (3º arg) gira a pelve horizontalmente (manter suave <= 0.06 rad pra não jogar os pés pro lado!)
       const hipsDy =
         -0.60 * baseW +
         -0.56 * windW +
@@ -240,7 +211,6 @@ export function createMaloBoneDriver(
 
       setHipsOffsetMeters(hipsDx, hipsDy, hipsDz);
 
-      // Pitch quadrúpede alongado (1.88 stalk, 2.30 play-bow empinado, 0.72 attack erguida!)
       const hipsPitch =
         1.88 * baseW +
         (2.30 + Math.cos(t * 13.5) * 0.05) * windW +
@@ -249,7 +219,6 @@ export function createMaloBoneDriver(
         (0.72 + Math.sin(t * 7.5) * 0.08) * attW +
         0.96 * stunW;
 
-      // Hip-hike catwalk: ergue a lateral do quadril da perna que avança (sinal negativo em yaw)!
       const hipsYaw =
         -hipWave * (0.085 + windW * 0.05) * quadWeight +
         attW * Math.sin(t * 14.0) * 0.24;
@@ -259,9 +228,6 @@ export function createMaloBoneDriver(
 
       setModelRot(hips, hipsPitch, hipsYaw, hipsRoll);
 
-      // -----------------------------------------------------------------------
-      // 2. COLUNA & PEITO (CONTRA-BALANÇO SUAVE — OMBROS FIRMES ENQUANTO QUADRIL REBOLA!)
-      // -----------------------------------------------------------------------
       const spineArch =
         -0.20 -
         stalkBlend * 0.02 -
@@ -290,9 +256,6 @@ export function createMaloBoneDriver(
         -hipsRoll * 1.1 * quadWeight + spasm * 0.18,
       );
 
-      // -----------------------------------------------------------------------
-      // 3. PESCOÇO, CRÂNIO CANINO, ORELHAS & LÍNGUA (OLHAR TRAVESSO & OFEGO!)
-      // -----------------------------------------------------------------------
       const neckPitch =
         -0.78 * baseW +
         -0.98 * windW +
@@ -309,7 +272,6 @@ export function createMaloBoneDriver(
         -0.16 * stunW +
         breathe * 0.05;
 
-      // Cabeça tombada provocadora/brincalhona + olhadinha charmosa de lado!
       const playfulCock =
         Math.sin(t * (1.45 + stalkBlend * 0.45)) * (0.38 + stalkBlend * 0.18) * (1 - gallW * 0.65) +
         Math.sin(t * 4.4) * 0.32 * windW +
@@ -323,7 +285,6 @@ export function createMaloBoneDriver(
       setModelRot(neck, neckPitch, flirtYaw * 0.46, playfulCock * 0.45 + spasm * 0.25);
       setModelRot(head, headPitch, flirtYaw * 0.54 + spasm * 0.3, playfulCock * 0.72 + spasm * 0.55);
 
-      // Orelhas lupinas super expressivas & travessas
       const earFlatten = Math.min(1, gallW * 0.55 + lungW * 0.62 + attW * 0.35 + stunW * 0.72);
       const earPerk = -0.20 * (1 - earFlatten) + earFlatten * 0.50;
       const earFlickL =
@@ -343,7 +304,6 @@ export function createMaloBoneDriver(
       setModelRot(earR2, earPerk * 0.45, 0, earFlickR * 0.75);
       setModelRot(earR3, earPerk * 0.3, 0, earFlickR * 0.55);
 
-      // Língua bem viva, ofegante e abanando provocadora
       const tongueAct = 0.38 + stalkBlend * 0.55 + windW * 0.90 + attW * 0.85 + closeness * 0.50;
       const pantPulse = (0.5 + 0.5 * breathe) * tongueAct;
       const tongueWag = Math.sin(t * (5.8 + windW * 3.2)) * (0.18 + 0.16 * (stalkBlend + windW));
@@ -351,15 +311,11 @@ export function createMaloBoneDriver(
       setModelRot(tongue2, 0.18 + pantPulse * 0.32, tongueWag * 1.25, 0);
       setModelRot(tongue3, 0.14 + pantPulse * 0.34, tongueWag * 1.45, 0);
 
-      // -----------------------------------------------------------------------
-      // 4. BRAÇOS / PATAS DIANTEIRAS BEM ABERTOS E ESTICADOS À FRENTE!
-      // -----------------------------------------------------------------------
       const prowlArmL = -sP * 0.38 * move;
       const prowlArmR = sP * 0.38 * move;
       const prowlLiftL = Math.max(0, cP) * 0.32 * move;
       const prowlLiftR = Math.max(0, -cP) * 0.32 * move;
 
-      // "Amassar o chão / chamar a presa" brincalhão com as patas dianteiras
       const kneadCycle = t * (windW > 0.3 ? 7.0 : 2.6);
       const kneadL = Math.max(0, Math.sin(kneadCycle)) * (0.20 * windW + 0.14 * stalkBlend * (1 - move));
       const kneadR = Math.max(0, Math.sin(kneadCycle + Math.PI)) * (0.20 * windW + 0.14 * stalkBlend * (1 - move));
@@ -373,7 +329,6 @@ export function createMaloBoneDriver(
       const swipeL = -1.32 + swipeWave * 0.96;
       const swipeR = -1.32 - swipeWave * 0.96;
 
-      // Esticados à frente (-1.78 stalk, -2.36 play-bow bem estendido!)
       const baseArmPitch =
         -1.78 * baseW +
         -2.36 * windW +
@@ -393,7 +348,6 @@ export function createMaloBoneDriver(
         fGallopR * 0.58 * gallW +
         (swipeR - baseArmPitch) * attW;
 
-      // Abertura larga e firme dos braços (~65–80cm de largura, palmas limpas no chão!)
       const armRollMag =
         1.32 * baseW +
         1.14 * windW +
@@ -432,7 +386,6 @@ export function createMaloBoneDriver(
         0.18 * attW +
         0.24 * stunW;
 
-      // Ombros levemente abertos para fora (evita comprimir a jaqueta contra a regata!)
       const shFlare = 0.04 + windW * 0.03 + stalkBlend * 0.02;
       setModelRot(shL, breathe * 0.025, 0, shFlare);
       setModelRot(shR, breathe * 0.025, 0, -shFlare);
@@ -453,14 +406,10 @@ export function createMaloBoneDriver(
         setModelRot(fingersR[i], 0, clawCurl + i * 0.04, 0);
       }
 
-      // -----------------------------------------------------------------------
-      // 5. PERNAS TRASEIRAS ABERTAS & FIRMES NO CHÃO (100% VERIFICADAS EM 360°!)
-      // -----------------------------------------------------------------------
       const prowlLegL = sP * 0.26 * moveWeight;
       const prowlLegR = -sP * 0.26 * moveWeight;
       const prowlLegLiftL = Math.max(0, -cP) * 0.34 * moveWeight;
       const prowlLegLiftR = Math.max(0, cP) * 0.34 * moveWeight;
-      // Flexão proporcional ao avanço da coxa: impede os dedos de furarem o chão durante a passada!
       const legFwdL = Math.max(0, -sP) * moveWeight;
       const legFwdR = Math.max(0, sP) * moveWeight;
 
@@ -499,7 +448,6 @@ export function createMaloBoneDriver(
         -0.05 * attW +
         -0.15 * stunW;
 
-      // Coxas e joelhos abertos de forma atlética & limpa (~58–68cm!) sem jogar patas para fora
       const legSpread = 0.28 * baseW + 0.36 * windW + 0.26 * gallW + 0.26 * lungW + 0.30 * attW + 0.26 * stunW;
       const legTurnOut = 0.15 * baseW + 0.20 * windW + 0.14 * gallW + 0.18 * attW + 0.14 * stunW;
 
@@ -533,9 +481,6 @@ export function createMaloBoneDriver(
       setModelRot(footR, baseFoot, 0, 0);
       setModelRot(toeR, baseToe, 0, 0);
 
-      // -----------------------------------------------------------------------
-      // 6. CAUDA LUPINA ALTA EM S-CURVE (ABANANDO BEM SOLTA & ANIMADA!)
-      // -----------------------------------------------------------------------
       const tailBasePitch =
         -1.02 * baseW +
         -1.32 * windW +
@@ -556,9 +501,6 @@ export function createMaloBoneDriver(
         setModelRot(tail[i], (tailSegPitches[i] ?? -0.18) + pitchRipple, Math.sin(phase) * amp, 0);
       }
 
-      // -----------------------------------------------------------------------
-      // 7. CABELO E BALANÇO ORGÂNICO DO QUADRIL (ZERO TORÇÃO EM Phy_Breast!)
-      // -----------------------------------------------------------------------
       const hairLag = -0.12 - gallW * 0.36 - lungW * 0.45 + windW * 0.20;
       const hairSway = Math.sin(t * 3.0) * 0.10 + playfulCock * 0.26 + hipWave * 0.14;
       for (let i = 0; i < hairBack.length; i++) {
@@ -573,7 +515,6 @@ export function createMaloBoneDriver(
       setModelRot(hairSideR, 0.14 + windW * 0.22, 0, hairSway * 0.45);
       setModelRot(hairAhoge, breathe * 0.16 + windW * 0.26, 0, Math.sin(t * 4.6) * 0.22);
 
-      // Balanço expressivo apenas no quadril/traseira (mantendo o busto sem clipping na roupa!)
       setModelRot(
         phyButt,
         -breathe * 0.05 - Math.sin(t * 28.0) * 0.08 * windW,
@@ -583,9 +524,6 @@ export function createMaloBoneDriver(
     },
 
     onDeath({ progress, timeSec, fallDir }) {
-      // Morte teatral e brincalhona: arqueia as costas dramaticamente e se esparrama toda aberta
-      // de lado/costas no chão, pernas e braços bem abertos, cabeça tombada com língua pra fora
-      // e cauda dando últimos abanos preguiçosos!
       const drop = Math.min(1, progress * 1.35);
       const ease = drop * (2 - drop);
       const flutter = Math.sin(timeSec * 14.0) * (1 - progress * 0.75);
@@ -595,14 +533,12 @@ export function createMaloBoneDriver(
       setModelRot(spine, -0.18 - 0.22 * ease, -fallDir * 0.20 * ease, fallDir * 0.22 * ease);
       setModelRot(chest, -0.14 - 0.18 * ease, -fallDir * 0.24 * ease, fallDir * 0.16 * ease);
 
-      // Cabeça tombada dramaticamente pro lado com língua pendurada ofegante
       setModelRot(neck, -0.55 * (1 - ease) - 0.32 * ease, fallDir * 0.38 * ease, fallDir * 0.42 * ease);
       setModelRot(head, -0.55 * (1 - ease) - 0.24 * ease, fallDir * 0.46 * ease, fallDir * 0.68 * ease);
       setModelRot(tongue1, 0.42 * ease + flutter * 0.08, fallDir * 0.28 * ease, 0);
       setModelRot(tongue2, 0.48 * ease + flutter * 0.10, fallDir * 0.34 * ease, 0);
       setModelRot(tongue3, 0.52 * ease + flutter * 0.12, fallDir * 0.38 * ease, 0);
 
-      // Braços jogados bem abertos e estendidos para cima/lados de forma teatral!
       setModelRot(shL, 0, 0, 0.10 * ease);
       setModelRot(shR, 0, 0, -0.10 * ease);
       setModelRot(armL, -1.82 * (1 - ease) - 2.35 * ease + flutter * 0.10, 0.28 * ease, -0.42 - 0.84 * (1 - ease));
@@ -612,7 +548,6 @@ export function createMaloBoneDriver(
       setModelRot(foreR, 0, 0.35 + 0.48 * ease, 0);
       setModelRot(handR, 0, 0.25, 0);
 
-      // Pernas bem abertas e flexionadas de forma esparramada e descontraída!
       setModelRot(thighL, -1.78 * (1 - ease) - 0.92 * ease, 0.34 * ease, 0.34 + 0.36 * ease);
       setModelRot(calfL, 1.28 * (1 - ease) + 1.05 * ease, 0, 0);
       setModelRot(footL, -0.30, 0, 0);
@@ -620,7 +555,6 @@ export function createMaloBoneDriver(
       setModelRot(calfR, 1.28 * (1 - ease) + 0.88 * ease, 0, 0);
       setModelRot(footR, -0.30, 0, 0);
 
-      // Orelhas caem fofas pro lado e cauda dá últimos abanos preguiçosos
       setModelRot(earL1, 0.52 * ease, 0, -0.38 * ease + flutter * 0.12);
       setModelRot(earR1, 0.52 * ease, 0, 0.38 * ease - flutter * 0.12);
       for (let i = 0; i < tail.length; i++) {

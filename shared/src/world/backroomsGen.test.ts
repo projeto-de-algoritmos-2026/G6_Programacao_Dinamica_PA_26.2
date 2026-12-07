@@ -64,7 +64,6 @@ describe('generateBackroomsMap', () => {
       expect(visited[idx(g.gx, g.gz)]).toBe(1);
     }
 
-    // Verifica presença de todas as 17 zonas das Backrooms (0..16)
     const presentZones = new Set<number>();
     for (let i = 0; i < map.walls.length; i++) {
       if (map.walls[i] === 0 && visited[i] === 1) {
@@ -73,13 +72,11 @@ describe('generateBackroomsMap', () => {
     }
     expect(Array.from(presentZones).sort((a, b) => a - b)).toEqual([...ALL_ZONES]);
 
-    // Exatamente 1 Sprite exclusivo por zona (17 Sprites únicos no total!)
     const spriteSpawns = map.lootSpawns.filter((l) => l.catalogId.startsWith('sprite_'));
     expect(spriteSpawns.length).toBe(ALL_ZONES.length);
     expect(new Set(spriteSpawns.map((s) => s.catalogId)).size).toBe(ALL_ZONES.length);
     expect(new Set(spriteSpawns.map((s) => s.zone)).size).toBe(ALL_ZONES.length);
 
-    // Exatamente 4 monstros por zona (17 * 4 = 68) bem espaçados (>= 18m entre si)
     expect(map.entitySpawns.length).toBe(ALL_ZONES.length * 4);
     for (const z of ALL_ZONES) {
       const countInZone = map.entitySpawns.filter((e) => e.zone === z).length;

@@ -34,9 +34,7 @@ jobs:
       - name: Build do cliente
         run: npm run build --workspace=client
         env:
-          # o Pages serve o site em /<nome-do-repo>/
           VITE_BASE: /${{ github.event.repository.name }}/
-          # URL wss:// do servidor Colyseus (variável do repositório em Settings → Variables)
           VITE_SERVER_URL: ${{ vars.VITE_SERVER_URL }}
 
       - uses: actions/configure-pages@v5

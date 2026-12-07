@@ -107,7 +107,6 @@ export const LobbyStashScreen: React.FC<Props> = ({
       pano.dispose();
       panoRef.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -116,17 +115,14 @@ export const LobbyStashScreen: React.FC<Props> = ({
 
   return (
     <div className="fixed inset-0 z-30 overflow-hidden bg-black text-zinc-100 select-none">
-      {/* Panorama 3D ao vivo percorrendo diferentes áreas reais das Backrooms */}
       <div ref={panoHostRef} className="absolute inset-0 w-full h-full" />
 
-      {/* Crossfade suave entre câmeras de áreas */}
       <div
         ref={fadeLayerRef}
         className="pointer-events-none absolute inset-0 bg-black transition-opacity duration-75"
         style={{ opacity: 0 }}
       />
 
-      {/* Vinheta lateral cinematográfica (menu limpo à esquerda, vista aberta à direita) */}
       <div
         className="pointer-events-none absolute inset-0"
         style={{
@@ -136,9 +132,7 @@ export const LobbyStashScreen: React.FC<Props> = ({
       />
       <div className="crt-subtle pointer-events-none fixed inset-0 z-10 opacity-65" />
 
-      {/* Menu principal coeso à esquerda */}
       <div className="relative z-20 h-full flex flex-col justify-between p-7 sm:p-11 max-w-[460px]">
-        {/* Cabeçalho minimalista */}
         <div className="space-y-2">
           <div className="text-[10px] tracking-[0.28em] text-amber-400/80 uppercase font-mono">
             BACKROOMS EXTRACTION
@@ -168,9 +162,7 @@ export const LobbyStashScreen: React.FC<Props> = ({
           </div>
         </div>
 
-        {/* Bloco central de ação */}
         <div className="space-y-5 my-auto py-4">
-          {/* Operador + cor em linha limpa */}
           <div className="space-y-2.5">
             <input
               type="text"
@@ -219,7 +211,6 @@ export const LobbyStashScreen: React.FC<Props> = ({
             </div>
           )}
 
-          {/* Ações principais */}
           <div className="space-y-2.5">
             <button
               disabled={connecting}
@@ -244,7 +235,6 @@ export const LobbyStashScreen: React.FC<Props> = ({
             </button>
           </div>
 
-          {/* Gavetas secundárias compactas (Sprites e Opções) */}
           <div className="flex items-center gap-2 pt-1">
             <button
               type="button"
@@ -273,7 +263,6 @@ export const LobbyStashScreen: React.FC<Props> = ({
             </button>
           </div>
 
-          {/* Drawer: Sprite Inicial (sem poluição de comportamentos) */}
           {activeDrawer === 'sprites' && (
             <div className="rounded-xl border border-white/12 bg-black/75 backdrop-blur-md p-3.5 space-y-2.5">
               <div className="flex items-center justify-between text-[11px] text-zinc-400">
@@ -335,7 +324,6 @@ export const LobbyStashScreen: React.FC<Props> = ({
             </div>
           )}
 
-          {/* Drawer: Vídeo & Áudio */}
           {activeDrawer === 'settings' && (
             <div className="rounded-xl border border-white/12 bg-black/75 backdrop-blur-md p-4 space-y-3.5 text-xs">
               <div className="space-y-1.5">
@@ -395,13 +383,11 @@ export const LobbyStashScreen: React.FC<Props> = ({
           )}
         </div>
 
-        {/* Rodapé discreto */}
         <div className="text-[10px] tracking-[0.18em] text-zinc-500 uppercase font-mono">
           WASD · SHIFT · V CÂMERA · F LANTERNA · TAB MOCHILA · Q SPRITE
         </div>
       </div>
 
-      {/* Carimbo de câmera de vigilância das áreas ao vivo (canto inferior direito) */}
       <button
         type="button"
         onClick={() => panoRef.current?.nextShot()}

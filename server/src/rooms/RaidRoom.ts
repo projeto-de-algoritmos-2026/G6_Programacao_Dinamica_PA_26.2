@@ -119,7 +119,6 @@ export class RaidRoom extends Room<RaidState> {
     this.setState(state);
     this.raidStartTime = Date.now();
 
-    // Popular extrações
     for (const ext of this.map.extractions) {
       const schema = new ExtractionSchema();
       schema.id = ext.id;
@@ -130,7 +129,6 @@ export class RaidRoom extends Room<RaidState> {
       state.extractions.push(schema);
     }
 
-    // Popular loot e Sprites no mundo
     for (const sp of this.map.lootSpawns) {
       const entry = LOOT_CATALOG[sp.catalogId];
       if (!entry) continue;
@@ -145,7 +143,6 @@ export class RaidRoom extends Room<RaidState> {
       state.worldItems.set(item.id, item);
     }
 
-    // Popular armas no mundo
     for (const wsp of this.map.weaponSpawns) {
       const item = new WorldItemSchema();
       item.id = `wgun_${++this.itemSeq}`;
@@ -157,18 +154,14 @@ export class RaidRoom extends Room<RaidState> {
       state.worldItems.set(item.id, item);
     }
 
-    // Popular caixas de munição escassas pelo mapa (economia de terror!)
     this.spawnAmmoBoxes(seed);
 
-    // Sinais Liminais (Weighted Interval Scheduling)
     for (const ev of generateSignalEvents(this.map)) {
       state.signals.push(this.toSignalSchema(ev));
     }
 
-    // Popular entidades PvE
     this.entityManager.spawnFromMap(state, this.map);
 
-    // Bots opcionais para modo solo/treino PvPvE
     if (options.soloMode) {
       this.spawnBot('bot_alpha', 'Bot_Venture', 1, '#f97316');
       this.spawnBot('bot_beta', 'Bot_Liminal', 2, '#ef4444');
@@ -352,7 +345,6 @@ export class RaidRoom extends Room<RaidState> {
     bot.weaponId = 'smg';
     bot.weaponRarity = 'epic';
 
-    // Coloca 1 Sprite na mochila do bot para recompensar quem abatê-lo!
     const bonusSprite = new BackpackItemSchema();
     bonusSprite.instanceId = `bot_item_${++this.itemSeq}`;
     bonusSprite.catalogId = 'sprite_metro';
@@ -404,10 +396,8 @@ export class RaidRoom extends Room<RaidState> {
     rt.lastInputAt = now;
     const dt = Math.min(0.18, Math.max(0.01, rawDt));
 
-    // Converter movimento local (moveX = direita, moveZ = frente) para mundo pelo yaw
     const sin = Math.sin(msg.yaw);
     const cos = Math.cos(msg.yaw);
-    // Frente = (-sin, -cos) no sistema Three.js (câmera olhando -Z quando yaw=0)
     const fwdX = -sin;
     const fwdZ = -cos;
     const rightX = cos;
@@ -430,7 +420,6 @@ export class RaidRoom extends Room<RaidState> {
     const isStealthed = now < (rt.stealthUntil ?? 0);
     const isSlowed = now < (rt.slowedUntil ?? 0);
 
-    // Slide Zero Build (C / Ctrl enquanto se move no chão — custa mais fôlego com sobrepeso!)
     const slideStaminaCost = overWeight > 0 ? 28 : 18;
     if (
       msg.slide &&
@@ -448,17 +437,15 @@ export class RaidRoom extends Room<RaidState> {
       rt.slideDirZ = worldDz;
     }
 
-    // Pulo Zero Build (Space — pode cancelar o slide com impulso!)
     if (msg.jump && player.isGrounded) {
       player.vy = GAME_CONSTANTS.JUMP_VELOCITY * (1 - overloadRatio * 0.16);
       player.isGrounded = false;
-      rt.slideUntil = 0; // cancela slide ao pular
+      rt.slideUntil = 0;
     }
 
     const sliding = now < rt.slideUntil && player.isGrounded;
     player.isSliding = sliding;
 
-    // Histerese de exaustão de stamina: evita efeito ioiô Walk<->Sprint ao segurar Shift sem fôlego!
     if (player.stamina <= 1.0) {
       rt.sprintExhausted = true;
     } else if (rt.sprintExhausted && player.stamina >= (msg.sprint ? 22 : 14)) {
@@ -503,7 +490,6 @@ export class RaidRoom extends Room<RaidState> {
       speed *= 1.42;
     }
 
-    // Física vertical (gravidade + aterrissagem)
     if (!player.isGrounded || player.vy > 0) {
       player.vy += GAME_CONSTANTS.GRAVITY * dt;
       player.y += player.vy * dt;
@@ -519,11 +505,7 @@ export class RaidRoom extends Room<RaidState> {
     rt.vx = worldDx * speed;
     rt.vz = worldDz * speed;
 
-    // Ruído de movimento: correr, dar slide ou pular alerta predadores acústicos;
-    // com SOBREPESO (> capacidade da mochila), até passos normais ressoam e atraem monstros de longe!
-    // Com Passo Fantasma (stealth), ZERO ruído emitido!
     if (isStealthed) {
-      // Silêncio absoluto
     } else if ((sliding || msg.jump) && now - rt.lastNoiseAt > 350) {
       rt.lastNoiseAt = now;
       this.entityManager.alertInRadius(
@@ -575,12 +557,6 @@ export class RaidRoom extends Room<RaidState> {
     this.fireWeapon(shooter, msg.dirX, msg.dirZ, { client, ads: msg.ads });
   }
 
-  /**
-   * Disparo autoritativo (jogadores e bots): cadência, spread, raycast contra
-   * paredes e acerto em jogadores/entidades. `client` é quem recebe o
-   * hit_feedback e fica de fora do broadcast do efeito (bots não têm client);
-   * `ads` reduz o spread (mira com precisão).
-   */
   private fireWeapon(
     shooter: PlayerSchema,
     dirX: number,
@@ -603,7 +579,6 @@ export class RaidRoom extends Room<RaidState> {
     }
     rt.lastShotAt = now;
 
-    // Tiros alertam entidades próximas nas Backrooms
     this.entityManager.alertInRadius(this.state, shooter.x, shooter.z, 26, now);
 
     const baseDamage = getWeaponDamage(weapon.id, (shooter.weaponRarity as Rarity) || 'common');
@@ -622,7 +597,6 @@ export class RaidRoom extends Room<RaidState> {
       const wallHit = castRayGrid(this.map, shooter.x, shooter.z, dx, dz, weapon.range, 0.2);
       const maxDist = wallHit.distance;
 
-      // Verificar acerto em outros jogadores
       let hitTarget: PlayerSchema | null = null;
       let bestDist = maxDist;
 
@@ -647,7 +621,6 @@ export class RaidRoom extends Room<RaidState> {
         continue;
       }
 
-      // Verificar acerto em entidades PvE
       let hitEntityId: string | null = null;
       this.state.entities.forEach((ent, id) => {
         if (ent.hp <= 0) return;
@@ -675,7 +648,6 @@ export class RaidRoom extends Room<RaidState> {
             now,
           );
           ent.hp = Math.max(0, ent.hp - hitRes.finalDamage);
-          // Empurrão físico proporcional à arma (dobrado com Munição Sagrada!)
           const effKnock = weapon.knockback * (pveBoosted ? 2.0 : 1.0);
           if (ent.hp > 0 && effKnock > 0) {
             const pushed = resolveCircleGridCollision(
@@ -692,7 +664,6 @@ export class RaidRoom extends Room<RaidState> {
           if (hitRes.toast) {
             client?.send('toast', hitRes.toast);
           }
-          // Notifica todos os clientes do impacto de sangue e possível morte agonizante!
           this.broadcast('entity_hit', {
             entityId: hitEntityId,
             x: ent.x,
@@ -702,7 +673,6 @@ export class RaidRoom extends Room<RaidState> {
             fatal,
           });
           if (fatal) {
-            // Monstros não dropam loot — agonizam no cliente e agendam respawn fora de visão!
             const deadKind = ent.kind as EntityKind;
             const deadZone = this.getZoneAtWorld(ent.x, ent.z);
             this.state.entities.delete(hitEntityId);
@@ -786,7 +756,6 @@ export class RaidRoom extends Room<RaidState> {
     this.pickupItem(client.sessionId, msg.worldItemId, (toast) => client.send('toast', toast));
   }
 
-  /** Coleta autoritativa (jogadores e bots): raio de interação, troca de arma e capacidade da mochila. */
   private pickupItem(
     playerId: string,
     worldItemId: string,
@@ -830,7 +799,6 @@ export class RaidRoom extends Room<RaidState> {
         Math.round(newW.magSize * 3),
         Math.max(newW.pickupAmmo, Math.round(player.reserveAmmo * 0.5) + Math.round(newW.pickupAmmo * 0.65)),
       );
-      // Troca arma no chão pela anterior
       wItem.weaponId = prevId;
       wItem.weaponRarity = prevRarity;
       return;
@@ -854,12 +822,10 @@ export class RaidRoom extends Room<RaidState> {
     rt.discoveredItems.set(dto.instanceId, dto);
 
     const currentWeight = this.getBackpackWeight(player);
-    // Bots respeitam a capacidade normal; humanos podem carregar sobrepeso com penalidades!
     const maxOverloadWeight = player.isBot
       ? player.backpackCapacity
       : player.backpackCapacity + GAME_CONSTANTS.BACKPACK_MAX_OVERLOAD_EXTRA;
 
-    // Regra de 1 Sprite equipado por vez: se já tiver um Sprite na mochila, troca diretamente!
     if (entry.category === 'sprite') {
       const existingSpriteIndices: number[] = [];
       let freedWeight = 0;
@@ -917,7 +883,6 @@ export class RaidRoom extends Room<RaidState> {
     this.state.worldItems.delete(wItem.id);
     this.worldSpriteRuntime?.delete(wItem.id);
 
-    // Relíquias e consumíveis normais (não drops de jogador, não sprites/rádios únicos) dão respawn fora de visão!
     if (!wItem.ownerDrop && entry.category !== 'sprite' && !entry.isRadio) {
       this.scheduleLootRespawn('loot', entry.catalogId, this.getZoneAtWorld(wItem.x, wItem.z), Date.now());
     }
@@ -949,9 +914,6 @@ export class RaidRoom extends Room<RaidState> {
     this.syncCarriedSprite(player);
   }
 
-  /**
-   * Executa Knapsack 0/1 autoritativo no servidor combinando Mochila Atual + Itens Próximos.
-   */
   public optimizePlayerKnapsack(
     playerId: string,
     nearbyItemIds: string[],
@@ -1020,7 +982,6 @@ export class RaidRoom extends Room<RaidState> {
 
     const result = solveKnapsack01(candidates, player.backpackCapacity);
 
-    // Remover da mochila o que foi rejeitado (e dropar no chão)
     const selectedIds = new Set(result.selectedItems.map((s) => s.id));
     for (const bp of [...player.backpack]) {
       if (!selectedIds.has(bp.instanceId)) {
@@ -1032,7 +993,6 @@ export class RaidRoom extends Room<RaidState> {
       }
     }
 
-    // Reconstruir mochila ótima e remover selecionados do chão
     player.backpack.clear();
     for (const chosen of result.selectedItems) {
       if (worldSourceMap.has(chosen.id)) {
@@ -1206,7 +1166,6 @@ export class RaidRoom extends Room<RaidState> {
         });
       }
 
-    // ===== 6 SPRITES DE PvE (CAÇA & CONTROLE DE MONSTROS) =====
     } else if (sprite.spriteType === 'arcade') {
       const stunned = this.entityManager.stunInRadius(this.state, player.x, player.z, 20, now, 6500);
       this.broadcast('sprite_flash', { x: player.x, z: player.z, color: '#a855f7' });
@@ -1270,7 +1229,6 @@ export class RaidRoom extends Room<RaidState> {
         message: `[PvE] ${sprite.name}: Munição Sagrada ativa! +65% dano contra monstros e 2x recuo por 10s!`,
       });
 
-    // ===== 5 SPRITES DE PvP (COMBATE, SABOTAGEM & CAÇA A RIVAIS) =====
     } else if (sprite.spriteType === 'window') {
       const rivals = findRivalsInRadius(18);
       for (const rival of rivals) {
@@ -1362,7 +1320,6 @@ export class RaidRoom extends Room<RaidState> {
             : `[PvP] ${sprite.name}: Pulso EMP disparado (nenhum rival em 22m).`,
       });
     } else {
-      // end (Sprite Disquete Real — The End Mítico Supremo PvP + Híbrido!)
       const rivals = findRivalsInRadius(20);
       let stolenHp = 0;
       let stolenShield = 0;
@@ -1407,7 +1364,6 @@ export class RaidRoom extends Room<RaidState> {
       });
     }
 
-    // Sprite NÃO é gasto: ele dorme e entra em cooldown!
     sprite.cooldownRemaining = cd;
     sprite.cooldownTotal = cd;
     this.syncCarriedSprite(player);
@@ -1427,7 +1383,6 @@ export class RaidRoom extends Room<RaidState> {
     ext.countdown = GAME_CONSTANTS.EXTRACTION_COUNTDOWN_SEC;
     ext.triggeredBy = player.nickname;
 
-    // Barulho da extração atrai monstros próximos e alerta jogadores
     this.entityManager.alertInRadius(this.state, ext.x, ext.z, 36, Date.now());
     this.broadcast('toast', {
       type: 'alert',
@@ -1485,22 +1440,17 @@ export class RaidRoom extends Room<RaidState> {
       }
     });
 
-    // Sinais Liminais: sintonia, presença e captura (Weighted Interval Scheduling)
     this.updateSignals(GAME_CONSTANTS.RAID_DURATION_SEC - this.state.timeRemaining, dtSec);
 
-    // Atualizar cooldown e comportamento de Sprites livres no mapa (fogem ou são atraídos por entidades)
     this.updateWorldSprites(dtSec);
 
-    // Respawn dinâmico de inimigos abatidos e loot coletado em locais fora da visão de todos os jogadores
     if (now >= this.nextRespawnCheckAt) {
       this.nextRespawnCheckAt = now + 1500;
       this.processPendingRespawns(now);
     }
 
-    // Atualizar bots simples
     this.updateBots(dtSec, now);
 
-    // Atualizar entidades PvE com sentidos individuais + feedback tático por espécie
     this.entityManager.update(
       this.state,
       this.map,
@@ -1529,7 +1479,6 @@ export class RaidRoom extends Room<RaidState> {
       },
     );
 
-    // Atualizar extrações em contagem regressiva
     for (const ext of this.state.extractions) {
       if (ext.status !== 'counting') continue;
       ext.countdown = Math.max(0, ext.countdown - dtSec);
@@ -1563,19 +1512,6 @@ export class RaidRoom extends Room<RaidState> {
     }
   }
 
-  /**
-   * Regras dos Sinais Liminais, pensadas para que a compatibilidade no jogo seja
-   * exatamente a do Weighted Interval Scheduling (f_i <= s_j):
-   *
-   * 1. Só dá para sintonizar um sinal ANTES de a janela abrir, estando no raio
-   *    durante os SIGNAL_TUNE_LEAD_SEC segundos que a antecedem.
-   * 2. A sintonia prende o jogador ao sinal até o fim da janela (o intervalo é
-   *    o compromisso), e não dá para sintonizar outro nesse meio-tempo.
-   * 3. Captura quem passar pelo menos SIGNAL_CAPTURE_RATIO da janela no raio.
-   *
-   * Então dois sinais podem ser capturados pelo mesmo jogador se e somente se
-   * um termina antes (ou no instante em que) o outro começa.
-   */
   public updateSignals(elapsedSec: number, dtSec: number): void {
     const R = GAME_CONSTANTS.SIGNAL_RADIUS;
     const lead = GAME_CONSTANTS.SIGNAL_TUNE_LEAD_SEC;
@@ -1587,15 +1523,10 @@ export class RaidRoom extends Room<RaidState> {
     const isInside = (p: PlayerSchema, sig: SignalEventSchema) =>
       Math.hypot(p.x - sig.x, p.z - sig.z) <= R;
 
-    // A ordem das fases importa: encerrar antes de sintonizar garante que
-    // intervalos que só encostam (f_i = s_j) sejam compatíveis, como no modelo.
-
-    // Fase 1: encerra janelas que terminaram e libera quem estava preso a elas
     for (const sig of signals) {
       if (sig.status === 'active' && elapsedSec >= sig.end) this.finishSignal(sig);
     }
 
-    // Fase 2: sintonia antecipada (só antes de a janela abrir)
     for (const sig of signals) {
       if (sig.status !== 'scheduled' || elapsedSec < sig.start - lead) continue;
       for (const player of humans) {
@@ -1614,7 +1545,6 @@ export class RaidRoom extends Room<RaidState> {
       }
     }
 
-    // Fase 3: abre as janelas que começaram
     for (const sig of signals) {
       if (sig.status === 'scheduled' && elapsedSec >= sig.start) {
         sig.status = 'active';
@@ -1625,7 +1555,6 @@ export class RaidRoom extends Room<RaidState> {
       }
     }
 
-    // Fase 4: presença de quem está sintonizado e dentro do raio
     for (const sig of signals) {
       if (sig.status !== 'active') continue;
       const duration = Math.max(0.001, sig.end - sig.start);
@@ -1736,12 +1665,6 @@ export class RaidRoom extends Room<RaidState> {
     });
   }
 
-  /**
-   * Item que sai da mochila volta ao chão com o mesmo id que tinha.
-   * Assim, se ele for pego de novo, não entra duas vezes em discoveredItems,
-   * o que inflava o "ótimo teórico" do relatório com cópias do mesmo item.
-   * Só gera um id novo se, por algum motivo, o antigo ainda estiver no mundo.
-   */
   private dropIdFor(instanceId: string): string {
     if (instanceId && !this.state.worldItems.has(instanceId)) return instanceId;
     return `wdrop_${++this.itemSeq}`;
@@ -1762,12 +1685,6 @@ export class RaidRoom extends Room<RaidState> {
     player.carriedSpriteSleeping = Boolean(chosen && chosen.cooldownRemaining > 0);
   }
 
-  /**
-   * Atualiza cooldown e IA dos Sprites no mundo:
-   * - Dormindo: permanece imóvel em descanso ('sleep').
-   * - Foge ('flee'): corre para longe de entidades ativas próximas (contornando paredes).
-   * - Atraído ('attract'): vai até entidades próximas e orbita curioso ao redor.
-   */
   public updateWorldSprites(dtSec: number): void {
     const activeEntities: Array<{ x: number; z: number }> = [];
     this.state.entities.forEach((ent) => {
@@ -1826,7 +1743,6 @@ export class RaidRoom extends Room<RaidState> {
         let moveX = -dirToEntX;
         let moveZ = -dirToEntZ;
 
-        // Leash suave para não fugir para fora da área/tempestade
         const homeDx = rt.homeX - item.x;
         const homeDz = rt.homeZ - item.z;
         const homeDist = Math.hypot(homeDx, homeDz);
@@ -1854,7 +1770,6 @@ export class RaidRoom extends Room<RaidState> {
         let bestScore = Math.hypot(best.x - nearest.x, best.z - nearest.z);
         const moved = Math.hypot(best.x - item.x, best.z - item.z);
 
-        // Se travou na parede, tenta ângulos laterais para contornar o corredor
         if (moved < step * 0.3) {
           for (const ang of [1.05, -1.05, 1.85, -1.85]) {
             const cos = Math.cos(ang);
@@ -1879,7 +1794,6 @@ export class RaidRoom extends Room<RaidState> {
         item.z = best.z;
         item.aiState = 'flee';
       } else {
-        // Atraído por entidades: aproxima-se e orbita curioso a ~2.6m
         let moveX = dirToEntX;
         let moveZ = dirToEntZ;
         let speed = 3.7;
@@ -1998,10 +1912,6 @@ export class RaidRoom extends Room<RaidState> {
     });
   }
 
-  /**
-   * Encontra um ponto caminhável na zona onde NENHUM jogador vivo está por perto
-   * e NENHUM jogador possui linha de visão direta (castRayGrid bloqueado por parede).
-   */
   public findHiddenRespawnPoint(
     zone: BackroomsZone,
     minPlayerDist: number,
@@ -2030,7 +1940,6 @@ export class RaidRoom extends Room<RaidState> {
           hiddenFromAll = false;
           break;
         }
-        // Até 56m de distância, exige parede obstruindo a linha de visão!
         if (dist < 56) {
           const ray = castRayGrid(this.map, p.x, p.z, dx / dist, dz / dist, dist - 0.35, 0.2);
           if (!ray.hit) {

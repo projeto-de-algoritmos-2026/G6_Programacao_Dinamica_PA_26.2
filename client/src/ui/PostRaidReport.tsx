@@ -49,7 +49,6 @@ export const PostRaidReport: React.FC<Props> = ({ onBackToLobby }) => {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-5">
       <div className="w-full max-w-xl clean-surface p-7 text-zinc-100 space-y-6">
-        {/* Cabeçalho + Nota */}
         <div className="flex items-center justify-between gap-4 border-b border-white/10 pb-5">
           <div>
             <div className="text-[11px] tracking-[0.2em] text-zinc-500 uppercase">
@@ -72,7 +71,6 @@ export const PostRaidReport: React.FC<Props> = ({ onBackToLobby }) => {
           </div>
         </div>
 
-        {/* 3 números limpos */}
         <div className="grid grid-cols-3 gap-3 text-center">
           <div className="clean-subpanel p-3.5">
             <div className="text-[10px] tracking-widest text-zinc-500 uppercase">Extraído</div>
@@ -94,7 +92,6 @@ export const PostRaidReport: React.FC<Props> = ({ onBackToLobby }) => {
           </div>
         </div>
 
-        {/* Rota de Sinais (Weighted Interval Scheduling) */}
         {raidReport.signals && raidReport.signals.events.length > 0 && (
           <div className="clean-subpanel p-4 text-xs space-y-3">
             <div className="flex items-center gap-1.5 text-[11px] tracking-widest text-violet-300 uppercase">
@@ -123,7 +120,6 @@ export const PostRaidReport: React.FC<Props> = ({ onBackToLobby }) => {
           </div>
         )}
 
-        {/* Lista de itens */}
         <div className="clean-subpanel p-4 text-xs space-y-2">
           <div className="text-[11px] tracking-widest text-zinc-400 uppercase">
             Carga ({raidReport.extractedItems.length})

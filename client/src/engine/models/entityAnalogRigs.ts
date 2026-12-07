@@ -127,14 +127,6 @@ function getShadowCrowdClips(): ShadowCrowdClips | null {
   return cachedShadowClips;
 }
 
-/**
- * 3. SHADOW CROWD (Os Vultos — 3 Ecos Temporais Animados Esqueleticamente!):
- * - Vivo: reprodução esquelética fluida em 60 FPS nos 3 ecos defasados no tempo, com reset de
- *   restQuat antes do mixer (ZERO acúmulo/torção nos braços ou cabeça!) e braços estendendo ao caçar.
- * - Morte Única (2.65s — "Desincronização Temporal & Dispersão dos 3 Ecos"):
- *   Os 3 ecos rasgam-se em direções radiais opostas esticando para o alto; os dois ecos externos
- *   evaporam primeiro enquanto o núcleo ajoelha-se colapsando e seus 2 olhos brancos apagam por último!
- */
 export function createShadowCrowdRig(): EntityRig {
   const glb = createGLBEntityRig('monster_shadow_crowd', {
     height: 2.85,
@@ -278,7 +270,6 @@ export function createShadowCrowdRig(): EntityRig {
       const closeness = Math.max(0, 1 - distToPlayer / 9.0);
 
       echoes.forEach((e, idx) => {
-        // Restaura pose base antes do mixer.update para impedir acúmulo de rotação!
         if (e.headBone && e.restHead) e.headBone.quaternion.copy(e.restHead);
         if (e.armL && e.restArmL) e.armL.quaternion.copy(e.restArmL);
         if (e.armR && e.restArmR) e.armR.quaternion.copy(e.restArmR);
@@ -320,11 +311,9 @@ export function createShadowCrowdRig(): EntityRig {
           } else {
             ensureActionAlive(e.acts[e.active] ?? null, ts);
           }
-          // Sempre atualiza mixer (mesmo em stunned com HitRecieve lento -> ZERO snap em T-pose!)
           e.mixer.update(dtSec * (1.0 - idx * 0.08));
         }
 
-        // Sobreposição controlada (aplicada 1x após mixer.update — sem girar infinito!)
         if (chasing && !stunned && !isAttack) {
           const reach = (isLunge ? 0.92 : isWindup ? 0.35 : 0.55) + closeness * 0.48;
           if (e.armL) {
@@ -386,7 +375,6 @@ export function createShadowCrowdRig(): EntityRig {
         e.mixer?.update(dtSec * Math.max(0.05, 0.55 * (1 - p)));
 
         if (idx === 0) {
-          // Núcleo: estica-se para o céu num espasmo e desaba ajoelhado; olhos brancos piscam por último!
           if (p < 0.36) {
             const r = p / 0.36;
             e.group.scale.set(1 - r * 0.22, 1 + r * 0.28, 1 - r * 0.22);
@@ -403,7 +391,6 @@ export function createShadowCrowdRig(): EntityRig {
             e.eyesGroup.visible = p < 0.86 || Math.sin(timeSec * 48) > 0;
           }
         } else {
-          // Ecos temporais #1 e #2: rasgam-se para longe em espiral e evaporam em fumaça antes do núcleo!
           const dir = idx === 1 ? 1 : -1;
           const scatter = Math.min(1, p * 1.35);
           const ease = 1 - Math.pow(1 - scatter, 2);
@@ -423,14 +410,6 @@ export function createShadowCrowdRig(): EntityRig {
   };
 }
 
-/**
- * 4. INVERTED CRAWLER (Ponte Invertida estilo O Exorcista — Barriga pra Cima!):
- * - Vivo: galope diagonal fluido de aranha em 60 FPS com 4 membros alternados, arco dorsal
- *   bombeando e cabeça invertida em convulsão mirando o jogador!
- * - Morte Única (2.75s — "Virada de Aranha & Espasmos das Patas no Ar"):
- *   Capota de costas com os 4 membros chutando freneticamente no ar como uma aranha tombada,
- *   desacelera em espasmos irregulares e encolhe todas as patas sobre o peito!
- */
 export function createInvertedCrawlerRig(): EntityRig {
   const glb = createGLBEntityRig('monster_inverted_crawler', {
     height: 1.55,
@@ -526,7 +505,6 @@ export function createInvertedCrawlerRig(): EntityRig {
       const effSpeed = Math.max(isLunge ? 9.0 : chasing ? 6.4 : isFlee ? 6.8 : isStalk ? 0.4 : 2.1, speed);
       gaitPhase += dtSec * effSpeed * 2.55;
 
-      // Movimento diagonal fluido e rápido em 60 FPS com 8 estados distintos!
       const diagA = Math.sin(gaitPhase);
       const diagB = Math.cos(gaitPhase);
 
@@ -582,14 +560,12 @@ export function createInvertedCrawlerRig(): EntityRig {
     },
     updateDeath(dtSec, timeSec, ctx: EntityDeathContext) {
       const p = ctx.elapsed / ctx.duration;
-      // Desacelera chutes de frenético (24 rad/s) até espasmos fracos agonizantes!
       const kickSpeed = THREE.MathUtils.lerp(24, 3.5, Math.min(1, p * 1.15));
       kickPhase += dtSec * kickSpeed;
       const curl = Math.min(1, Math.max(0, (p - 0.32) / 0.48));
       const curlEase = curl * curl * (3 - 2 * curl);
       const flipEase = Math.min(1, p / 0.25);
 
-      // Capota de costas / barriga para cima esmagado no chão!
       pivot.position.y = THREE.MathUtils.lerp(0.18, -0.28, flipEase) + Math.abs(Math.sin(kickPhase)) * 0.06 * (1 - curlEase);
       pivot.rotation.z = ctx.fallDir * flipEase * 0.55 + Math.sin(kickPhase * 0.7) * 0.18 * (1 - curlEase);
       pivot.rotation.x = flipEase * 0.22;
@@ -598,7 +574,6 @@ export function createInvertedCrawlerRig(): EntityRig {
       const kA = Math.sin(kickPhase) * kickAmp;
       const kB = Math.cos(kickPhase * 1.15) * kickAmp;
 
-      // Braços e pernas chutam no ar e depois se enrolam apertados sobre o peito como aranha morta!
       if (armL && armR) {
         armL.rotation.x = THREE.MathUtils.lerp(0.35 + kA, -0.55 + kA * 0.25, curlEase);
         armR.rotation.x = THREE.MathUtils.lerp(0.35 - kB, -0.55 - kB * 0.25, curlEase);
@@ -630,14 +605,6 @@ export function createInvertedCrawlerRig(): EntityRig {
   };
 }
 
-/**
- * 6. CAMHEAD (Crânio Câmera de Vigilância — monster_crawler.glb 56 ossos + 7 clips):
- * - Vivo: 60 FPS reais alternando TouchWindow (varredura), Walk (patrulha), Scream (caça) e Grab (<4.5m),
- *   com correção do bug de `+=` infinito nos ossos `shutter`, `camera` e `jaw`!
- * - Morte Única (2.85s — "Curto-Circuito Óptico, Laser Apagando & Desligamento Mecânico"):
- *   Reproduz o clipe real `Ending` em câmera lenta enquanto o laser vermelho oscila louco soltando
- *   faíscas; o laser apaga de vez, a cabeça de câmera tomba pesada sem energia e o corpo desaba!
- */
 export function createCamHeadRig(): EntityRig {
   const glb = createGLBEntityRig('monster_camhead', {
     height: 2.35,
@@ -693,7 +660,6 @@ export function createCamHeadRig(): EntityRig {
     const find = (n: string) => THREE.AnimationClip.findByName(gltf.animations, n);
     const wClip = find('Walk') || gltf.animations[0];
     const tClip = find('TouchWindow') || wClip;
-    // BehindMonitor (36 ossos móveis!) para windup em vez do Scream travado (2 ossos)!
     const wuClip = find('BehindMonitor') || find('Scream') || wClip;
     const gClip = find('Grab') || wuClip;
     const fClip = find('LeaveWindow') || wClip;
@@ -756,7 +722,6 @@ export function createCamHeadRig(): EntityRig {
         : 0.13;
 
       if (mixer) {
-        // Walk acelerado na perseguição (pernas andando de verdade!), Grab no ataque/lunge, BehindMonitor no windup!
         const nextMode = isWindup
           ? 'windup'
           : isFlee
@@ -793,7 +758,6 @@ export function createCamHeadRig(): EntityRig {
         mixer.update(dtSec);
       }
 
-      // Micro-cliques mecânicos limitados (sem acúmulo infinito!)
       if (shutterBone) {
         const click = isWindup || Math.sin(timeSec * (chasing ? 24 : 5)) > 0.75 ? 0.32 : 0;
         shutterBone.rotation.z += click;
@@ -826,7 +790,6 @@ export function createCamHeadRig(): EntityRig {
       mixer?.update(dtSec * Math.max(0.03, 0.75 * (1 - p)));
 
       if (p < 0.42) {
-        // Estágio 1: Curto-circuito óptico! Laser piscando descontrolado e obturador disparando!
         const s = p / 0.42;
         beam.visible = Math.sin(timeSec * 58) > -0.15;
         beam.rotation.z = Math.sin(timeSec * 28) * 0.95;
@@ -841,7 +804,6 @@ export function createCamHeadRig(): EntityRig {
           ctx.spawnBlood(ctx.x, 1.65, ctx.z, 8, true);
         }
       } else {
-        // Estágio 2 & 3: Desligamento mecânico! Laser apaga, cabeça tomba pesada e corpo desaba à frente!
         beam.visible = false;
         const d = Math.min(1, (p - 0.42) / 0.58);
         const drop = d * d * (3 - 2 * d);
@@ -855,13 +817,6 @@ export function createCamHeadRig(): EntityRig {
   };
 }
 
-/**
- * 9. GLITCH PHANTOM (Anomalia Estática VHS Vermelha — Level !):
- * - Vivo: 3 camadas RGB de eco VHS (núcleo + rasgo ciano + rasgo carmesim) com deformação de fita!
- * - Morte Única (2.35s — "Desligamento de TV CRT em Linha Horizontal"):
- *   Fita trava rasgando os canais RGB para os lados, depois a entidade colapsa verticalmente numa
- *   linha horizontal brilhante de tubo CRT desligando, vira um ponto central e some em faíscas!
- */
 export function createGlitchPhantomRig(): EntityRig {
   const glb = createGLBEntityRig('monster_glitch_phantom', {
     height: 2.25,
@@ -1001,7 +956,6 @@ export function createGlitchPhantomRig(): EntityRig {
       (redSprite.material as THREE.SpriteMaterial).map = tex;
 
       if (p < 0.4) {
-        // Estágio 1: Fita VHS travada! Canais RGB rasgam-se violentamente para os lados!
         const r = p / 0.4;
         const tear = 0.35 + r * 1.35;
         const jit = Math.sin(timeSec * 72) * 0.28;
@@ -1014,7 +968,6 @@ export function createGlitchPhantomRig(): EntityRig {
         cyanSprite.scale.set(1.6, 2.6, 1);
         redSprite.scale.set(1.6, 2.6, 1);
       } else if (p < 0.74) {
-        // Estágio 2: Efeito clássico de TV CRT desligando -> linha horizontal finíssima!
         const c = (p - 0.4) / 0.34;
         const ease = 1 - Math.pow(1 - c, 3);
         const lineY = Math.max(0.05, 2.5 * (1 - ease * 0.98));
@@ -1026,7 +979,6 @@ export function createGlitchPhantomRig(): EntityRig {
         cyanSprite.scale.set(lineX * 1.05, lineY, 1);
         redSprite.scale.set(lineX * 1.05, lineY, 1);
       } else {
-        // Estágio 3: Fecha horizontalmente num único ponto brilhante e desaparece!
         const dotP = Math.min(1, (p - 0.74) / 0.26);
         const w = Math.max(0.04, 3.7 * (1 - dotP * 0.98));
         const h = Math.max(0.04, 0.14 * (1 - dotP * 0.7));
@@ -1043,13 +995,6 @@ export function createGlitchPhantomRig(): EntityRig {
   };
 }
 
-/**
- * 10. THE SMILER (Poolrooms & Level !):
- * - Vivo: sombra abissal suave atrás + rosto brilhante que alarga o sorriso ao se aproximar!
- * - Morte Única (2.6s — "Sorriso Estica em Grito Vertical & Afunda no Vazio"):
- *   O sorriso distorce verticalmente num grito agonizante estreito e alto, a sombra abissal
- *   implode ao redor enquanto o rosto afunda para o chão piscando como uma lâmpada queimando!
- */
 export function createSmilerRig(): EntityRig {
   const root = new THREE.Group();
 
@@ -1129,7 +1074,6 @@ export function createSmilerRig(): EntityRig {
     updateDeath(_dtSec, timeSec, ctx: EntityDeathContext) {
       const p = ctx.elapsed / ctx.duration;
       if (p < 0.42) {
-        // Estágio 1: Sorriso deforma-se verticalmente num grito fino e agonizante!
         const r = p / 0.42;
         const ease = 1 - Math.pow(1 - r, 2);
         const shakeX = Math.sin(timeSec * 58) * 0.2 * ease;
@@ -1140,7 +1084,6 @@ export function createSmilerRig(): EntityRig {
         voidSprite.position.set(shakeX, 1.6, -0.08);
         voidSprite.scale.set(2.4 + ease * 0.6, 2.8 + ease * 0.9, 1);
       } else {
-        // Estágio 2 & 3: Halo abissal implode e o sorriso afunda piscando até apagar no chão!
         const s = Math.min(1, (p - 0.42) / 0.58);
         const sinkEase = s * s;
         const bulbFlicker = Math.sin(timeSec * 46) > 0.55 ? 0.22 : 1.0;
@@ -1164,12 +1107,6 @@ export function createSmilerRig(): EntityRig {
     },
   };
 }
-
-// ============================================================================
-// 6. ROAD STALKER (Country Road Creature — Sketchfab Grotesque Horror Rig!)
-//    Modelo .glb real com 9 animações esqueléticas (Idle, Walk, Run, Attack,
-//    grabA/B/C, climb, start_climb) orientado para +Z (yawOffset = Math.PI).
-// ============================================================================
 
 export function createRoadStalkerRig(): EntityRig {
   const glb = createGLBEntityRig('monster_road_stalker', {

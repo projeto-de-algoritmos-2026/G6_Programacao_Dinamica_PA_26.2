@@ -32,7 +32,6 @@ function bruteForce(items: WeightedInterval[]): number {
 
 describe('solveWeightedIntervalScheduling', () => {
   it('resolve o exemplo clássico do Kleinberg & Tardos (fig. 6.2)', () => {
-    // valores 2, 4, 4, 7, 2, 1 → ótimo 8 (intervalos 1, 3 e 5)
     const items = [
       iv('1', 0, 3, 2),
       iv('2', 1, 5, 4),
@@ -49,8 +48,6 @@ describe('solveWeightedIntervalScheduling', () => {
   });
 
   it('o guloso por término mais cedo ou por maior valor não é ótimo, mas a PD é', () => {
-    // guloso por valor pega [0,10) v=10; guloso por término pega [0,2) e [2,4)... = 3
-    // ótimo: [0,5) v=6 + [5,10) v=6 = 12
     const items = [iv('longo', 0, 10, 10), iv('a', 0, 5, 6), iv('b', 5, 10, 6), iv('c', 0, 2, 1), iv('d', 2, 4, 2)];
     const res = solveWeightedIntervalScheduling(items);
     expect(res.maxValue).toBe(12);
@@ -66,9 +63,9 @@ describe('solveWeightedIntervalScheduling', () => {
   it('lida com lista vazia, intervalos degenerados e valores negativos', () => {
     expect(solveWeightedIntervalScheduling([]).maxValue).toBe(0);
     const res = solveWeightedIntervalScheduling([
-      iv('zero', 3, 3, 100), // duração zero: ignorado
-      iv('invertido', 5, 2, 100), // fim antes do início: ignorado
-      iv('neg', 0, 4, -50), // valor negativo vira 0 e não é escolhido
+      iv('zero', 3, 3, 100),
+      iv('invertido', 5, 2, 100),
+      iv('neg', 0, 4, -50),
       iv('ok', 1, 2, 7),
     ]);
     expect(res.maxValue).toBe(7);

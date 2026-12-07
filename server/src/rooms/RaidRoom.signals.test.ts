@@ -58,7 +58,6 @@ const ev = (id: string, start: number, end: number, x: number, value = 100): Sig
   rewardCatalogIds: ['vhs_tape'],
 });
 
-/** Avança a simulação de t0 até t1 chamando updateSignals a 20 Hz. */
 function run(room: any, t0: number, t1: number, eachTick?: (t: number) => void) {
   for (let t = t0; t < t1; t += DT) {
     eachTick?.(t);
@@ -70,7 +69,7 @@ describe('Sinais Liminais (Weighted Interval Scheduling no servidor)', () => {
   it('só sintoniza estando no raio antes de a janela abrir', () => {
     const room = makeRoom([ev('A', 30, 60, 50)]);
     const p = addPlayer(room, 'p1', 50, 50);
-    run(room, 0, 5); // cedo demais (antes de start - lead)
+    run(room, 0, 5);
     expect(p.tunedSignalId).toBe('');
     run(room, 5, 30);
     expect(p.tunedSignalId).toBe('A');
@@ -89,7 +88,6 @@ describe('Sinais Liminais (Weighted Interval Scheduling no servidor)', () => {
   it('captura com presença ≥ 60% da janela e solta as recompensas no farol', () => {
     const room = makeRoom([ev('A', 30, 60, 50)]);
     const p = addPlayer(room, 'p1', 50, 50);
-    // fica no raio até t = 50 (20 de 30 s = 66%), depois sai
     run(room, 10, 61, (t) => {
       if (t >= 50) p.x = 200;
     });
@@ -104,14 +102,13 @@ describe('Sinais Liminais (Weighted Interval Scheduling no servidor)', () => {
     const room = makeRoom([ev('A', 30, 60, 50)]);
     const p = addPlayer(room, 'p1', 50, 50);
     run(room, 10, 61, (t) => {
-      if (t >= 40) p.x = 200; // só 10 de 30 s
+      if (t >= 40) p.x = 200;
     });
     expect(room.playerRuntime.get('p1').capturedSignals.size).toBe(0);
     expect(room.state.worldItems.size).toBe(0);
   });
 
   it('preso a um sinal, não sintoniza outro que se sobrepõe a ele', () => {
-    // A [30,60) e B [50,90) se sobrepõem; C [60,90) só encosta em A
     const room = makeRoom([ev('A', 30, 60, 50), ev('B', 50, 90, 52), ev('C', 60, 90, 54)]);
     const p = addPlayer(room, 'p1', 50, 50);
     run(room, 10, 91);
@@ -129,7 +126,6 @@ describe('Sinais Liminais (Weighted Interval Scheduling no servidor)', () => {
       const room = makeRoom(events);
       const p = addPlayer(room, 'p1', -1000, -1000);
 
-      // "teletransporta" para o farol do próximo sinal do plano assim que o anterior termina
       const queue = [...plan.selected];
       run(room, 0, GAME_CONSTANTS.RAID_DURATION_SEC, () => {
         const next = queue[0];

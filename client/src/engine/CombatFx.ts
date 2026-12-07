@@ -36,7 +36,6 @@ function makeBloodPuddleTexture(): THREE.CanvasTexture {
   const ctx = c.getContext('2d')!;
   ctx.clearRect(0, 0, 64, 64);
 
-  // Poça irregular de sangue escuro estilo PS1 (sem borda circular artificial!)
   const blobs = [
     [32, 32, 18],
     [22, 28, 12],
@@ -76,44 +75,24 @@ export interface ZoneLightPreset {
 }
 
 export const ZONE_LIGHT_PRESETS: Record<number, ZoneLightPreset> = {
-  // === 1. CLARAS / LUZ MÉDIA AMENA LIMINAL (exposição sob fluorescentes — o monstro te vê de longe!) ===
-  // Nível 0 — O Lobby (amarelo fluorescente médio-ameno clássico das Backrooms)
   0: { sky: 0xf7e8b2, ground: 0x3b331b, hemi: 0.96, dir: 0.5 },
-  // Nível 974 — A Casa do Kitty (pastel ameno inquietante)
   2: { sky: 0xf5cfe6, ground: 0x6b3a7d, hemi: 1.15, dir: 0.62 },
-  // Nível 37 — Poolrooms (claridade aquática limpa e ecoante)
   3: { sky: 0xcff6fc, ground: 0x2a6c7a, hemi: 1.28, dir: 0.68 },
-  // Nível 4 — Escritório Abandonado (luz fria média de escritório vazio)
   9: { sky: 0xc2d0de, ground: 0x2f3842, hemi: 1.02, dir: 0.54 },
-  // The End ("O Fim" — biblioteca silenciosa iluminada)
   13: { sky: 0xe6e3dc, ground: 0x45413c, hemi: 1.1, dir: 0.58 },
-  // Nível 33 — O Shopping Infinito (claraboia sépia nostálgica)
   15: { sky: 0xe8d0aa, ground: 0x4a3a28, hemi: 1.12, dir: 0.58 },
-  // Nível 150 — A Estufa Solar (sol artificial claro e abafado)
   16: { sky: 0xfaf0a8, ground: 0x4e5e2e, hemi: 1.38, dir: 0.78 },
 
-  // === 2. NEBLINÃO DENSO (silhuetas surgem do meio da névoa!) ===
-  // Nível 1 — Zona Habitável (armazém cinza tomado por neblinão)
   1: { sky: 0xbac4cf, ground: 0x2c3440, hemi: 0.84, dir: 0.42 },
-  // Nível Fun (=)) — Diversão (névoa festiva opressiva)
   4: { sky: 0xe0adc6, ground: 0x3d2233, hemi: 0.82, dir: 0.42 },
-  // Nível 94 — Animação (trigais sob neblinão branco surreal)
   6: { sky: 0xd9e8e0, ground: 0x3b5c30, hemi: 1.2, dir: 0.6 },
-  // Nível 188 — O Pátio das Janelas (pátio nublado com neblina espessa)
   8: { sky: 0xd9ded6, ground: 0x42473e, hemi: 1.15, dir: 0.56 },
-  // Nível 11 — A Cidade Infinita (neblina urbana densa)
   11: { sky: 0xc0cad4, ground: 0x353c45, hemi: 1.06, dir: 0.52 },
 
-  // === 3. NOITE PROFUNDA / BREU OPRESSIVO (lanterna essencial!) ===
-  // Nível ! — Corra Pela Sua Vida! (corredor hospitalar em alarme vermelho)
   5: { sky: 0xd42c2c, ground: 0x170405, hemi: 0.34, dir: 0.2 },
-  // Nível 3999 — O Verdadeiro Fim (fliperama neon no breu espacial)
   7: { sky: 0x8b5cf6, ground: 0x100c29, hemi: 0.48, dir: 0.26 },
-  // Nível 5 — Hotel do Terror (corredores vitorianos quase apagados)
   10: { sky: 0xc29356, ground: 0x1d0a0f, hemi: 0.42, dir: 0.22 },
-  // Nível 7 — Talassofobia (oceano abissal profundo)
   12: { sky: 0x163152, ground: 0x040e18, hemi: 0.32, dir: 0.16 },
-  // Nível 9 — Os Subúrbios Noturnos (madrugada profunda)
   14: { sky: 0x2b3b63, ground: 0x070b18, hemi: 0.34, dir: 0.18 },
 };
 
@@ -136,7 +115,6 @@ interface ShellSlot {
   active: boolean;
 }
 
-/** Pool zero-GC de traçantes 3D, estojos ejetados, faíscas, sangue, poças e cinzas (SRP). */
 export class CombatFxPool {
   private tracers: TracerSlot[] = [];
   private sparks: SparkSlot[] = [];
@@ -195,8 +173,6 @@ export class CombatFxPool {
     this.tmpDelta.subVectors(end, start);
     const rawDist = this.tmpDelta.length();
     if (rawDist < 0.05) return;
-    // CRÍTICO: normaliza pelo rawDist REAL antes de limitar o comprimento visual,
-    // senão setFromUnitVectors recebe vetor não-unitário quando rawDist > 32m e distorce a origem!
     this.tmpDelta.divideScalar(rawDist);
     const length = Math.max(0.2, Math.min(68, rawDist));
 
@@ -225,7 +201,6 @@ export class CombatFxPool {
     slot.expiresAt = performance.now() + durationMs;
   }
 
-  /** Ejeta um estojo girando para a direita (latão ou cartucho vermelho 12G!) — zero-GC! */
   spawnShellCasing(origin: THREE.Vector3, rightDirX: number, rightDirZ: number, isShotgun: boolean): void {
     const mat = isShotgun ? this.shotgunHullMat : this.brassMat;
     let slot = this.shells.find((s) => !s.active);
@@ -278,7 +253,6 @@ export class CombatFxPool {
     }
   }
 
-  /** Jato direcional de sangue visceral PS1 ao acertar monstros ou durante agonia! */
   spawnBloodBurst(
     x: number,
     y: number,
@@ -311,7 +285,6 @@ export class CombatFxPool {
     }
   }
 
-  /** Poça de sangue PS1 no chão que se expande sob monstros feridos/morrendo (pool reciclável!). */
   spawnBloodPool(x: number, z: number, targetScale = 1.0): void {
     const now = performance.now();
     let slot = this.bloodPools.find((p) => !p.active);
@@ -329,7 +302,6 @@ export class CombatFxPool {
         slot = { mesh, mat, bornAt: 0, expiresAt: 0, targetScale: 1, active: true };
         this.bloodPools.push(slot);
       } else {
-        // Recicla a poça mais antiga (zero alocação!)
         slot = this.bloodPools.reduce((a, b) => (a.bornAt < b.bornAt ? a : b));
       }
     }
@@ -348,7 +320,6 @@ export class CombatFxPool {
     slot.targetScale = targetScale * (0.85 + Math.random() * 0.4);
   }
 
-  /** Cinzas escuras + brasas carmesim subindo enquanto o monstro desintegra! */
   spawnDisintegrationAsh(x: number, y: number, z: number, radius = 0.65, count = 7): void {
     const now = performance.now();
     for (let k = 0; k < count; k++) {
@@ -366,7 +337,7 @@ export class CombatFxPool {
       slot.vx = (Math.random() - 0.5) * 1.1;
       slot.vy = 0.9 + Math.random() * 1.85;
       slot.vz = (Math.random() - 0.5) * 1.1;
-      slot.gravity = -0.75; // Flutua suavemente para cima evaporando!
+      slot.gravity = -0.75;
       slot.swirlPhase = Math.random() * Math.PI * 2;
       slot.bornAt = now;
       slot.expiresAt = now + 650 + Math.random() * 550;
@@ -390,7 +361,6 @@ export class CombatFxPool {
         continue;
       }
       if (s.gravity < 0) {
-        // Turbulência orgânica nas cinzas subindo
         s.swirlPhase += dtSec * 6.5;
         s.mesh.position.x += (s.vx + Math.cos(s.swirlPhase) * 0.75) * dtSec;
         s.mesh.position.z += (s.vz + Math.sin(s.swirlPhase) * 0.75) * dtSec;
@@ -491,12 +461,6 @@ interface DyingEntitySlot {
   deathCtx: EntityDeathContext;
 }
 
-/**
- * Gerencia a morte única de cada espécie de monstro (SRP):
- * - Clona materiais apenas da instância morrendo para permitir fade/escurecimento sem afetar vivos.
- * - Delega a coreografia esquelética/estrutural única para `rig.updateDeath(...)` de cada espécie!
- * - Garante sangramento, desintegração final em cinzas e liberação limpa de VRAM ao encerrar.
- */
 export class EntityDeathController {
   private dying: DyingEntitySlot[] = [];
   private ashColor = new THREE.Color(0x160508);
@@ -513,7 +477,6 @@ export class EntityDeathController {
     const duration = rig.deathDuration ?? 2.65;
     const fallDir = Math.random() < 0.5 ? 1 : -1;
 
-    // Clona materiais apenas desta instância morrendo para fazer fade sem afetar outros monstros vivos!
     const clonedMats: Array<{ mat: THREE.Material; baseOpacity: number }> = [];
     rig.root.traverse((obj) => {
       const mObj = obj as THREE.Mesh | THREE.Sprite;
@@ -534,7 +497,6 @@ export class EntityDeathController {
       }
     });
 
-    // Poça de sangue arterial + explosão inicial de sangue no golpe fatal
     this.fx.spawnBloodPool(x, z, 1.55);
     this.fx.spawnBloodBurst(x, 1.28, z, Math.random() - 0.5, Math.random() - 0.5, 14, true);
 
@@ -594,10 +556,8 @@ export class EntityDeathController {
       const normP = d.elapsed / d.duration;
 
       if (d.rig.updateDeath) {
-        // Coreografia de morte ÚNICA da espécie!
         d.rig.updateDeath(dtSec, timeSec, d.deathCtx);
 
-        // Agonia carmesim inicial + desintegração suave em cinzas no terço final
         if (normP < 0.52) {
           const pulse = 0.35 + Math.abs(Math.sin(timeSec * 16)) * 0.4;
           for (const entry of d.clonedMats) {
@@ -635,7 +595,6 @@ export class EntityDeathController {
         continue;
       }
 
-      // Fallback genérico (caso algum rig futuro não defina updateDeath)
       if (d.elapsed < 1.35) {
         const p = d.elapsed / 1.35;
         const easeFall = 1 - Math.pow(1 - p, 2.4);

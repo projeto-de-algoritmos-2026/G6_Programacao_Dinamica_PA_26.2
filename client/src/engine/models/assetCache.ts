@@ -5,7 +5,6 @@ import { assetUrl } from '../../assetUrl.js';
 
 const ps1LambertCache = new Map<number, THREE.MeshLambertMaterial>();
 
-/** Retorna MeshLambertMaterial PS1 em cache por cor hex (DRY + zero recompilação de shader). */
 export function getCachedPS1Lambert(hex: number): THREE.MeshLambertMaterial {
   let mat = ps1LambertCache.get(hex);
   if (!mat) {
@@ -42,13 +41,6 @@ function loadGLTF(key: string): Promise<GLTF | null> {
   return promise;
 }
 
-/**
- * Pré-carrega o protagonista, as 4 armas, mochila/props e os 3 monstros de terror reais (.glb):
- * - player.glb (protagonista estilizado com animações de tiro/corrida)
- * - monster_howler.glb (Ghoul rigged animado)
- * - monster_hound.glb (Crawling Mutated Human rigged animado)
- * - monster_spider.glb (Necromorph Slasher rigged animado)
- */
 export async function preloadAllModels(): Promise<void> {
   const keys = [
     'player_swat',
@@ -68,7 +60,6 @@ export async function preloadAllModels(): Promise<void> {
     'prop_battery',
   ];
 
-  // Auto-descobre modelos .glb extras (baixados do Sketchfab via scripts/download-sketchfab-models.py)
   let extraKeys: string[] = [];
   try {
     const res = await fetch('/models/manifest.json');
@@ -79,7 +70,6 @@ export async function preloadAllModels(): Promise<void> {
       }
     }
   } catch {
-    // Manifest opcional: prossegue com os modelos base se offline/ausente
   }
 
   await Promise.all([...new Set([...keys, ...extraKeys])].map((k) => loadGLTF(k)));

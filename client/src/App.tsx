@@ -83,8 +83,6 @@ export const App: React.FC = () => {
 
   const radarPlan = useMemo(
     () => (radarOpen ? planRemainingSignalRoute(signals, elapsedSec, tunedSignalId) : null),
-    // congela o plano enquanto o painel está aberto, para a tabela não "pular"
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [radarOpen],
   );
 

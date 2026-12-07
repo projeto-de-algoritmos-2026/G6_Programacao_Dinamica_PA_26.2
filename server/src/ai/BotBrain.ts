@@ -42,26 +42,14 @@ interface BotMemory {
 export const BOT_TUNING = {
   WALK_SPEED: 4.2,
   STRAFE_SPEED: 2.6,
-  /** Distância máxima para enxergar e atacar um jogador. */
   SIGHT_RANGE: 24,
-  /** Entidades em perseguição a essa distância viram alvo. */
   ENTITY_THREAT_RANGE: 12,
-  /** Tempo de reação depois de avistar um alvo, antes do primeiro tiro. */
   REACTION_MS: 650,
-  /** Bots atiram mais devagar que a cadência máxima da arma. */
   FIRE_INTERVAL_MULT: 2.2,
   LOOT_SEARCH_RANGE: 32,
   REPATH_MS: 2500,
 } as const;
 
-/**
- * IA dos bots do modo solo: uma máquina de estados simples, com prioridades:
- *   1. fight: tem alvo visível (jogador humano ou entidade perseguindo por perto)
- *   2. storm: está fora (ou na borda) da zona segura e corre para o centro
- *   3. loot:  vai até o item mais próximo que cabe na mochila
- *   4. roam:  anda até um ponto aleatório dentro da zona segura
- * A movimentação usa A* no grid (findWorldPath) e não atravessa paredes.
- */
 export class BotBrain {
   private memory = new Map<string, BotMemory>();
 
@@ -187,7 +175,6 @@ export class BotBrain {
     const uz = dz / dist;
     bot.yaw = Math.atan2(-ux, -uz);
 
-    // Strafe lateral para não ficar parado na mira
     if (ctx.now >= mem.strafeSwapAt) {
       mem.strafeDir = rand() < 0.5 ? 1 : -1;
       mem.strafeSwapAt = ctx.now + 1200 + rand() * 900;
@@ -210,7 +197,6 @@ export class BotBrain {
       ctx.now - mem.lastShotAt >= weapon.fireRateMs * BOT_TUNING.FIRE_INTERVAL_MULT;
     if (canShoot) {
       mem.lastShotAt = ctx.now;
-      // erro de mira cresce com a distância
       const err = (rand() - 0.5) * 2 * (0.04 + dist * 0.006);
       const cos = Math.cos(err);
       const sin = Math.sin(err);
@@ -278,7 +264,6 @@ export class BotBrain {
     bot.x = next.x;
     bot.z = next.z;
 
-    // Preso numa quina por 1 s? Recalcula o caminho.
     if (ctx.now >= mem.stuckCheckAt) {
       if (Math.hypot(bot.x - mem.stuckRefX, bot.z - mem.stuckRefZ) < 0.3) mem.repathAt = 0;
       mem.stuckRefX = bot.x;

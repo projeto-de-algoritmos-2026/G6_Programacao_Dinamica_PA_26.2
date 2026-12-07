@@ -3,7 +3,6 @@ import { GAME_CONSTANTS } from '@spritebreach/shared';
 import { PlayerSchema, RaidState, WorldItemSchema } from '../schema/RaidState.js';
 import { RaidRoom } from './RaidRoom.js';
 
-/** Monta uma RaidRoom sem passar pelo Colyseus (sem rede, sem simulação). */
 function makeRoom() {
   const room = Object.create(RaidRoom.prototype) as any;
   room.state = new RaidState();
@@ -62,12 +61,11 @@ describe('RaidRoom: regressões', () => {
     const w = new WorldItemSchema();
     w.id = 'witem_1';
     w.kind = 'loot';
-    w.catalogId = 'liminal_cube'; // w=8, v=310
+    w.catalogId = 'liminal_cube';
     w.x = 20;
     w.z = 20;
     room.state.worldItems.set(w.id, w);
 
-    // pega, solta, pega de novo, solta, pega de novo
     room.handlePickup(client, { worldItemId: 'witem_1' });
     for (let i = 0; i < 2; i++) {
       const instanceId = player.backpack[0]!.instanceId;

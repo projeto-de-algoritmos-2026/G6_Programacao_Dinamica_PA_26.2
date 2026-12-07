@@ -1,5 +1,3 @@
-# Blueprint do Render para o servidor Colyseus.
-# No painel do Render: New → Blueprint → selecione este repositório.
 services:
   - type: web
     name: spritebreach-server

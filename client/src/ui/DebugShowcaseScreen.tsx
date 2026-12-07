@@ -77,7 +77,6 @@ export const DebugShowcaseScreen: React.FC<Props> = ({ onClose }) => {
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<string>('malo_entity');
 
-  // Controles interativos
   const [enemyState, setEnemyState] = useState<DebugEnemyState>('stalk');
   const [enemySpeed, setEnemySpeed] = useState<number>(DEFAULT_ENEMY_SPEEDS.stalk);
   const [enemyDist, setEnemyDist] = useState<number>(5.0);
@@ -165,7 +164,6 @@ export const DebugShowcaseScreen: React.FC<Props> = ({ onClose }) => {
     });
   };
 
-  // Inicializa estúdio 3D + pré-carrega modelos GLB
   useEffect(() => {
     if (!canvasHostRef.current) return;
     const engine = new DebugShowcaseEngine(canvasHostRef.current);
@@ -183,16 +181,13 @@ export const DebugShowcaseScreen: React.FC<Props> = ({ onClose }) => {
       engine.dispose();
       engineRef.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Sincroniza categoria, seleção e modo de visão
   useEffect(() => {
     if (loading || !engineRef.current) return;
     engineRef.current.setCategoryAndSelection(category, selectedId, viewMode);
   }, [loading, category, selectedId, viewMode]);
 
-  // Sincroniza controles de animação
   useEffect(() => {
     engineRef.current?.setEnemyControls(enemyState, enemySpeed, enemyDist);
   }, [enemyState, enemySpeed, enemyDist]);
@@ -209,7 +204,6 @@ export const DebugShowcaseScreen: React.FC<Props> = ({ onClose }) => {
     engineRef.current?.setShowGrid(showGrid);
   }, [showGrid]);
 
-  // Navegação rápida pelo teclado (ESC sai, Setas trocam item)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -262,10 +256,8 @@ export const DebugShowcaseScreen: React.FC<Props> = ({ onClose }) => {
 
   return (
     <div className="fixed inset-0 z-40 flex flex-col bg-[#101218] text-zinc-100 select-none">
-      {/* Canvas 3D em tela cheia ao fundo */}
       <div ref={canvasHostRef} className="absolute inset-0 w-full h-full cursor-grab active:cursor-grabbing" />
 
-      {/* Overlay de carregamento dos GLBs */}
       {loading && (
         <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-black/75">
           <div className="rounded-xl border border-amber-400/35 bg-zinc-950/90 px-6 py-4 text-center space-y-2">
@@ -279,7 +271,6 @@ export const DebugShowcaseScreen: React.FC<Props> = ({ onClose }) => {
         </div>
       )}
 
-      {/* Barra Superior */}
       <div className="relative z-20 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-zinc-950/85 backdrop-blur-md px-4 py-2.5">
         <div className="flex items-center gap-3">
           <button
@@ -303,7 +294,6 @@ export const DebugShowcaseScreen: React.FC<Props> = ({ onClose }) => {
           </div>
         </div>
 
-        {/* Abas de categoria */}
         <div className="flex items-center gap-1.5 rounded-lg bg-black/50 p-1 border border-white/10">
           <button
             type="button"
@@ -340,7 +330,6 @@ export const DebugShowcaseScreen: React.FC<Props> = ({ onClose }) => {
           </button>
         </div>
 
-        {/* Modos de visualização & câmera */}
         <div className="flex items-center gap-1.5">
           <button
             type="button"
@@ -393,10 +382,8 @@ export const DebugShowcaseScreen: React.FC<Props> = ({ onClose }) => {
         </div>
       </div>
 
-      {/* Área central: sidebar flutuante à esquerda */}
       <div className="relative z-20 flex-1 flex pointer-events-none overflow-hidden">
         <aside className="pointer-events-auto w-64 sm:w-72 flex flex-col border-r border-white/10 bg-zinc-950/80 backdrop-blur-md">
-          {/* Busca + prev/next */}
           <div className="p-2.5 border-b border-white/10 space-y-2">
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
@@ -427,7 +414,6 @@ export const DebugShowcaseScreen: React.FC<Props> = ({ onClose }) => {
             </div>
           </div>
 
-          {/* Lista clicável */}
           <div className="flex-1 overflow-y-auto p-1.5 space-y-0.5">
             {filteredItems.map((it) => {
               const active = it.id === selectedId;
@@ -462,7 +448,6 @@ export const DebugShowcaseScreen: React.FC<Props> = ({ onClose }) => {
         </aside>
       </div>
 
-      {/* Barra Inferior de Controles do Item Selecionado */}
       <div className="relative z-20 border-t border-white/10 bg-zinc-950/88 backdrop-blur-md px-4 py-3">
         {category === 'enemies' && (
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -473,7 +458,6 @@ export const DebugShowcaseScreen: React.FC<Props> = ({ onClose }) => {
               <div className="text-[10px] text-zinc-500 font-mono">{selectedId}</div>
             </div>
 
-            {/* Estados de animação do inimigo */}
             <div className="flex flex-wrap items-center gap-1">
               {ENEMY_STATES.map((st) => (
                 <button
@@ -502,7 +486,6 @@ export const DebugShowcaseScreen: React.FC<Props> = ({ onClose }) => {
               )}
             </div>
 
-            {/* Velocidade, distância & vocal */}
             <div className="flex flex-wrap items-center gap-3 text-[11px]">
               <label className="flex items-center gap-2 text-zinc-400">
                 <span>Vel: {enemySpeed.toFixed(1)}</span>

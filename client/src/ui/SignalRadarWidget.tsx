@@ -3,15 +3,12 @@ import { GAME_CONSTANTS, planRemainingSignalRoute } from '@spritebreach/shared';
 import { Navigation2, RadioTower } from 'lucide-react';
 import { useGameStore } from '../store/gameStore.js';
 
-/** Mini-radar no HUD: próximos Sinais Liminais, rota ótima (★) e progresso da sintonia. */
 export const SignalRadarWidget: React.FC = () => {
   const { signals, elapsedSec, tunedSignalId, signalProgress } = useGameStore();
 
-  // Recalcular a rota a cada mudança de status/sintonia já basta (não a cada frame).
   const statusKey = signals.map((s) => s.status).join(',');
   const plan = useMemo(
     () => planRemainingSignalRoute(signals, elapsedSec, tunedSignalId),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [statusKey, tunedSignalId, signals.length, Math.floor(elapsedSec / 5)],
   );
   const planIds = new Set(plan.selected.map((s) => s.id));

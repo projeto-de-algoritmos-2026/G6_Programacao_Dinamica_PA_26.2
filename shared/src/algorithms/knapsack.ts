@@ -12,8 +12,8 @@ export interface KnapsackItem {
 }
 
 export interface BacktrackStep {
-  itemIndex: number; // 1..n
-  capacity: number; // 0..W
+  itemIndex: number;
+  capacity: number;
   taken: boolean;
 }
 
@@ -27,12 +27,6 @@ export interface KnapsackResult {
   backtrackPath: BacktrackStep[];
 }
 
-/**
- * Resolve o problema da Mochila 0/1 (Knapsack 0/1) via Programação Dinâmica,
- * respeitando a restrição de no máximo 1 Sprite equipado por vez (Multiple-Choice 0/1).
- * Complexidade: Tempo O(n * W) e Espaço O(n * W).
- * Mantém a matriz completa dp[i][w] e o caminho de reconstrução para o Inspector DP.
- */
 export function solveKnapsack01(items: KnapsackItem[], capacity: number): KnapsackResult {
   const W = Math.max(0, Math.floor(capacity));
   const normalized = items.map((item) => ({
@@ -42,7 +36,6 @@ export function solveKnapsack01(items: KnapsackItem[], capacity: number): Knapsa
   }));
   const n = normalized.length;
 
-  // dp0[i][w]: melhor valor sem nenhum Sprite; dp1[i][w]: melhor valor com no máximo 1 Sprite
   const dp0: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(W + 1).fill(0));
   const dp1: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(W + 1).fill(0));
 
@@ -64,7 +57,6 @@ export function solveKnapsack01(items: KnapsackItem[], capacity: number): Knapsa
     }
   }
 
-  // Reconstrução (backtracking) do subconjunto ótimo garantindo no máximo 1 Sprite
   const selectedItems: KnapsackItem[] = [];
   const rejectedItems: KnapsackItem[] = [];
   const backtrackPath: BacktrackStep[] = [];
@@ -124,10 +116,6 @@ export interface RaidEfficiencySummary {
   optimalResult: KnapsackResult;
 }
 
-/**
- * Compara o valor extraído pelo jogador com o máximo teórico calculado por PD
- * considerando todos os itens descobertos durante a raid.
- */
 export function computeRaidEfficiency(
   extractedValue: number,
   discoveredItems: KnapsackItem[],
@@ -150,22 +138,14 @@ export interface KnapsackCellExplanation {
   i: number;
   w: number;
   value: number;
-  /** dp[i-1][w]: não levar o item i. */
   skip: number;
-  /** dp[i-1][w - w_i] + v_i, ou null se o item não cabe em w. */
   take: number | null;
-  /** Coordenada da célula usada na opção "levar" (dp[i-1][w - w_i]), se houver. */
   takeFrom: { i: number; w: number } | null;
-  /** true se levar o item i é estritamente melhor em (i, w). */
   takesItem: boolean;
   itemWeight: number;
   itemValue: number;
 }
 
-/**
- * Explica de onde veio o valor de dp[i][w] (para o Inspector passo a passo).
- * Linha 0 e coluna 0 são o caso base.
- */
 export function explainKnapsackCell(
   dpTable: number[][],
   items: Array<Pick<KnapsackItem, 'weight' | 'value'>>,

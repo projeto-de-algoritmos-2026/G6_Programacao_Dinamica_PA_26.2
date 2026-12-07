@@ -1,7 +1,3 @@
-# Imagem do servidor Colyseus (shared + server) para Fly.io, Render (Docker) ou uso local.
-# Build:  docker build -t spritebreach-server .
-# Rodar:  docker run -p 2567:2567 spritebreach-server
-
 FROM node:22-alpine AS build
 WORKDIR /app
 

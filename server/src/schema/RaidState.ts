@@ -48,7 +48,7 @@ export class PlayerSchema extends Schema {
 
 export class WorldItemSchema extends Schema {
   @type('string') id = '';
-  @type('string') kind = 'loot'; // 'loot' | 'weapon'
+  @type('string') kind = 'loot';
   @type('string') catalogId = '';
   @type('string') weaponId = '';
   @type('string') weaponRarity = 'common';
@@ -58,17 +58,17 @@ export class WorldItemSchema extends Schema {
   @type('string') spriteType = '';
   @type('float32') cooldownRemaining = 0;
   @type('float32') cooldownTotal = 0;
-  @type('string') aiState = 'idle'; // 'idle' | 'flee' | 'attract' | 'sleep'
+  @type('string') aiState = 'idle';
   @type('boolean') ownerDrop = false;
 }
 
 export class EntitySchema extends Schema {
   @type('string') id = '';
-  @type('string') kind = 'bacteria'; // bacteria | camhead | watcher | mannequin | partygoer | smiler | glitch_phantom
+  @type('string') kind = 'bacteria';
   @type('float32') x = 0;
   @type('float32') z = 0;
   @type('float32') yaw = 0;
-  @type('string') state = 'patrol'; // patrol | chase | stunned
+  @type('string') state = 'patrol';
   @type('int16') hp = 100;
 }
 
@@ -76,7 +76,7 @@ export class ExtractionSchema extends Schema {
   @type('string') id = '';
   @type('float32') x = 0;
   @type('float32') z = 0;
-  @type('string') status = 'idle'; // idle | counting
+  @type('string') status = 'idle';
   @type('float32') countdown: number = GAME_CONSTANTS.EXTRACTION_COUNTDOWN_SEC;
   @type('string') triggeredBy = '';
 }
@@ -87,11 +87,10 @@ export class SignalEventSchema extends Schema {
   @type('float32') x = 0;
   @type('float32') z = 0;
   @type('uint8') zone = 0;
-  /** Segundos desde o início da raid. */
   @type('float32') start = 0;
   @type('float32') end = 0;
   @type('int32') value = 0;
-  @type('string') status = 'scheduled'; // scheduled | active | done
+  @type('string') status = 'scheduled';
   @type('string') capturedBy = '';
   @type(['string']) rewardCatalogIds = new ArraySchema<string>();
 }

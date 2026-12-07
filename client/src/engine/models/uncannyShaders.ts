@@ -31,31 +31,26 @@ const MODE_ID: Record<UncannyShaderMode, number> = {
 };
 
 export interface UncannyRigParams {
-  /** Ângulo em radianos para baixar braços do T-pose/A-pose (ex.: 1.38 T-pose, 0.72 A-pose, 0 desligado). */
   armDropRad: number;
-  /** Altura normalizada (0..1) da linha dos ombros. */
   shoulderY: number;
-  /** Distância horizontal normalizada |x|/H onde o braço se separa do tronco. */
   shoulderX: number;
-  /** Altura mínima normalizada (0..1) onde os braços/mãos terminam (protege pernas). */
   armMinY: number;
 }
 
 export interface UncannyUniformState {
   uUncannyTime: { value: number };
-  uUncannyMove: { value: number }; // 0..1 locomotion intensity
-  uUncannyAggro: { value: number }; // 0..1 chase/lunge aggression
-  uUncannyWindup: { value: number }; // 0..1 pre-attack telegraph swell/coil
-  uUncannyStalk: { value: number }; // 0..1 dormant/crouched/stalking blend
-  uUncannyTwitch: { value: number }; // 0..1 sudden Silent-Hill head/body spasm burst
-  uUncannyAttack: { value: number }; // 0..1 forward slash/bite strike
-  uUncannyLunge: { value: number }; // 0..1 full-body pounce/dive
-  uUncannyFlee: { value: number }; // 0..1 panicked scramble
-  uUncannyStun: { value: number }; // 0..1 staggered recoil / dizzy
+  uUncannyMove: { value: number };
+  uUncannyAggro: { value: number };
+  uUncannyWindup: { value: number };
+  uUncannyStalk: { value: number };
+  uUncannyTwitch: { value: number };
+  uUncannyAttack: { value: number };
+  uUncannyLunge: { value: number };
+  uUncannyFlee: { value: number };
+  uUncannyStun: { value: number };
   uUncannyMode: { value: number };
   uEntityHeight: { value: number };
   uEntityRadius: { value: number };
-  /** (armDropRad, shoulderY, shoulderX, armMinY) para de-A-pose & articulação GPU real! */
   uRigParams: { value: THREE.Vector4 };
 }
 
@@ -108,10 +103,6 @@ if (uUncannyMode > 0.5) {
   float ang = atan(entPos.z, entPos.x);
   float t = uUncannyTime;
 
-  // ---------------------------------------------------------------------------
-  // CAMADA ARTICULADA COMPLETA PARA HUMANOIDES/CRIPTÍDEOS ESTÁTICOS (8 estados!)
-  // Elimina 100% A-pose e T-pose em TODOS os estados + respiração viva no idle!
-  // ---------------------------------------------------------------------------
   float armDrop = uRigParams.x;
   float shY = uRigParams.y;
   float shX = uRigParams.z;
@@ -133,7 +124,6 @@ if (uUncannyMode > 0.5) {
     float cGait = cos(gaitPhase);
     float breathe = sin(animT * (2.1 + uUncannyAggro * 3.8 + uUncannyWindup * 6.0));
 
-    // 1) BRAÇOS: rotação 3D rígida em torno do pivô do ombro -> ZERO A-POSE / T-POSE!
     float armMaskX = smoothstep(shX - 0.025, shX + 0.045, absX);
     float armMaskY = smoothstep(armMinY - 0.04, armMinY + 0.04, ny) * (1.0 - smoothstep(shY + 0.08, shY + 0.16, ny));
     float armW = armMaskX * armMaskY;
@@ -143,35 +133,31 @@ if (uUncannyMode > 0.5) {
       vec3 rel = p - shPivot;
       float armDist = length(rel) / h;
 
-      // Mantém braços SEMPRE fora do A/T-pose; windup/ataque erguem à frente via pitch, nunca voltando pro T-pose!
       float slightFlare = uUncannyWindup * 0.14 + uUncannyStun * 0.22 + isSerpent * (0.25 + sin(animT * 2.8) * 0.18);
       float rollAngle = -side * max(armDrop * 0.72, armDrop - slightFlare);
-      // Assimetria cadavérica/quebrada (um ombro caído)
+
       rollAngle += (isBrokenLimp + isCorpse) * 0.14 * (side > 0.0 ? 1.0 : -0.35);
-      // Respiração e balanço sutil mesmo parado (ZERO estátua!)
+
       rollAngle += side * (breathe * 0.045 + sin(animT * 1.45 + side * 1.2) * 0.04);
 
-      // Coreografia por estado:
       float idleArmSway = sin(animT * 1.7 + side * 1.57) * 0.11;
       float swingPitch = side * sGait * (0.55 + 0.38 * uUncannyAggro) * uUncannyMove;
       float swimStroke = isSerpent * (sin(animT * (2.6 + uUncannyAggro * 3.6) + side * 0.6) * 0.52);
 
-      // Slash alternado selvagem no attack (braços rasgando fora de fase!)
       float attackSlash = uUncannyAttack * (-(0.95 + 0.45 * isFleshHulk) + side * sin(animT * 19.0) * 0.92);
-      // Lunge: ambos os braços estendidos para agarrar à frente (+Z)
+
       float lungeReach = -uUncannyLunge * 1.18;
-      // Windup: braços recolhidos/erguidos prontos para golpear
+
       float windupCock = -uUncannyWindup * (0.68 + 0.42 * isFleshHulk - 0.18 * sin(animT * 28.0 + side));
-      // Flee: braços agitando nervosos / protegendo o corpo
+
       float fleeFlail = uUncannyFlee * (-0.52 + side * sin(animT * 17.0) * 0.68);
-      // Stun: braços erguidos recuando/protegendo o rosto
+
       float stunGuard = uUncannyStun * (-1.12 + sin(animT * 22.0 + side * 2.0) * 0.25);
 
       float baseForward = -(0.18 + 0.52 * uUncannyAggro + uUncannyStalk * (isPlush * 0.36 + 0.14));
       float armSpasm = uUncannyTwitch * sin(animT * 28.0 + side * 2.1) * 0.16;
       float totalPitch = baseForward + idleArmSway + swingPitch + swimStroke + attackSlash + lungeReach + windupCock + fleeFlail + stunGuard + armSpasm;
 
-      // Rotação ponderada por ângulo (preserva 100% o volume do ombro — ZERO esmagamento/pinch!)
       vec3 rArm = rotZ(rel, rollAngle * armW);
       float elbowW = smoothstep(0.09, 0.26, armDist);
       float elbowBend = -(0.36 + 0.40 * uUncannyAggro + 0.42 * uUncannyAttack + 0.46 * uUncannyWindup + 0.52 * uUncannyStun - 0.22 * uUncannyLunge);
@@ -180,7 +166,6 @@ if (uUncannyMode > 0.5) {
       p = shPivot + rArm;
     }
 
-    // 2) PERNAS: passada real no plano sagital com rotação ponderada por ângulo (sem esticar/esmagar!)
     float legW = (1.0 - smoothstep(0.41, 0.49, ny)) * smoothstep(0.015, 0.06, ny) * (1.0 - armW) * (1.0 - isSerpent);
     if (legW > 0.001) {
       vec3 hipPivot = vec3(side * 0.055 * h, 0.47 * h, 0.0);
@@ -194,7 +179,6 @@ if (uUncannyMode > 0.5) {
       p = hipPivot + rLeg;
     }
 
-    // 3) COLUNA / CORCUNDA / RESPIRAÇÃO / TORÇÃO DE TRONCO (ponderada por ângulo!)
     float upperW = smoothstep(0.42, 0.62, ny);
     if (upperW > 0.001) {
       vec3 waist = vec3(0.0, 0.48 * h, 0.0);
@@ -212,7 +196,6 @@ if (uUncannyMode > 0.5) {
       p = waist + rTorso;
     }
 
-    // 4) PESCOÇO & CABEÇA: varredura sinistra viva + inclinação orgânica (sem estalos quebrados!)
     float headW = smoothstep(shY + 0.015, shY + 0.085, ny) * (1.0 - armMaskX);
     if (headW > 0.001) {
       vec3 neckPivot = vec3(0.0, (shY + 0.03) * h, 0.0);
@@ -227,10 +210,6 @@ if (uUncannyMode > 0.5) {
     }
   }
 
-  // ---------------------------------------------------------------------------
-  // CAMADA DE ASSINATURA ÚNICA POR ESPÉCIE (efeitos orgânicos/anômalos extras!)
-  // ---------------------------------------------------------------------------
-  // 1: MOTH WINGS (Deathmoth Queen — batida real articulada de asas + mergulho + abdômen ácido)
   if (uUncannyMode < 1.5) {
     float flapFreq = mix(10.5, 20.0, max(uUncannyAggro, max(uUncannyWindup, uUncannyLunge)));
     float wingW = smoothstep(rMax * 0.10, rMax * 0.26, abs(entPos.x));
@@ -248,7 +227,7 @@ if (uUncannyMode > 0.5) {
     float throb = sin(t * (5.2 + uUncannyWindup * 11.0)) * (0.05 + 0.09 * uUncannyWindup + 0.04 * uUncannyAttack);
     p += normalize(vec3(entPos.x, entPos.y - h * 0.3, entPos.z) + vec3(0.0001)) * abd * throb * h;
   }
-  // 2: SERPENT SLITHER (Bridge Worm, Tiny Leviathan, Ningen — onda S profunda vertical OU horizontal!)
+
   else if (uUncannyMode < 2.5) {
     float freq = mix(2.6, 7.6, max(uUncannyAggro, uUncannyLunge)) + uUncannyWindup * 4.2;
     float spineCoord = (rMax > h * 0.7) ? ((entPos.z / rMax) * 0.5 + 0.5) : ny;
@@ -265,7 +244,7 @@ if (uUncannyMode > 0.5) {
     p.z -= uUncannyStun * upper * h * 0.14;
     p.x += (uUncannyTwitch + uUncannyStun * 0.7) * upper * sin(t * 28.0 + spineCoord * 7.0) * h * 0.05;
   }
-  // 3: WRITHING MASS (The Clump, False Hydra — dezenas de membros/pescoços contorcendo fora de fase!)
+
   else if (uUncannyMode < 3.5) {
     float speedMul = mix(2.6, 7.8, max(uUncannyAggro, uUncannyLunge)) + uUncannyWindup * 6.0;
     float limbMask = smoothstep(0.12, 0.82, nr) + smoothstep(0.32, 0.95, ny) * 0.78;
@@ -275,12 +254,12 @@ if (uUncannyMode > 0.5) {
     p.x += w1 * amp * limbMask;
     p.y += w2 * amp * 0.74 * limbMask;
     p.z += sin(t * (speedMul * 0.92) + ang * 2.0 - ny * 4.5) * amp * limbMask;
-    // Bote de agarre/canto projetando os membros/pescoços na direção do jogador
+
     p.z += (uUncannyAttack * 0.34 + uUncannyLunge * 0.26) * smoothstep(0.22, 0.92, ny) * h;
     float swell = (0.035 + 0.13 * uUncannyWindup - 0.12 * uUncannyStun) * (0.5 + 0.5 * sin(t * 10.5 + ang * 2.0 + ny * 4.0));
     p += vec3(entPos.x, (entPos.y - h * 0.45) * 0.5, entPos.z) * swell;
   }
-  // 4: SPIDER SKITTER (Porcelain Spider — 8 patas alternadas rápidas + cabeça rígida com estalo de 60°!)
+
   else if (uUncannyMode < 4.5) {
     float legMask = smoothstep(0.22, 0.74, nr) * (1.0 - smoothstep(0.46, 0.72, ny));
     float skFreq = mix(5.8, 22.0, max(uUncannyMove, max(uUncannyAggro, uUncannyFlee)));
@@ -290,7 +269,7 @@ if (uUncannyMode > 0.5) {
     float stride = cos(t * skFreq + legPhase * 2.35) * legMask * h * (idleTap * 0.9);
     p.y += lift;
     p.z += stride;
-    // No stun, patas encolhem para dentro como aranha tombada
+
     p.xz *= 1.0 - uUncannyStun * legMask * 0.28;
     float headMask = smoothstep(0.50, 0.78, ny) * (1.0 - smoothstep(0.24, 0.52, nr));
     if (headMask > 0.001) {
@@ -302,7 +281,7 @@ if (uUncannyMode > 0.5) {
     p.y -= uUncannyWindup * h * 0.22 * smoothstep(0.10, 0.85, ny);
     p.z += (uUncannyAttack * 0.28 + uUncannyLunge * 0.20) * h * headMask;
   }
-  // 5: ANALOG STRETCH (Alternate, MalO, Duller — alongamento Mandela + rasgo VHS + cabeça tremendo)
+
   else if (uUncannyMode < 5.5) {
     float headMask = smoothstep(0.72, 0.92, ny);
     float stretch = (0.04 + 0.14 * uUncannyWindup + 0.08 * uUncannyAggro + 0.10 * uUncannyLunge) * (0.5 + 0.5 * sin(t * 2.4)) + (0.10 * uUncannyWindup + 0.05 * uUncannyStalk);
@@ -312,13 +291,13 @@ if (uUncannyMode > 0.5) {
     float vib = (uUncannyTwitch + uUncannyWindup * 0.4) * headMask * h * 0.05;
     p.x += sin(t * 36.0 + ny * 10.0) * vib;
   }
-  // 6: BROKEN LIMP (Wretch, Wendigo, CamHead — tremor sutil + ataque de garras)
+
   else if (uUncannyMode < 6.5) {
     float upper = smoothstep(0.45, 0.95, ny);
     p.x += (uUncannyWindup + uUncannyStun * 0.7) * upper * sin(t * 26.0) * h * 0.03;
     p.z += (uUncannyAttack * 0.18 + uUncannyLunge * 0.15) * upper * h;
   }
-  // 7: CLAYMATION SQUASH (Animation Head — stop-motion 6 FPS + cabeça gigante tombando atrasada!)
+
   else if (uUncannyMode < 7.5) {
     float qt = floor(t * 6.0) / 6.0;
     float sq = sin(qt * (6.2 + uUncannyAggro * 8.0)) * (0.08 + 0.09 * max(uUncannyMove, uUncannyAggro)) + uUncannyWindup * (-0.14) + uUncannyLunge * 0.15;
@@ -334,26 +313,26 @@ if (uUncannyMode > 0.5) {
       p = hPiv + rClay;
     }
   }
-  // 8: PLUSH COLLAPSE (Stitched Plush — largado morto no stalk -> infla abrupto ao acordar!)
+
   else if (uUncannyMode < 8.5) {
     float upper = smoothstep(0.22, 0.92, ny);
     p.y -= uUncannyStalk * upper * h * 0.36;
     p.z += uUncannyStalk * upper * h * 0.24;
     p += vec3(entPos.x, 0.0, entPos.z) * (uUncannyWindup * 0.22 + uUncannyAttack * 0.12) * upper;
   }
-  // 9: CORPSE SWAY (Drowned Husk — ondulação submersa + tremor de água no bote)
+
   else if (uUncannyMode < 9.5) {
     float upper = smoothstep(0.30, 0.92, ny);
     p.x += sin(t * 2.5 + ny * 3.6) * upper * h * 0.042;
     p.z += (uUncannyAttack * 0.20 + uUncannyLunge * 0.16) * upper * h;
   }
-  // 10: FLESH HULK (SCP-610 — tumores pulsando gigantescos no windup + impacto no ataque!)
+
   else if (uUncannyMode < 10.5) {
     float swell = (0.045 + 0.18 * uUncannyWindup + 0.08 * uUncannyAggro + 0.10 * uUncannyAttack) * (0.5 + 0.5 * sin(t * (7.2 + uUncannyWindup * 11.0) + ang * 3.0 + ny * 8.0));
     float torsoMask = smoothstep(0.26, 0.86, ny);
     p += vec3(entPos.x, (entPos.y - h * 0.52) * 0.45, entPos.z) * swell * torsoMask;
   }
-  // 11: WEREWOLF PROWL (MalO / SCP-1471 — lobisomem mulher provocadora de 4, brincando com a presa!)
+
   else {
     float bodyZ = 0.14 * h;
     float gallopBlend = clamp(max(uUncannyAggro, uUncannyFlee) * (1.0 - uUncannyAttack) * (1.0 - uUncannyStun) * (1.0 - uUncannyWindup), 0.0, 1.0);
@@ -362,10 +341,9 @@ if (uUncannyMode > 0.5) {
     float sG = sin(gPhase);
     float cG = cos(gPhase);
     float breathe = sin(t * (2.8 + uUncannyAggro * 4.4 + uUncannyWindup * 7.5));
-    // Rebolado provocador ("pounce wiggle" felino antes de saltar no windup + caminhada sinuosa na espreita!)
+
     float teaseWiggle = uUncannyWindup * sin(t * 15.5) * 0.24 + uUncannyStalk * sin(t * 3.1) * 0.16;
 
-    // 1) Cauda de lobo (Z < 0.04*h e abaixo dos quadris): erguida alta e abanando provocadora!
     float tailW = smoothstep(0.04 * h, -0.03 * h, entPos.z) * (1.0 - smoothstep(0.42, 0.54, ny));
     if (tailW > 0.001) {
       vec3 tailPiv = vec3(0.0, 0.44 * h, 0.04 * h);
@@ -378,7 +356,6 @@ if (uUncannyMode > 0.5) {
       p = mix(p, tailPiv + rTail, tailW);
     }
 
-    // 2) Braços -> patas dianteiras (de-A-pose + inclinadas pro chão de 4 + galope / patadas / estiramento felino!)
     float armMaskX = smoothstep(shX - 0.02, shX + 0.045, absX);
     float armMaskY = smoothstep(armMinY - 0.04, armMinY + 0.04, ny) * (1.0 - smoothstep(shY + 0.06, shY + 0.14, ny));
     float armW = armMaskX * armMaskY * (1.0 - tailW);
@@ -391,7 +368,7 @@ if (uUncannyMode > 0.5) {
       float quadArmBase = mix(-1.04, -0.34, max(uUncannyAttack, uUncannyStun));
       float frontGallop = sin(gPhase + side * 0.42) * 0.60 * gallopBlend;
       float frontProwl = side * sG * 0.50 * uUncannyMove * (1.0 - gallopBlend);
-      // No windup, estica as patas dianteiras à frente baixando o peito como uma loba/gata brincando pronta pro salto!
+
       float playfulStretch = -uUncannyWindup * (0.42 + sin(t * 15.5 + side * 1.5) * 0.12);
       float lungeClaw = -uUncannyLunge * 0.62;
       float maulSwipe = uUncannyAttack * (-0.86 + side * sin(t * 21.0) * 0.98);
@@ -404,7 +381,6 @@ if (uUncannyMode > 0.5) {
       p = mix(p, shPiv + rArm, armW);
     }
 
-    // 3) Pernas traseiras digitígradas de lobisomem (quadril alto no windup + impulso explosivo no galope!)
     float legW = (1.0 - smoothstep(0.41, 0.49, ny)) * smoothstep(0.01, 0.06, ny) * (1.0 - armW) * (1.0 - tailW);
     if (legW > 0.001) {
       vec3 hipPiv = vec3(side * 0.055 * h, 0.46 * h, bodyZ);
@@ -412,19 +388,18 @@ if (uUncannyMode > 0.5) {
       float shinW = 1.0 - smoothstep(0.18, 0.28, ny);
       float hindGallop = sin(gPhase + 2.85 + side * 0.40) * 0.66 * gallopBlend;
       float hindProwl = -side * sG * 0.50 * uUncannyMove * (1.0 - gallopBlend);
-      // Na espreita e no windup, coxas firmes flexionadas com rebolado tenso antes do bote!
+
       float haunchBend = -(0.46 + 0.36 * uUncannyStalk + 0.42 * uUncannyWindup) + uUncannyLunge * 0.88 + uUncannyAttack * 0.24;
       float hockBend = (0.62 + 0.42 * uUncannyStalk + 0.50 * uUncannyWindup + max(0.0, -sin(gPhase + 2.85)) * 0.48 * gallopBlend) * (1.0 - uUncannyLunge * 0.65);
       vec3 rLeg = rotX(relL, haunchBend + hindGallop + hindProwl + hockBend * shinW * 0.72);
       p = mix(p, hipPiv + rLeg, legW);
     }
 
-    // 4) Cintura & coluna: arqueamento fundo (lombo arqueado pra baixo + quadril empinado no windup/stalk!)
     float upperW = smoothstep(0.42, 0.62, ny) * (1.0 - tailW);
     if (upperW > 0.001) {
       vec3 waistPiv = vec3(0.0, 0.47 * h, bodyZ);
       vec3 relU = p - waistPiv;
-      // Arqueamento felino profundo no stalk/windup + ofego quente + flexão elástica do galope!
+
       float spineArch = -(0.18 + 0.24 * uUncannyWindup + 0.14 * uUncannyStalk) + breathe * 0.075 + sG * 0.24 * gallopBlend;
       float sultrySway = sin(t * (2.8 + uUncannyMove * 2.4)) * (0.20 + 0.14 * uUncannyStalk) * (1.0 - gallopBlend * 0.55) + teaseWiggle * 0.7;
       float waistYaw = cos(t * (2.8 + uUncannyMove * 2.4)) * (0.22 + 0.14 * uUncannyStalk) + teaseWiggle * 0.9 + uUncannyAttack * sin(t * 21.0) * 0.30;
@@ -434,27 +409,25 @@ if (uUncannyMode > 0.5) {
       p = mix(p, waistPiv + rSpine, upperW);
     }
 
-    // 5) Cabeça de crânio de lobo: encarando obcecada e provocadora de 4 (inclinação sedutora/predatória!)
     float headW = smoothstep(0.74, 0.82, ny) * (1.0 - armMaskX);
     if (headW > 0.001) {
       vec3 neckPiv = vec3(0.0, 0.76 * h, bodyZ);
       vec3 relH = p - neckPiv;
       float headCounterPitch = -mix(0.94 + uUncannyWindup * 0.16, 0.22, max(uUncannyAttack, uUncannyStun)) + (uUncannyAttack * sin(t * 21.0) * 0.26) + breathe * 0.08;
-      // Cabeça tombada observando a presa com fascínio malicioso + tremidinha no windup
+
       float wolfCock = sin(t * 1.45) * (0.34 + 0.26 * uUncannyStalk + 0.22 * uUncannyWindup) + uUncannyTwitch * sin(t * 58.0) * 0.36;
       float cornerPeekYaw = sin(t * 1.05) * (0.36 * (1.0 - uUncannyAggro) + 0.26 * uUncannyStalk) + uUncannyStun * sin(t * 22.0) * 0.35;
       vec3 rHead = rotZ(rotY(rotX(relH, headCounterPitch), cornerPeekYaw), wolfCock);
       p = mix(p, neckPiv + rHead, headW);
     }
 
-    // 6) POSTURA QUADRÚPEDE GLOBAL ("DE 4") com quadril empinado + rebolado lateral provocador!
     float quadFactor = clamp(1.0 - uUncannyAttack * 0.68 - uUncannyStun * 0.55, 0.25, 1.0);
     float quadPitch = mix(0.38, 1.08 + uUncannyWindup * 0.22 + uUncannyLunge * 0.20 + sG * 0.10 * gallopBlend, quadFactor);
     vec3 bodyPivot = vec3(0.0, 0.46 * h, bodyZ);
     vec3 pQuad = bodyPivot + rotX(p - bodyPivot, quadPitch);
     float groundDrop = -0.17 * h * quadFactor - uUncannyWindup * 0.05 * h + uUncannyLunge * 0.14 * h + max(0.0, cG) * 0.08 * h * gallopBlend;
     pQuad.y = max(0.01, pQuad.y + groundDrop);
-    // Rebolado lateral nítido nos quadris/traseira na espreita e no windup ("pounce wiggle")!
+
     float hipBand = smoothstep(0.05, 0.55, ny) * (1.0 - smoothstep(0.62, 0.85, ny));
     pQuad.x += (sin(t * (2.8 + uUncannyMove * 2.4)) * 0.065 * (1.0 - gallopBlend * 0.5) + teaseWiggle * 0.28) * h * (0.4 + 0.6 * hipBand);
     p = pQuad;
@@ -502,10 +475,6 @@ export function createUncannyUniformState(
   };
 }
 
-/**
- * Aplica o shader combinado PS1 Vertex-Snapping + De-A-Pose & Deformação GPU Uncanny a todos os meshes de um GLB.
- * Mantém uma ÚNICA chave de programa compilado (`psx-uncanny-v3`) compartilhada por todas as espécies!
- */
 export function attachUncannyShaderToModel(
   model: THREE.Object3D,
   pivot: THREE.Object3D,

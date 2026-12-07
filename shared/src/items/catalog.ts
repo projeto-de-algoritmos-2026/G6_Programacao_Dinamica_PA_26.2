@@ -149,10 +149,6 @@ export interface LootCatalogEntry {
   color: string;
 }
 
-/**
- * Pesos e valores balanceados de forma que estratégias gulosas (por maior valor ou maior razão v/w)
- * falhem em combinações comuns na mochila W=20 — destacando o poder do Knapsack 0/1.
- */
 export const LOOT_CATALOG: Record<string, LootCatalogEntry> = {
   almond_water: {
     catalogId: 'almond_water',
@@ -210,7 +206,6 @@ export const LOOT_CATALOG: Record<string, LootCatalogEntry> = {
     color: '#fb923c',
   },
 
-  // --- LOOT TEMÁTICO POR ÁREA DAS BACKROOMS ---
   office_keycard: {
     catalogId: 'office_keycard',
     name: 'Crachá Async Velho',
@@ -410,7 +405,6 @@ export const LOOT_CATALOG: Record<string, LootCatalogEntry> = {
     color: '#fde047',
   },
 
-  // --- RÁDIOS COLECIONÁVEIS (RARIDADE ELEVADA: LEGENDARY & MYTHIC) ---
   radio_daisy: {
     catalogId: 'radio_daisy',
     name: 'Rádio 1961 — Daisy Bell',
@@ -633,7 +627,6 @@ export const LOOT_CATALOG: Record<string, LootCatalogEntry> = {
     color: '#facc15',
   },
 
-  // --- 17 SPRITES COM HABILIDADES ÚNICAS: SOBREVIVÊNCIA (6) · PvE (6) · PvP (5) ---
   sprite_lobby: {
     catalogId: 'sprite_lobby',
     name: 'Sprite Lâmpada (Nível 0)',

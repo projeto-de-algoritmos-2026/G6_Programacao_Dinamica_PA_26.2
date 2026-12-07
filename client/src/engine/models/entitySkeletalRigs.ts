@@ -33,14 +33,6 @@ export function captureBoneRests(
   return out;
 }
 
-/**
- * 1. THE LOCUST (Doctor Nowhere — monster_locust.glb — 32 ossos):
- * - Vivo: emboscada agachada respirando pesado + desdobramento explosivo para 3.1m,
- *   passada bípede pesada com torção de ombros, golpes alternados dos braços-foice e mandíbula estalando!
- * - Morte Única (2.9s — "Encolhimento Insetoide / Death-Curl"):
- *   Empina-se rugindo com mandíbula escancarada e foices ao alto, joelhos cedem,
- *   tomba para frente enrolando braços e pernas sobre o tórax como um inseto morto e resseca em cinzas!
- */
 export function createTheLocustRig(): EntityRig {
   const sfGltf = gltfCache.get('monster_locust');
   if (!sfGltf) return { root: new THREE.Group(), update() {} };
@@ -102,7 +94,6 @@ export function createTheLocustRig(): EntityRig {
   model.position.y -= sBox.min.y;
   pivot.add(model);
 
-  // Usa o clipe real embutido (`locust_metarig|locust_metarigAction`, 22 canais!) sanitizado contra root-motion!
   let mixer: THREE.AnimationMixer | null = null;
   let mainAction: THREE.AnimationAction | null = null;
   if (sfGltf.animations.length > 0) {
@@ -211,14 +202,6 @@ export function createTheLocustRig(): EntityRig {
   };
 }
 
-/**
- * 2. THE BOILED ONE (Doctor Nowhere / Phen-228 — monster_boiled.glb, 16 ossos):
- * - Vivo: coluna ondulante hipnótica, espasmos VHS no pescoço/cabeça, braço estendendo
- *   com dedos (Finger1..3) abrindo e fechando em sintonia psíquica.
- * - Morte Única (3.0s — "Sobrecarga de Transmissão & Derretimento em Espiral"):
- *   Levita em arco tenso com a cabeça chicoteando em curto-circuito CRT, depois a coluna
- *   enrola em saca-rolha colapsando verticalmente como cera derretida e implode numa brasa rubra!
- */
 export function createBoiledOneRig(): EntityRig {
   const sfGltf = gltfCache.get('monster_boiled');
   if (!sfGltf) return { root: new THREE.Group(), update() {} };
@@ -349,13 +332,6 @@ export function createBoiledOneRig(): EntityRig {
   };
 }
 
-/**
- * 3. くねくね (KUNEKUNE — Lenda Urbana Japonesa — monster_kunekune.glb):
- * - Vivo: contorção hipnótica em figura-8 no campo de trigo que acelera em chicoteamento furioso!
- * - Morte Única (2.75s — "Chicote de Alta Voltagem, Nó Apertado e Papel Desfeito"):
- *   Entra em chicoteamento frenético fora de fase, depois enrosca-se num nó espiralado caindo
- *   mole no chão e achata como papel molhado desfazendo-se em farrapos!
- */
 export function createKunekuneRig(): EntityRig {
   const root = new THREE.Group();
   const pivot = new THREE.Group();
@@ -460,7 +436,6 @@ export function createKunekuneRig(): EntityRig {
     updateDeath(dtSec, timeSec, ctx: EntityDeathContext) {
       const p = ctx.elapsed / ctx.duration;
       if (p < 0.35) {
-        // Estágio 1: Chicoteamento hiper-frenético fora de fase (cabo de alta tensão solto!)
         phaseAcc += dtSec * 24;
         const whip = 0.82;
         spineSegs.forEach((seg, idx) => {
@@ -481,7 +456,6 @@ export function createKunekuneRig(): EntityRig {
           head.rotation.y = Math.cos(timeSec * 31) * 0.95;
         }
       } else {
-        // Estágio 2 & 3: Enrosca num nó espiralado apertado, tomba mole e achata como papel!
         const k = Math.min(1, (p - 0.35) / 0.65);
         const knotEase = 1 - Math.pow(1 - k, 2.2);
         const residual = Math.sin(timeSec * 16) * Math.max(0, 1 - k * 1.3) * 0.16;
@@ -508,7 +482,6 @@ export function createKunekuneRig(): EntityRig {
           head.rotation.z = ctx.fallDir * knotEase * 0.9;
         }
 
-        // Achata como tira de papel molhado dissolvendo
         const flat = Math.max(0.05, 1 - Math.max(0, (k - 0.4) / 0.6) * 0.92);
         pivot.scale.set(1 + k * 0.25, flat, flat);
       }

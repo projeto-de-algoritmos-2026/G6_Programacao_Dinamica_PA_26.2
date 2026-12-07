@@ -8,7 +8,6 @@ import {
 } from './entityRigHelpers.js';
 import type { EntityRig } from './entityRigs.js';
 
-/** 22. The Rake: Humanoide esquelético com olhos brancos leitosos e garras longas */
 export function createTheRakeRig(): EntityRig {
   const glb = createGLBEntityRig('monster_the_rake', {
     height: 1.85,
@@ -53,7 +52,6 @@ export function createTheRakeRig(): EntityRig {
   );
 }
 
-/** 23. SCP-610 (A Carne Que Odeia): Abominação esfolada "Devitalizer" de analog horror */
 export function createScp610Rig(): EntityRig {
   const glb = createGLBEntityRig('monster_scp_610', {
     height: 2.45,
@@ -94,7 +92,6 @@ export function createScp610Rig(): EntityRig {
   );
 }
 
-/** 25. Deathmoth Fêmea: Mariposa colossal voadora (orientada -Z -> +Z!) */
 export function createDeathmothQueenRig(): EntityRig {
   const glb = createGLBEntityRig('monster_deathmoth_queen', {
     height: 1.95,
@@ -154,7 +151,6 @@ export function createDeathmothQueenRig(): EntityRig {
   };
 }
 
-/** 26. Tiny (A Coisa do Nível 7): Leviatã abissal gigantesco (orientado -Z -> +Z boca pra frente!) */
 export function createTinyLeviathanRig(): EntityRig {
   const glb = createGLBEntityRig('monster_tiny_leviathan', {
     height: 4.8,
@@ -212,7 +208,6 @@ export function createTinyLeviathanRig(): EntityRig {
   };
 }
 
-/** 27. Ningen: Criptídeo antártico gigante branco (orientado +Z de frente com braços abertos!) */
 export function createNingenRig(): EntityRig {
   const glb = createGLBEntityRig('monster_ningen', {
     height: 3.8,
@@ -264,7 +259,6 @@ export function createNingenRig(): EntityRig {
   };
 }
 
-/** 28. Abyssal Stalker (Nível 7 — Trevor Henderson 'Day 17 / The Wandering Faith Rig' com 10 animações!) */
 export function createAbyssalAnglerRig(): EntityRig {
   const glb = createGLBEntityRig('monster_abyssal_angler', {
     height: 3.1,
@@ -320,7 +314,6 @@ export function createAbyssalAnglerRig(): EntityRig {
   };
 }
 
-/** 29. SCP-3199: Híbrido grotesco e depenado de humano e ave */
 export function createScp3199Rig(): EntityRig {
   const glb = createGLBEntityRig('monster_scp_3199', {
     height: 1.95,
@@ -362,7 +355,6 @@ export function createScp3199Rig(): EntityRig {
   );
 }
 
-/** 30. Wendigo: Cadáver esquelético de 2.5m com costelas expostas e crânio de cervo (de-A-posed GPU!) */
 export function createWendigoRig(): EntityRig {
   const glb = createGLBEntityRig('monster_wendigo', {
     height: 2.55,

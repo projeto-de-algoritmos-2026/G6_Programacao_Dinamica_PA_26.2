@@ -11,10 +11,6 @@ import {
 } from './assetCache.js';
 import { createSpriteRig, type SpriteRig } from './spriteRig.js';
 
-// ============================================================================
-// 1. ARMAS 3D REAIS + ERGONOMIA DE DUAS MÃOS (Cabo, Guarda-mão e Ponta do Cano)
-// ============================================================================
-
 interface PoseTuple {
   pos: [number, number, number];
   rot: [number, number, number];
@@ -105,7 +101,6 @@ export function buildWeapon3D(weaponId: WeaponId, rarity: Rarity): THREE.Group {
       emissiveIntensity: 0.14,
     });
 
-    // Mede automaticamente a ponta EXATA do cano (vértices mais à frente em -Z)
     model.updateMatrixWorld(true);
     const normBox = new THREE.Box3().setFromObject(model);
     const minZ = normBox.min.z;
@@ -130,11 +125,9 @@ export function buildWeapon3D(weaponId: WeaponId, rarity: Rarity): THREE.Group {
     const tipY = count > 0 ? sumY / count : (normBox.min.y + normBox.max.y) * 0.65;
     wrapper.userData.muzzleLocal = new THREE.Vector3(tipX, tipY, minZ - 0.015);
 
-    // Acessórios táticos 3D exclusivos de cada arma (miras luminosas, holo, cartuchos, laser!)
     const railMat = applyPS1Material(new THREE.MeshLambertMaterial({ color: 0x161922 }));
     const accentGlow = new THREE.MeshBasicMaterial({ color: rarityHex });
     if (weaponId === 'pistol') {
-      // Mira de trítio verde-limão brilhante
       const dotMat = new THREE.MeshBasicMaterial({ color: 0x4ade80 });
       const frontDot = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.014, 0.014), dotMat);
       frontDot.position.set(0, normBox.max.y + 0.004, minZ + 0.025);
@@ -144,7 +137,6 @@ export function buildWeapon3D(weaponId: WeaponId, rarity: Rarity): THREE.Group {
       rearR.position.x = 0.014;
       wrapper.add(frontDot, rearL, rearR);
     } else if (weaponId === 'smg') {
-      // Mira holográfica compacta com ponto ciano brilhante
       const holoBox = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.044, 0.085), railMat);
       holoBox.position.set(0, normBox.max.y + 0.012, -0.02);
       const dot = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.012, 0.012), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
@@ -153,7 +145,6 @@ export function buildWeapon3D(weaponId: WeaponId, rarity: Rarity): THREE.Group {
       trim.position.set(0, normBox.max.y - 0.006, -0.02);
       wrapper.add(holoBox, dot, trim);
     } else if (weaponId === 'shotgun') {
-      // Cartuchos 12G vermelhos presos na lateral + massa de mira âmbar brilhante
       const shellMat = applyPS1Material(new THREE.MeshLambertMaterial({ color: 0xdc2626, emissive: 0x7f1d1d, emissiveIntensity: 0.3 }));
       const shellGeo = new THREE.CylinderGeometry(0.01, 0.01, 0.045, 5);
       for (let i = 0; i < 4; i++) {
@@ -165,7 +156,6 @@ export function buildWeapon3D(weaponId: WeaponId, rarity: Rarity): THREE.Group {
       bead.position.set(0, normBox.max.y + 0.005, minZ + 0.03);
       wrapper.add(bead);
     } else {
-      // Rifle Tático: óptica reflex + módulo laser lateral + filete de raridade
       const optic = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.052, 0.12), railMat);
       optic.position.set(0, normBox.max.y + 0.016, 0.02);
       const reticle = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.014, 0.014), new THREE.MeshBasicMaterial({ color: 0xfde047 }));
@@ -189,10 +179,6 @@ export function buildWeapon3D(weaponId: WeaponId, rarity: Rarity): THREE.Group {
   wrapper.add(fallback);
   return wrapper;
 }
-
-// ============================================================================
-// 2. PROTAGONISTA SWAT — PERNAS QUATERNIUS + POSTURA TÁTICA 2 MÃOS COM IK REAL
-// ============================================================================
 
 export interface PlayerRig {
   root: THREE.Group;
@@ -220,10 +206,6 @@ export interface PlayerRig {
 
 let cachedLocomotionClips: THREE.AnimationClip[] | null = null;
 
-/**
- * Ossos dos braços removidos dos clipes de locomoção: o IK 2-ossos assume
- * integralmente ambos os braços para manter empunhadura real de 2 mãos sem rigidez.
- */
 const ARM_BONES = new Set([
   'ShoulderL',
   'UpperArmL',
@@ -240,10 +222,6 @@ function trackBoneName(trackName: string): string {
   return dot === -1 ? trackName : trackName.slice(0, dot);
 }
 
-/**
- * Extrai apenas pernas, quadris e balanço natural de tronco dos clipes hand-crafted
- * do player.glb (sem ossos IK de pé e sem balanço solto de braços desarmados).
- */
 function getCleanLocomotionClips(): THREE.AnimationClip[] {
   if (cachedLocomotionClips) return cachedLocomotionClips;
   const animGltf = gltfCache.get('player');
@@ -330,7 +308,6 @@ function curlHandFingers(model: THREE.Object3D, side: 'R' | 'L', triggerFingerRe
   ];
   for (const [bName, curl] of curls) {
     const fb = model.getObjectByName(bName);
-    // Sinal negativo fecha os dedos para DENTRO da palma (-Z local)!
     if (fb) fb.rotation.x -= curl;
   }
 }
@@ -356,7 +333,6 @@ export function createPlayerRig(_isLocal: boolean, initialSuitColor = '#eab308')
   let walkDur = 1.333;
   let runDur = 0.792;
   let backDur = 0.833;
-  // Pesos contínuos normalizados (sem reset() nem crossFadeTo() -> ZERO pulo de loop ou travamento!)
   let wIdle = 1;
   let wWalk = 0;
   let wRun = 0;
@@ -364,7 +340,6 @@ export function createPlayerRig(_isLocal: boolean, initialSuitColor = '#eab308')
   let locoPhase = 0;
   let idleTime = 0;
 
-  // Ossos do tronco, quadris e braços para postura tática + IK 2-ossos
   let hipsBone: THREE.Object3D | null = null;
   let torsoBone: THREE.Object3D | null = null;
   let chestBone: THREE.Object3D | null = null;
@@ -377,15 +352,11 @@ export function createPlayerRig(_isLocal: boolean, initialSuitColor = '#eab308')
   let lowerArmL: THREE.Object3D | null = null;
   let handL: THREE.Object3D | null = null;
   let hasFullArmIK = false;
-  // Rest quaternions dos ossos modificados por overlay (restaurados ANTES de mixer.update
-  // para impedir acumulação de rotação em ossos sem track em algum clipe, ex: Neck no Idle!)
   const restResetBones: Array<{ bone: THREE.Object3D; restQuat: THREE.Quaternion }> = [];
 
-  // Montagem tática da arma (filha do modelContainer para acompanhar slide/pulo sem jitter)
   const weaponMount = new THREE.Group();
   modelContainer.add(weaponMount);
 
-  // Clarão estrelado cruzado PS1 na ponta do cano (muito mais nítido que um único poliedro!)
   const muzzleFlash = new THREE.Group();
   const flashMatOuter = new THREE.MeshBasicMaterial({
     color: 0xfb923c,
@@ -417,7 +388,6 @@ export function createPlayerRig(_isLocal: boolean, initialSuitColor = '#eab308')
   muzzleFlash.visible = false;
   weaponMount.add(muzzleFlash);
 
-  // Feixe laser tático sutil visível ao mirar (ADS) com Rifle ou SMG!
   const adsLaserGeo = new THREE.CylinderGeometry(0.004, 0.004, 9.5, 4);
   adsLaserGeo.rotateX(Math.PI / 2);
   adsLaserGeo.translate(0, 0, -4.75);
@@ -453,7 +423,6 @@ export function createPlayerRig(_isLocal: boolean, initialSuitColor = '#eab308')
     model.rotation.y = Math.PI;
     modelContainer.add(model);
 
-    // Salva pose de repouso ANTES de tocar qualquer clipe (garante reset limpo a cada frame!)
     for (const bName of ['Hips', 'Abdomen', 'Torso', 'Chest', 'Neck', 'Head', 'ShoulderL', 'ShoulderR']) {
       const b = model.getObjectByName(bName);
       if (b) restResetBones.push({ bone: b, restQuat: b.quaternion.clone() });
@@ -484,7 +453,6 @@ export function createPlayerRig(_isLocal: boolean, initialSuitColor = '#eab308')
     if (backAct) backDur = Math.max(0.1, backAct.getClip().duration);
     mixer.update(0);
 
-    // Fecha os dedos de AMBAS as mãos para dentro da palma
     curlHandFingers(model, 'R', true);
     curlHandFingers(model, 'L', false);
 
@@ -501,7 +469,6 @@ export function createPlayerRig(_isLocal: boolean, initialSuitColor = '#eab308')
     handL = model.getObjectByName('HandL') || null;
     hasFullArmIK = Boolean(upperArmR && lowerArmR && handR && upperArmL && lowerArmL && handL);
 
-    // Sprite equipado diretamente nas costas (sem mochila e sem círculo no chão!)
     const backAnchorBone = torsoBone || chestBone;
     if (backAnchorBone) {
       root.updateMatrixWorld(true);
@@ -514,7 +481,6 @@ export function createPlayerRig(_isLocal: boolean, initialSuitColor = '#eab308')
       backAttach.position.set(0, -0.06 * inv, -0.225 * inv);
       backAnchorBone.add(backAttach);
 
-      // Gira 180° para o rosto fofo e emblema do Sprite ficarem voltados para a câmera (Back Bling Fortnite!)
       spriteBackSlot.position.set(0, -0.18, 0);
       spriteBackSlot.rotation.y = Math.PI;
       spriteBackSlot.scale.setScalar(0.76);
@@ -537,7 +503,6 @@ export function createPlayerRig(_isLocal: boolean, initialSuitColor = '#eab308')
   let carriedSpriteRig: SpriteRig | null = null;
   const cachedSprites = new Map<string, SpriteRig>();
 
-  // Estado suave de postura, direção das pernas e recuo
   let aimBlend = 0;
   let sprintBlend = 0;
   let smoothMoveX = 0;
@@ -551,7 +516,6 @@ export function createPlayerRig(_isLocal: boolean, initialSuitColor = '#eab308')
   let reloadDuration = 1.2;
   let stridePhase = 0;
 
-  // Scratch objects zero-GC para o loop de 60 FPS
   const armIK = new TwoBoneArmIK();
   const tmpChestWorld = new THREE.Vector3();
   const tmpChestLocal = new THREE.Vector3();
@@ -572,7 +536,6 @@ export function createPlayerRig(_isLocal: boolean, initialSuitColor = '#eab308')
   const tmpQuatA = new THREE.Quaternion();
   const tmpQuatB = new THREE.Quaternion();
 
-  // Offsets de fase medidos no player.glb para sincronizar Pé Esquerdo à Frente em Walk/Run/Back!
   const PHASE_WALK = 0.063;
   const PHASE_RUN = 0.313;
   const PHASE_BACK = 0.75;
@@ -580,7 +543,6 @@ export function createPlayerRig(_isLocal: boolean, initialSuitColor = '#eab308')
   let lastTimeSec = 0;
   let lastMoveSpeed = 0;
 
-  /** Aplica rotação relativa no espaço do personagem sobre um osso já animado pelo mixer. */
   const applyCharSpaceOverlay = (bone: THREE.Object3D | null, yawRad: number, pitchRad: number) => {
     if (!bone) return;
     if (Math.abs(yawRad) < 1e-4 && Math.abs(pitchRad) < 1e-4) return;
@@ -590,9 +552,7 @@ export function createPlayerRig(_isLocal: boolean, initialSuitColor = '#eab308')
     bone.quaternion.multiply(tmpDeltaQuat);
   };
 
-  /** Avalia tronco + posição da arma + IK de 2 braços para o frame atual (reutilizado em syncAimForShot). */
   const applyUpperBodyAndIK = (timeSec: number, moveSpeed: number, aimPitch: number) => {
-    // 1) Restaura ossos de tronco/pescoço e avalia o mixer no tempo sincronizado atual
     for (let i = 0; i < restResetBones.length; i++) {
       const entry = restResetBones[i];
       entry.bone.quaternion.copy(entry.restQuat);
@@ -601,13 +561,11 @@ export function createPlayerRig(_isLocal: boolean, initialSuitColor = '#eab308')
       mixer.update(0);
     }
 
-    // 2) Pivô direcional nos quadris
     if (hipsBone && Math.abs(smoothLegYaw) > 1e-4) {
       tmpQuatA.setFromAxisAngle(tmpAxisY, smoothLegYaw);
       hipsBone.quaternion.premultiply(tmpQuatA);
     }
 
-    // 3) Postura tática viva no tronco (contra-rotaciona pivô das pernas + perfil de atirador + mira vertical)
     const ergo = WEAPON_ERGONOMICS[currentWeaponId] ?? WEAPON_ERGONOMICS.pistol;
     const clampedPitch = THREE.MathUtils.clamp(aimPitch, -0.68, 0.68);
     const bladeFactor = THREE.MathUtils.lerp(0.68, 1.0, aimBlend) * (1 - sprintBlend * 0.45);
@@ -631,7 +589,6 @@ export function createPlayerRig(_isLocal: boolean, initialSuitColor = '#eab308')
       tmpChestLocal.set(0, 1.32, -0.2);
     }
 
-    // 4) Pose interpolada da arma (Ready <-> Sprint Carry <-> ADS Aim <-> Recarga!) + balanço orgânico
     const reloadProgress = reloadTimer > 0 ? 1 - reloadTimer / Math.max(0.1, reloadDuration) : 0;
     const reloadCurve = reloadTimer > 0 ? Math.sin(reloadProgress * Math.PI) : 0;
 
@@ -673,7 +630,6 @@ export function createPlayerRig(_isLocal: boolean, initialSuitColor = '#eab308')
     weaponMount.quaternion.setFromEuler(tmpEuler);
     weaponMount.updateMatrixWorld(true);
 
-    // Laser tático sutil ativo durante ADS em Rifle e SMG (apagado durante recarga!)
     adsLaser.visible =
       reloadTimer <= 0 && aimBlend > 0.72 && (currentWeaponId === 'rifle' || currentWeaponId === 'smg');
     if (adsLaser.visible) {
@@ -683,7 +639,6 @@ export function createPlayerRig(_isLocal: boolean, initialSuitColor = '#eab308')
       );
     }
 
-    // 5) IK 2-ossos em AMBOS os braços travando palma direita no cabo e esquerda no guarda-mão!
     if (hasFullArmIK && upperArmR && lowerArmR && handR && upperArmL && lowerArmL && handL) {
       weaponMount.getWorldQuaternion(tmpWeapWorldQuat);
       modelContainer.getWorldQuaternion(tmpCharWorldQuat);
@@ -691,7 +646,6 @@ export function createPlayerRig(_isLocal: boolean, initialSuitColor = '#eab308')
       tmpRightGripWorld.set(ergo.rightGrip[0], ergo.rightGrip[1], ergo.rightGrip[2]);
       weaponMount.localToWorld(tmpRightGripWorld);
 
-      // Durante a recarga, a mão esquerda desce até o carregador e encaixa um novo pente!
       const magDropY = reloadTimer > 0 ? Math.sin(Math.min(1, reloadProgress * 1.35) * Math.PI) * -0.15 : 0;
       const magShiftZ = reloadTimer > 0 ? reloadCurve * 0.08 : 0;
       tmpLeftGripWorld.set(
@@ -844,7 +798,6 @@ export function createPlayerRig(_isLocal: boolean, initialSuitColor = '#eab308')
       lastTimeSec = timeSec;
       lastMoveSpeed = moveSpeed;
 
-      // 1) Mola amortecida para recuo da arma
       const recoilAccel = -170 * recoilPos - 20 * recoilVel;
       recoilVel += recoilAccel * clampedDt;
       recoilPos = THREE.MathUtils.clamp(recoilPos + recoilVel * clampedDt, -0.1, 1.1);
@@ -859,7 +812,6 @@ export function createPlayerRig(_isLocal: boolean, initialSuitColor = '#eab308')
         if (muzzleTimer <= 0) muzzleFlash.visible = false;
       }
 
-      // 2) Transição contínua (sem degraus abruptos!) entre Idle / Walk / Sprint / Back / ADS
       const inputSmooth = 1 - Math.exp(-clampedDt * 11);
       smoothMoveX = THREE.MathUtils.lerp(smoothMoveX, moveSpeed > 0.35 ? moveX : 0, inputSmooth);
       smoothMoveZ = THREE.MathUtils.lerp(smoothMoveZ, moveSpeed > 0.35 ? moveZ : 0, inputSmooth);
@@ -874,7 +826,6 @@ export function createPlayerRig(_isLocal: boolean, initialSuitColor = '#eab308')
       aimBlend = THREE.MathUtils.lerp(aimBlend, wantsAim ? 1 : 0, 1 - Math.exp(-clampedDt * 13));
       sprintBlend = THREE.MathUtils.lerp(sprintBlend, runRatio, 1 - Math.exp(-clampedDt * 9));
 
-      // 3) Pesos contínuos normalizados + ciclo mestre sincronizado em fase (ZERO reset/pulo de loop!)
       let tIdle = 0;
       let tWalk = 0;
       let tRun = 0;
@@ -907,7 +858,6 @@ export function createPlayerRig(_isLocal: boolean, initialSuitColor = '#eab308')
       wRun /= wSum;
       wBack /= wSum;
 
-      // Avança uma única fase mestra (0..1) e mantém Walk/Run/Back 100% casados no mesmo pé!
       idleTime = (idleTime + clampedDt) % idleDur;
       const cycleHz = !isGrounded
         ? 0.28
@@ -935,7 +885,6 @@ export function createPlayerRig(_isLocal: boolean, initialSuitColor = '#eab308')
         backAct.setEffectiveWeight(wBack);
       }
 
-      // 4) Pivô direcional suave nos quadris + transferência de peso
       let targetLegYaw = 0;
       if (isGrounded && !isSliding && moveSpeed > 0.35) {
         if (isBack) {
@@ -961,7 +910,6 @@ export function createPlayerRig(_isLocal: boolean, initialSuitColor = '#eab308')
       modelContainer.rotation.z = THREE.MathUtils.lerp(modelContainer.rotation.z, targetTiltZ, 0.18);
       modelContainer.position.y = THREE.MathUtils.lerp(modelContainer.position.y, targetDropY, 0.24);
 
-      // 5) Avalia mixer + tronco + arma + IK dos 2 braços
       applyUpperBodyAndIK(timeSec, moveSpeed, aimPitch);
 
       if (carriedSpriteRig) {

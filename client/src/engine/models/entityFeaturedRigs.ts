@@ -82,13 +82,6 @@ function getPartygoerFaceTextures(): { calm: THREE.CanvasTexture; scream: THREE.
   return { calm: cachedPartygoerCalmTex, scream: cachedPartygoerScreamTex };
 }
 
-/**
- * 1. THE WATCHER — Enxame panóptico de 11 olhos GIF analógicos:
- * - Vivo: espiral predatória convergente, ondas sincronizadas de piscar e dilatação ao fechar distância!
- * - Morte Única (2.7s — "Olhos Estouram em Sequência + Implosão do Olho Central"):
- *   Os 10 olhos orbitais incham e estouram um por um em jatos de sangue, deixando o olho central
- *   piscando em pânico até fechar numa fenda fina e implodir em brasas!
- */
 export function createWatcherRig(): EntityRig {
   const root = new THREE.Group();
   const baseSheet = getWatcherEyeSheetTexture();
@@ -267,7 +260,6 @@ export function createWatcherRig(): EntityRig {
             e.sprite.visible = false;
             return;
           }
-          // Incha e treme descontrolado nos 0.25s antes de estourar!
           const pre = Math.max(0, 1 - (e.popTime - ctx.elapsed) / 0.28);
           const swell = e.baseScale * (1.0 + pre * 0.58 + Math.sin(timeSec * 52 + idx) * 0.14);
           e.sprite.position.set(
@@ -277,7 +269,6 @@ export function createWatcherRig(): EntityRig {
           );
           e.sprite.scale.set(swell, swell * (1 - pre * 0.15), 1);
         } else {
-          // Olho central: entra em pânico, incha gigante, espreme numa fenda fechada e implode!
           if (p < 0.62) {
             const panic = p / 0.62;
             const sz = e.baseScale * (1.1 + panic * 0.45 + Math.sin(timeSec * 44) * 0.12);
@@ -306,9 +297,6 @@ export function createWatcherRig(): EntityRig {
   };
 }
 
-/**
- * Helper genérico para modelos Sketchfab alternativos com animações embutidas.
- */
 function createSketchfabMonsterRig(
   gltf: GLTF,
   opts: {
@@ -428,14 +416,6 @@ function createSketchfabMonsterRig(
   };
 }
 
-/**
- * 5. BACTERIA (Kane Pixels Backrooms — monster_bacteria.glb):
- * - Vivo: passada longa e fluida com braços-gancho arremessando à frente, surtos Jacob's Ladder
- *   na cabeça, garras tremendo e 8 cabos chicoteando com inércia!
- * - Morte Única (2.8s — "Curto-Circuito de Fios & Desabamento em Pilha"):
- *   Convulsiona como eletrocutada abrindo braços e chicoteando todos os 8 cabos, depois
- *   perde toda a tensão estrutural e desmorona achatada numa pilha de fios negros!
- */
 export function createBacteriaRig(): EntityRig {
   const root = new THREE.Group();
   const pivot = new THREE.Group();
@@ -529,7 +509,6 @@ export function createBacteriaRig(): EntityRig {
       const stretch = isWindup ? 1.12 : isLunge ? 1.14 : chasing ? 1.0 + Math.sin(stridePhase * 2) * 0.08 : 1.0 + Math.sin(timeSec * 2.2) * 0.025;
       pivot.scale.set(1 / Math.sqrt(stretch), stretch, 1.0 + (chasing ? 0.08 : 0));
 
-      // Cabeça e pescoço: balanço orgânico + surtos pontuais estilo Jacob's Ladder!
       if (parts.Head) {
         const shake = headBurst ? Math.sin(timeSec * 74) * 0.46 : Math.sin(timeSec * (chasing ? 7 : 2.8)) * 0.16;
         parts.Head.obj.rotation.set(
@@ -545,7 +524,6 @@ export function createBacteriaRig(): EntityRig {
         parts.Neck2.obj.rotation.y = parts.Neck2.baseRot.y + Math.cos(stridePhase) * (chasing ? 0.22 : 0.07);
       }
 
-      // Braços compridos de fios avançando como ganchos predatórios (golpe alternado no attack!)
       const slash = isAttack ? Math.sin(timeSec * 22) * 0.95 : 0;
       const lungeReach = isLunge ? 0.95 : isAttack ? 0.72 : isWindup ? -0.45 : isFlee ? 0.25 : chasing ? 0.38 + closeness * 0.42 : 0.08;
       if (parts.LeftArm) {
@@ -581,7 +559,6 @@ export function createBacteriaRig(): EntityRig {
     updateDeath(_dtSec, timeSec, ctx: EntityDeathContext) {
       const p = ctx.elapsed / ctx.duration;
       if (p < 0.34) {
-        // Estágio 1: Eletrocussão de fios! Braços escancarados, cabeça disparando e 8 cabos chicoteando!
         const shock = p / 0.34;
         const jolt = Math.sin(timeSec * 62);
         pivot.position.y = 0.08 + Math.abs(jolt) * 0.12;
@@ -607,7 +584,6 @@ export function createBacteriaRig(): EntityRig {
           c.obj.rotation.x = c.baseRot.x + Math.cos(timeSec * 42 - idx) * 0.65;
         });
       } else {
-        // Estágio 2 & 3: Fios perdem tensão e desabam em pilha achatada no chão!
         const c = Math.min(1, (p - 0.34) / 0.66);
         const drop = 1 - Math.pow(1 - c, 2.5);
         if (c > 0.38 && !collapseBurstDone) {
@@ -620,7 +596,6 @@ export function createBacteriaRig(): EntityRig {
         pivot.position.y = THREE.MathUtils.lerp(0.1, 0.04, drop);
         pivot.rotation.x = THREE.MathUtils.lerp(-0.24, 0.25, drop);
         pivot.rotation.z = ctx.fallDir * drop * 1.38 + dyingJitter;
-        // Esmaga em pilha plana de fios negros
         const flatY = Math.max(0.1, 1 - drop * 0.82);
         const spreadXZ = 1 + drop * 0.35 - Math.max(0, c - 0.55) * 0.9;
         pivot.scale.set(Math.max(0.1, spreadXZ), flatY, Math.max(0.1, spreadXZ));
@@ -636,13 +611,6 @@ export function createBacteriaRig(): EntityRig {
   };
 }
 
-/**
- * 7. MANNEQUIN (Silent Hill 2 / Weeping Angel — monster_mannequin.glb):
- * - Vivo: congela 100% na pose grotesca em que foi flagrado; avança em estalos bruscos quando ninguém olha!
- * - Morte Única (2.6s — "Fissura & Estilhaçamento Explosivo de Porcelana"):
- *   Vibra rígido enquanto rachaduras percorrem o gesso e então ESTILHAÇA-SE — cada peça do manequim
- *   voa para fora em trajetória própria, girando e quicando no chão como cacos de porcelana!
- */
 export function createMannequinRig(): EntityRig {
   const root = new THREE.Group();
   const pivot = new THREE.Group();
@@ -713,7 +681,6 @@ export function createMannequinRig(): EntityRig {
         return;
       }
       if (state === 'windup') {
-        // Estalo de porcelana sob tensão iminente!
         const p = poses[poseIndex];
         pivot.rotation.set(p.rx - 0.12, p.ry + Math.sin(timeSec * 52) * 0.1, p.rz + Math.cos(timeSec * 60) * 0.12);
         for (let i = 0; i < subMeshes.length; i++) {
@@ -724,7 +691,6 @@ export function createMannequinRig(): EntityRig {
         return;
       }
       if (state === 'attack') {
-        // Avanço súbito travado em pose de agarre grotesca!
         pivot.rotation.set(0.46, ((poseIndex % 2 === 0 ? 1 : -1) * 0.24), ((poseIndex % 2 === 0 ? -1 : 1) * 0.34));
         pivot.position.y = 0.08;
         for (let i = 0; i < subMeshes.length; i++) {
@@ -736,7 +702,6 @@ export function createMannequinRig(): EntityRig {
       }
       const moving = isAggressiveEntityState(state) && speed > 0.35;
       if (!moving) {
-        // Congela como Weeping Angel na pose grotesca atual (mas garante peças contorcidas!)
         return;
       }
 
@@ -759,7 +724,6 @@ export function createMannequinRig(): EntityRig {
     updateDeath(_dtSec, timeSec, ctx: EntityDeathContext) {
       const p = ctx.elapsed / ctx.duration;
       if (p < 0.28) {
-        // Estágio 1: Tensão de porcelana trincando! Vibração rígida em alta frequência!
         const stress = p / 0.28;
         const vib = Math.sin(timeSec * 85) * 0.09 * (0.4 + stress);
         pivot.rotation.z = poses[poseIndex].rz + vib;
@@ -774,7 +738,6 @@ export function createMannequinRig(): EntityRig {
           );
         }
       } else {
-        // Estágio 2 & 3: ESTILHAÇA EM CACOS VOANDO E QUICANDO NO CHÃO!
         const t = ctx.elapsed - ctx.duration * 0.28;
         if (!shatterBurstDone) {
           shatterBurstDone = true;
@@ -807,14 +770,6 @@ export function createMannequinRig(): EntityRig {
   };
 }
 
-/**
- * 8. PARTYGOER ('=)' — Level Fun — monster_partygoer.glb 45 ossos + 11 clips reais!):
- * - Vivo: reprodução esquelética fluida em 60 FPS (`idle`, `walk`, `run`, `dash`, `fight_punch`, `fight_kick`),
- *   inclinação sinistra suave da máscara '=)' e balão vermelho acompanhando a mão esquerda!
- * - Morte Única (2.95s — "Fios de Marionete Cortados & Balão Sobe Sozinho"):
- *   Grita em agonia, solta o balão vermelho que flutua inocentemente para o teto enquanto o corpo
- *   desaba mole para o lado como um boneco sem fios!
- */
 export function createPartygoerRig(): EntityRig {
   const glb = createGLBEntityRig('monster_partygoer', {
     height: 2.35,
@@ -883,7 +838,6 @@ export function createPartygoerRig(): EntityRig {
   partyHat.rotation.z = -0.22;
   headGroup.add(partyHat);
 
-  // Balão vermelho de festa flutuando — filho do `root` para poder subir livremente na morte!
   const balloonGroup = new THREE.Group();
   const balloonMesh = new THREE.Mesh(
     new THREE.SphereGeometry(0.24, 9, 8),
@@ -943,7 +897,6 @@ export function createPartygoerRig(): EntityRig {
     if (pClip) acts.punch = mixer.clipAction(pClip);
     if (kClip) acts.kick = mixer.clipAction(kClip);
 
-    // Avalia 1 frame do walk ANTES de medir Box3 (impede T-pose inicial e garante altura real!)
     mixer.update(0.05);
     model.updateMatrixWorld(true);
     model.traverse((obj) => {
@@ -1019,7 +972,6 @@ export function createPartygoerRig(): EntityRig {
         } else {
           ensureActionAlive(acts[activeClip], ts);
         }
-        // Reprodução esquelética fluida em 60 FPS!
         mixer.update(dtSec);
       }
 
@@ -1033,7 +985,6 @@ export function createPartygoerRig(): EntityRig {
         headGroup.position.set(tmpHeadWorld.x, tmpHeadWorld.y + 0.12, tmpHeadWorld.z + 0.04);
       }
 
-      // Inclinação sinistra suave da cabeça (em vez de estalo binário duro!)
       const desiredTilt = chasing
         ? Math.sin(timeSec * 4.2) * 0.46
         : Math.sin(timeSec * 1.35) * 0.34;
@@ -1041,7 +992,6 @@ export function createPartygoerRig(): EntityRig {
       headGroup.rotation.z = smoothHeadTilt;
       headGroup.rotation.x = chasing ? -0.16 + Math.sin(timeSec * 16) * 0.08 : 0.04;
 
-      // Balão segue a mão esquerda suavemente
       if (handLBone) {
         handLBone.getWorldPosition(tmpHandWorld);
         root.worldToLocal(tmpHandWorld);
@@ -1057,7 +1007,6 @@ export function createPartygoerRig(): EntityRig {
     },
     updateDeath(dtSec, timeSec, ctx: EntityDeathContext) {
       const p = ctx.elapsed / ctx.duration;
-      // Atualiza textura para o rosto gritando (mesmo após clone de material!)
       const faceMat = faceSphere.material as THREE.MeshLambertMaterial;
       if (faceMat && faceMat.map !== faces.scream) {
         faceMat.map = faces.scream;
@@ -1075,7 +1024,6 @@ export function createPartygoerRig(): EntityRig {
       }
 
       if (p < 0.32) {
-        // Estágio 1: Cambaleia para trás gritando, chapéu de festa escorrega torto!
         const r = p / 0.32;
         mixer?.update(dtSec * 0.55);
         pivot.rotation.x = -r * 0.36;
@@ -1090,7 +1038,6 @@ export function createPartygoerRig(): EntityRig {
         }
         headGroup.rotation.z = Math.sin(timeSec * 28) * 0.52;
       } else {
-        // Estágio 2 & 3: Fios de marionete cortados — desaba mole pro lado enquanto o BALÃO SOBE SOZINHO!
         const c = Math.min(1, (p - 0.32) / 0.42);
         const ragdollEase = c * c * (3 - 2 * c);
         if (c > 0.65 && !collapseBloodDone) {
@@ -1106,7 +1053,6 @@ export function createPartygoerRig(): EntityRig {
         headGroup.rotation.x = ragdollEase * 0.45;
       }
 
-      // Balão solto flutua suavemente em direção ao teto balançando inocente!
       if (p > 0.24) {
         balloonGroup.position.y += dtSec * 1.45;
         balloonGroup.position.x += Math.sin(timeSec * 2.6) * dtSec * 0.32;

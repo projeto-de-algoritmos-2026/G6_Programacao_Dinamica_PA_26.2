@@ -11,16 +11,11 @@ import { buildWeapon3D } from './playerRig.js';
 import { buildRadio3D } from './radioModels.js';
 import { createSpriteRig } from './spriteRig.js';
 
-// ============================================================================
-// 4. PICKUPS NO CHÃO (Armas .glb + Props .glb + Sprites Vivos)
-// ============================================================================
-
 export interface WorldPickupRig {
   root: THREE.Group;
   update: (dtSec: number, timeSec: number, isSleeping?: boolean, aiState?: string) => void;
 }
 
-// Geometrias e materiais compartilhados para pickups (ZERO alocação/recompilação de shader ao pegar/dropar!)
 const sharedShadowGeoSmall = new THREE.CircleGeometry(0.24, 10);
 const sharedShadowGeoLarge = new THREE.CircleGeometry(0.34, 12);
 const sharedShadowMat = new THREE.MeshBasicMaterial({
@@ -42,7 +37,6 @@ export function createWorldPickupRig(
   const color = new THREE.Color(RARITY_COLORS[rarity] || '#9ca3af');
   const isRadio = catalogId.startsWith('radio_');
 
-  // Sombra de contato discreta no chão (geometria/material compartilhados)
   const shadow = new THREE.Mesh(
     isRadio || kind === 'weapon' ? sharedShadowGeoLarge : sharedShadowGeoSmall,
     sharedShadowMat,
@@ -51,7 +45,6 @@ export function createWorldPickupRig(
   shadow.position.y = 0.014;
   root.add(shadow);
 
-  // Anel de raridade ultra-sutil e fino no chão
   const subtleHaloMat = new THREE.MeshBasicMaterial({
     color: isRadio ? 0xf59e0b : color,
     transparent: true,
@@ -130,8 +123,6 @@ export function createWorldPickupRig(
   }
 
   if (isRadio) {
-    // ZERO PointLight dentro do pickup (a luz quente do rádio mais próximo é controlada
-    // por uma única PointLight reutilizável no GameEngine — elimina 100% o lag spike ao coletar!)
     const radioMesh = buildRadio3D(catalogId);
     propHolder.position.y = 0.02;
     propHolder.rotation.y = seedRot;
@@ -162,7 +153,6 @@ export function createWorldPickupRig(
     };
   }
 
-  // Relíquia / consumível temático apoiado discretamente no chão
   const relic = buildRelic3D(catalogId, color);
   propHolder.position.y = 0.02;
   propHolder.rotation.y = seedRot;
@@ -190,7 +180,6 @@ export function createWorldPickupRig(
     },
   };
 }
-
 
 function buildRelic3D(catalogId: string, rarityColor: THREE.Color): THREE.Group {
   const g = new THREE.Group();
@@ -447,7 +436,6 @@ function buildRelic3D(catalogId: string, rarityColor: THREE.Color): THREE.Group 
     return g;
   }
 
-  // Fallback (Cubo Liminal etc.) — relíquia geométrica sutil apoiada no chão
   const core = new THREE.Mesh(
     new THREE.OctahedronGeometry(0.15, 0),
     applyPS1Material(new THREE.MeshLambertMaterial({ color: rarityColor })),

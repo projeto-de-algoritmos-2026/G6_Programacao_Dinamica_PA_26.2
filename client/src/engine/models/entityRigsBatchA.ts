@@ -8,7 +8,6 @@ import {
 } from './entityRigHelpers.js';
 import type { EntityRig } from './entityRigs.js';
 
-/** 1. Skin-Stealer: Cadáver pálido vestindo pele humana frouxa e sangrenta */
 export function createSkinStealerRig(): EntityRig {
   const glb = createGLBEntityRig('monster_skin_stealer', {
     height: 2.15,
@@ -43,7 +42,6 @@ export function createSkinStealerRig(): EntityRig {
   );
 }
 
-/** 2. The Clump: Massa contorcida de dezenas de braços e mãos humanas */
 export function createClumpRig(): EntityRig {
   const glb = createGLBEntityRig('monster_clump', {
     height: 1.75,
@@ -100,7 +98,6 @@ export function createClumpRig(): EntityRig {
   };
 }
 
-/** 3. Drowned Husk (Poolrooms — Backrooms Entity 38 Needlelimbs com animação!) */
 export function createDrownedHuskRig(): EntityRig {
   const glb = createGLBEntityRig('monster_drowned_husk', {
     height: 2.35,
@@ -133,7 +130,6 @@ export function createDrownedHuskRig(): EntityRig {
   });
 }
 
-/** 4. False Hydra (Poolrooms — Doctor Nowhere PSX Headless Macrocosm com 3 clips!) */
 export function createFalseHydraRig(): EntityRig {
   const glb = createGLBEntityRig('monster_false_hydra', {
     height: 2.85,
@@ -202,7 +198,6 @@ export function createFalseHydraRig(): EntityRig {
   };
 }
 
-/** 5. Wretch (Nível ! — SCP-096 pálido esquelético com 27 animações reais!) */
 export function createWretchRig(): EntityRig {
   const glb = createGLBEntityRig('monster_wretch', {
     height: 2.3,
@@ -246,7 +241,6 @@ export function createWretchRig(): EntityRig {
   );
 }
 
-/** 6. Hound: Humanoide quadrúpede esquelético com presas e cabelo negro (orientado +Z + cabeça presa ao pescoço!) */
 export function createHoundRig(): EntityRig {
   const glb = createGLBEntityRig('monster_hound', {
     height: 1.4,
@@ -319,7 +313,6 @@ export function createHoundRig(): EntityRig {
   };
 }
 
-/** 7. Party Host: Massa tumoral gigante de carne fundida com sorrisos e tentáculos */
 export function createPartyHostRig(): EntityRig {
   const glb = createGLBEntityRig('monster_party_host', {
     height: 2.8,
@@ -370,7 +363,6 @@ export function createPartyHostRig(): EntityRig {
   };
 }
 
-/** 8. Cartoon Cat: Criatura elástica escura estilo desenho antigo com braços longos */
 export function createCartoonCatRig(): EntityRig {
   const glb = createGLBEntityRig('monster_cartoon_cat', {
     height: 2.55,
@@ -430,7 +422,6 @@ export function createCartoonCatRig(): EntityRig {
   );
 }
 
-/** 9. Bridge Worm: Verme pálido com película facial triste que precisa rasgar/abrir para revelar o crânio sangrento antes de avançar */
 export function createBridgeWormRig(): EntityRig {
   const glb = createGLBEntityRig('monster_bridge_worm', {
     height: 2.2,
@@ -442,8 +433,6 @@ export function createBridgeWormRig(): EntityRig {
     emissiveIntensity: 0.2,
   });
   if (glb) {
-    // Object_3 (`bridge_worm_cover`) é exatamente a película facial pálida sobre o rosto real (`Object_4`)!
-    // Envolvemos num pivô na nuca/topo da película para ela abrir/dobrar para trás durante o 'windup' antes do avanço.
     const coverObj = glb.root.getObjectByName('Object_3');
     let coverHinge: THREE.Group | null = null;
     if (coverObj && coverObj.parent) {
@@ -458,7 +447,6 @@ export function createBridgeWormRig(): EntityRig {
       const parent = coverObj.parent;
       coverHinge = new THREE.Group();
       coverHinge.name = 'bridge_worm_flap_hinge';
-      // Espaço local do OBJ (-Y = frente do focinho, +Y = pescoço, +Z = topo da cabeça)
       coverHinge.position.set(0, -6.2, 13.4);
       parent.add(coverHinge);
       coverHinge.add(coverObj);
@@ -487,7 +475,6 @@ export function createBridgeWormRig(): EntityRig {
             ? Math.sin(timeSec * 14) * 0.04
             : 0;
 
-        // Dobra e retrai a película pálida para cima e para trás sobre o pescoço, escancarando a boca sangrenta!
         coverHinge.rotation.x = -flapOpen * 1.98 + peelJitter;
         coverHinge.rotation.z = isWindup ? Math.sin(timeSec * 33) * 0.08 : 0;
         coverHinge.position.set(0, -6.2 + flapOpen * 4.4, 13.4 + flapOpen * 1.1);
@@ -546,7 +533,6 @@ export function createBridgeWormRig(): EntityRig {
   };
 }
 
-/** 10. Elder Mimic (Vita Carnis): Humanoide sem pele, puro músculo vermelho brilhante */
 export function createVitaMimicRig(): EntityRig {
   const glb = createGLBEntityRig('monster_vita_mimic', {
     height: 2.3,

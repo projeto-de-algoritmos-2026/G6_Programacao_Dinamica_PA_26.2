@@ -11,10 +11,6 @@ import type {
   WeaponId,
 } from './game.js';
 
-/**
- * Contrato de rede: mensagens que o CLIENTE envia ao servidor (room.send).
- * Usado para tipar o envio no cliente e os handlers no servidor.
- */
 export interface ClientMessages {
   input: PlayerInputMessage;
   shoot: ShootMessage;
@@ -51,7 +47,6 @@ export interface EntityHitMessage {
   z: number;
   dirX: number;
   dirZ: number;
-  /** O tiro matou a entidade (a animação de morte roda só no cliente). */
   fatal: boolean;
 }
 
@@ -66,7 +61,6 @@ export interface PvpEffectMessage {
   durationMs?: number;
 }
 
-/** Contrato de rede: mensagens que o SERVIDOR envia ao cliente (client.send / broadcast). */
 export interface ServerMessages {
   toast: ToastMessage;
   hit_feedback: HitFeedbackMessage;

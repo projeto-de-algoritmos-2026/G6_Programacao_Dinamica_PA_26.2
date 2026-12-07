@@ -8,7 +8,6 @@ import {
 } from './entityRigHelpers.js';
 import type { EntityRig } from './entityRigs.js';
 
-/** 11. The Animation (Nível 94): Boneco deformado de argila em stop-motion (levantado deitado -> +Z!) */
 export function createAnimationHeadRig(): EntityRig {
   const glb = createGLBEntityRig('monster_animation_head', {
     height: 2.0,
@@ -46,7 +45,6 @@ export function createAnimationHeadRig(): EntityRig {
   );
 }
 
-/** 12. Siren Head: Gigante mumificado de 10-12m com costelas expostas e duas sirenes na cabeça */
 export function createSirenHeadRig(): EntityRig {
   const glb = createGLBEntityRig('monster_siren_head', {
     height: 9.2,
@@ -101,7 +99,6 @@ export function createSirenHeadRig(): EntityRig {
   );
 }
 
-/** 13. Kitty / Entidade 974: Silhueta negra esguia de 3 metros sem rosto */
 export function createKittyStalkerRig(): EntityRig {
   const glb = createGLBEntityRig('monster_kitty_stalker', {
     height: 3.1,
@@ -143,7 +140,6 @@ export function createKittyStalkerRig(): EntityRig {
   );
 }
 
-/** 14. Boneca Aranha: Cabeça de boneca de porcelana sobre 8 pernas de aranha */
 export function createPorcelainSpiderRig(): EntityRig {
   const glb = createGLBEntityRig('monster_porcelain_spider', {
     height: 0.95,
@@ -199,7 +195,6 @@ export function createPorcelainSpiderRig(): EntityRig {
   };
 }
 
-/** 15. Pelúcia Esfolada: Urso gigante costurado com barriga rasgada (orientado -X -> +Z + de-A-posed GPU!) */
 export function createStitchedPlushRig(): EntityRig {
   const glb = createGLBEntityRig('monster_stitched_plush', {
     height: 2.05,
@@ -241,7 +236,6 @@ export function createStitchedPlushRig(): EntityRig {
   );
 }
 
-/** 16. Hollow Faceling (Nível 11 — Trevor Henderson 'The Angel' esquelético com galhos ósseos e 4 animações!) */
 export function createHollowFacelingRig(): EntityRig {
   const glb = createGLBEntityRig('monster_hollow_faceling', {
     height: 2.75,
@@ -279,7 +273,6 @@ export function createHollowFacelingRig(): EntityRig {
   );
 }
 
-/** 17. The Alternate: Figura alongada negra (oculta duplicatas do pacote e anima silhueta Mandela!) */
 export function createAlternateStalkerRig(): EntityRig {
   const glb = createGLBEntityRig('monster_alternate_stalker', {
     height: 2.65,
@@ -317,7 +310,6 @@ export function createAlternateStalkerRig(): EntityRig {
   );
 }
 
-/** 18. SCP-1471 (MalO): Lobimulher provocadora de 4 (Bom39 125 ossos) que espreita, faz play-bow e caça a presa */
 export function createMaloEntityRig(): EntityRig {
   const glb = createGLBEntityRig('monster_malo_entity', {
     height: 2.25,
@@ -357,7 +349,6 @@ export function createMaloEntityRig(): EntityRig {
   );
 }
 
-/** 19. Teke Teke: Metade superior decepada correndo nos cotovelos com foice */
 export function createTekeTekeRig(): EntityRig {
   const glb = createGLBEntityRig('monster_teke_teke', {
     height: 1.15,
@@ -426,7 +417,6 @@ export function createTekeTekeRig(): EntityRig {
   };
 }
 
-/** 20. Duller (Trevor Henderson — Funny Fear P2 Rig com 12 animações reais!) */
 export function createDullerRig(): EntityRig {
   const glb = createGLBEntityRig('monster_duller', {
     height: 2.3,
@@ -461,7 +451,6 @@ export function createDullerRig(): EntityRig {
   });
 }
 
-/** 21. SCP-939: Predador quadrúpede vermelho sem pele e sem olhos */
 export function createScp939Rig(): EntityRig {
   const glb = createGLBEntityRig('monster_scp_939', {
     height: 1.45,

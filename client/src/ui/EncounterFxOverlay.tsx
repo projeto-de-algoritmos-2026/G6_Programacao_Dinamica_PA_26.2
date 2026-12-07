@@ -1,17 +1,6 @@
 import React from 'react';
 import { useGameStore } from '../store/gameStore.js';
 
-/**
- * Camada completa de efeitos visuais orgânicos na tela ao interagir com monstros:
- * - Sangue arterial & respingos nos cantos + visão em túnel/zumbido em HP crítico
- * - Cortes diagonais de garras sangrentas ao levar golpe melee
- * - Estática VHS, scanlines, aberração cromática e barra de tracking com entidades analógicas
- * - Olhos espiando nos 4 cantos escuros com stalkers/watchers
- * - Bafo quente / névoa condensada na lente com a MalO
- * - Geada/névoa abissal fria perto de criaturas aquáticas/gélidas
- * - Distorção neon doentia perto de entidades do Partyroom/Kitty/Cartoon Cat
- * - Pulso de susto no bote/perseguição à queima-roupa
- */
 export const EncounterFxOverlay: React.FC = () => {
   const { hp, encounterFx } = useGameStore();
   const {
@@ -32,7 +21,6 @@ export const EncounterFxOverlay: React.FC = () => {
 
   return (
     <div className="pointer-events-none fixed inset-0 z-10 overflow-hidden">
-      {/* 1. SANGUE AO TOMAR DANO & VIDA BAIXA */}
       {totalBlood > 0.02 && (
         <div
           className="absolute inset-0 transition-opacity duration-100"
@@ -68,7 +56,6 @@ export const EncounterFxOverlay: React.FC = () => {
         </div>
       )}
 
-      {/* 2. CORTES DE GARRAS DIAGONAIS AO LEVAR GOLPE MELEE */}
       {clawSlash > 0.03 && (
         <svg
           viewBox="0 0 1000 600"
@@ -85,7 +72,6 @@ export const EncounterFxOverlay: React.FC = () => {
         </svg>
       )}
 
-      {/* 3. ESTÁTICA VHS & BARRA DE TRACKING ANALÓGICA */}
       {staticLevel > 0.03 && (
         <div
           className="absolute inset-0 mix-blend-screen"
@@ -116,7 +102,6 @@ export const EncounterFxOverlay: React.FC = () => {
         </div>
       )}
 
-      {/* 4. OLHOS ESPIANDO NOS CANTOS DA TELA */}
       {eyesLevel > 0.05 && (
         <div
           className="absolute inset-0 transition-opacity duration-200"
@@ -157,7 +142,6 @@ export const EncounterFxOverlay: React.FC = () => {
         </div>
       )}
 
-      {/* 5. BAFO QUENTE / NÉVOA CONDENSADA DA MALO NA LENTE */}
       {maloBreath > 0.04 && (
         <div
           className="absolute inset-0 transition-opacity duration-200"
@@ -187,7 +171,6 @@ export const EncounterFxOverlay: React.FC = () => {
         </div>
       )}
 
-      {/* 6. GEADA / PRESSÃO ABISSAL FRIA (Ningen, Angler, Leviathan, Drowned Husk, Wendigo) */}
       {frostLevel > 0.04 && (
         <div
           className="absolute inset-0 transition-opacity duration-200"
@@ -199,7 +182,6 @@ export const EncounterFxOverlay: React.FC = () => {
         />
       )}
 
-      {/* 7. DISTORÇÃO NEON DOENTIA (Partygoer, Party Host, Kitty, Plush, Cartoon Cat) */}
       {partyGlitch > 0.04 && (
         <div
           className="absolute inset-0 transition-opacity duration-200 mix-blend-screen"
@@ -211,7 +193,6 @@ export const EncounterFxOverlay: React.FC = () => {
         />
       )}
 
-      {/* 8. VISÃO EM TÚNEL & PULSO DE SUSTO */}
       {(terrorPulse > 0.02 || criticalTunnel > 0.02) && (
         <div
           className="absolute inset-0"
@@ -223,7 +204,6 @@ export const EncounterFxOverlay: React.FC = () => {
         />
       )}
 
-      {/* 9. CLARÃO CEGANTE PvP (FLASHBANG 188) */}
       {flashbang > 0.02 && (
         <div
           className="absolute inset-0 bg-white"

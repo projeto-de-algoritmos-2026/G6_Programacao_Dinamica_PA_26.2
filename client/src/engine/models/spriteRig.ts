@@ -3,10 +3,6 @@ import type { SpriteType } from '@spritebreach/shared';
 import { applyPS1Material } from '../PS1Renderer.js';
 import { attachSpriteAccessories } from './spriteAccessories.js';
 
-// ============================================================================
-// 14 SPRITES EXCLUSIVOS — 1 POR ZONA DAS BACKROOMS (REFEITOS DO ZERO)
-// ============================================================================
-
 interface SpritePalette {
   gradBottom: string;
   gradMid: string;
@@ -262,7 +258,6 @@ function getSpriteBodyTexture(spriteType: SpriteType): THREE.CanvasTexture {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 64, 96);
 
-  // Padrões temáticos sutis por zona (preservando o visual macio/translúcido dos Sprites do Fortnite)
   if (spriteType === 'lobby') {
     ctx.fillStyle = 'rgba(133, 77, 14, 0.11)';
     for (let x = 2; x < 64; x += 8) ctx.fillRect(x, 0, 2, 96);
@@ -287,7 +282,6 @@ function getSpriteBodyTexture(spriteType: SpriteType): THREE.CanvasTexture {
       ctx.fill();
     }
   } else if (spriteType === 'pool') {
-    // Cáusticas suaves de água e bolhinhas estilo Water Sprite do Fortnite
     ctx.fillStyle = 'rgba(224, 247, 255, 0.36)';
     for (let i = 0; i < 9; i++) {
       ctx.beginPath();
@@ -370,7 +364,6 @@ function getSpriteBodyTexture(spriteType: SpriteType): THREE.CanvasTexture {
     }
   }
 
-  // Brilho suave translúcido no topo e na barriguinha (estética mochi/gummy do Fortnite)
   const topGlow = ctx.createRadialGradient(32, 18, 2, 32, 22, 32);
   topGlow.addColorStop(0, pal.sheen);
   topGlow.addColorStop(1, 'rgba(255,255,255,0)');
@@ -406,11 +399,6 @@ function getSpriteFrontDecalTexture(
   const ctx = canvas.getContext('2d')!;
   ctx.clearRect(0, 0, 128, 160);
 
-  // =========================================================================
-  // 1) ROSTO FIEL AOS SPRITES DO FORTNITE (Water / Air / Earth Sprite)
-  // Olhos ovais escuros grandes e brilhantes com brilho colorido na íris inferior
-  // + expressão minimalista super fofa (●  ᴗ  ●)
-  // =========================================================================
   const eyeY = 64;
   const eyeOffsetX = 25;
   const isGlowingEye =
@@ -424,7 +412,6 @@ function getSpriteFrontDecalTexture(
   const irisGlowColor = pal.eyeColor ?? pal.gradTop;
   const mouthColor = '#0c1326';
 
-  // Bochechas suaves discretas abaixo dos olhos
   const blushColor = pal.blushColor ?? 'rgba(255, 165, 195, 0.36)';
   for (const side of [-1, 1]) {
     const bx = 64 + side * 34;
@@ -439,7 +426,6 @@ function getSpriteFrontDecalTexture(
   }
 
   if (sleeping) {
-    // Olhinhos fechados tranquilos em arco suave (︶   ︶)
     ctx.strokeStyle = isGlowingEye ? irisGlowColor : eyeBaseColor;
     ctx.lineWidth = 4.8;
     ctx.lineCap = 'round';
@@ -450,23 +436,19 @@ function getSpriteFrontDecalTexture(
       ctx.stroke();
     }
 
-    // Boquinha miúda relaxada ("o") bem entre os olhinhos
     ctx.fillStyle = mouthColor;
     ctx.beginPath();
     ctx.ellipse(64, eyeY + 10, 3.4, 4.2, 0, 0, Math.PI * 2);
     ctx.fill();
   } else {
-    // Olhos ovais verticais fofos e brilhantes estilo Water/Air Sprite do Fortnite
     for (const side of [-1, 1]) {
       const ex = 64 + side * eyeOffsetX;
 
-      // Base escura brilhante (oval vertical macia)
       ctx.fillStyle = eyeBaseColor;
       ctx.beginPath();
       ctx.ellipse(ex, eyeY, 10.6, 13.8, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Brilho luminoso característico na metade inferior da íris (estética Fortnite Sprite!)
       ctx.save();
       ctx.beginPath();
       ctx.ellipse(ex, eyeY, 9.6, 12.6, 0, 0, Math.PI * 2);
@@ -480,20 +462,17 @@ function getSpriteFrontDecalTexture(
       ctx.fillRect(ex - 12, eyeY - 2, 24, 18);
       ctx.restore();
 
-      // Brilho especular principal nítido no canto superior esquerdo
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
       ctx.ellipse(ex - 3.6, eyeY - 5.2, 3.6, 4.2, -0.22, 0, Math.PI * 2);
       ctx.fill();
 
-      // Pontinho secundário bem discreto
       ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
       ctx.beginPath();
       ctx.arc(ex + 3.4, eyeY + 5.2, 1.65, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Boquinha pequena e limpa entre a base dos olhos
     ctx.strokeStyle = mouthColor;
     ctx.fillStyle = mouthColor;
     ctx.lineWidth = 3.5;
@@ -522,16 +501,12 @@ function getSpriteFrontDecalTexture(
       ctx.quadraticCurveTo(68, eyeY + 6.5, 72, eyeY + 9);
       ctx.stroke();
     } else {
-      // Sorriso minimalista delicado (estilo Water/Air Sprite calmo e feliz)
       ctx.beginPath();
       ctx.arc(64, eyeY + 6.8, 5.4, 0.14 * Math.PI, 0.86 * Math.PI);
       ctx.stroke();
     }
   }
 
-  // =========================================================================
-  // 2) EMBLEMA DISCRETO DA ZONA NA BARRIGUINHA
-  // =========================================================================
   const cx = 64;
   const cy = 122;
   ctx.save();
@@ -548,7 +523,6 @@ function getSpriteFrontDecalTexture(
   ctx.lineJoin = 'round';
 
   if (spriteType === 'lobby') {
-    // Raio fluorescente
     ctx.beginPath();
     ctx.moveTo(cx + 4, cy - 16);
     ctx.lineTo(cx - 10, cy + 2);
@@ -559,7 +533,6 @@ function getSpriteFrontDecalTexture(
     ctx.closePath();
     ctx.fill();
   } else if (spriteType === 'warehouse') {
-    // Engrenagem industrial
     ctx.beginPath();
     ctx.arc(cx, cy, 10, 0, Math.PI * 2);
     ctx.stroke();
@@ -571,21 +544,18 @@ function getSpriteFrontDecalTexture(
       ctx.stroke();
     }
   } else if (spriteType === 'kitty') {
-    // Coração fofo
     ctx.beginPath();
     ctx.moveTo(cx, cy + 13);
     ctx.bezierCurveTo(cx - 18, cy + 2, cx - 18, cy - 14, cx, cy - 4);
     ctx.bezierCurveTo(cx + 18, cy - 14, cx + 18, cy + 2, cx, cy + 13);
     ctx.fill();
   } else if (spriteType === 'pool') {
-    // Gota d'água
     ctx.beginPath();
     ctx.moveTo(cx, cy - 15);
     ctx.bezierCurveTo(cx + 14, cy + 1, cx + 12, cy + 15, cx, cy + 15);
     ctx.bezierCurveTo(cx - 12, cy + 15, cx - 14, cy + 1, cx, cy - 15);
     ctx.fill();
   } else if (spriteType === 'fun') {
-    // Estrela de festa
     ctx.beginPath();
     for (let i = 0; i < 5; i++) {
       const a = (i * 4 * Math.PI) / 5 - Math.PI / 2;
@@ -597,13 +567,11 @@ function getSpriteFrontDecalTexture(
     ctx.closePath();
     ctx.fill();
   } else if (spriteType === 'run') {
-    // Exclamação "!" de emergência
     ctx.fillRect(cx - 4, cy - 16, 8, 20);
     ctx.beginPath();
     ctx.arc(cx, cy + 12, 4.5, 0, Math.PI * 2);
     ctx.fill();
   } else if (spriteType === 'motion') {
-    // Brotinho/folha stop-motion
     ctx.beginPath();
     ctx.moveTo(cx, cy + 14);
     ctx.lineTo(cx, cy - 8);
@@ -615,23 +583,19 @@ function getSpriteFrontDecalTexture(
     ctx.ellipse(cx + 8, cy - 5, 8, 4.5, 0.5, 0, Math.PI * 2);
     ctx.fill();
   } else if (spriteType === 'arcade') {
-    // D-Pad 8-bit
     ctx.fillRect(cx - 4, cy - 14, 8, 28);
     ctx.fillRect(cx - 14, cy - 4, 28, 8);
   } else if (spriteType === 'window') {
-    // Janelinha 2x2 iluminada
     ctx.fillRect(cx - 12, cy - 12, 10, 10);
     ctx.fillRect(cx + 2, cy - 12, 10, 10);
     ctx.fillRect(cx - 12, cy + 2, 10, 10);
     ctx.fillRect(cx + 2, cy + 2, 10, 10);
   } else if (spriteType === 'office') {
-    // Prompt ">_"
     ctx.font = 'bold 22px monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('>_', cx, cy + 2);
   } else if (spriteType === 'hotel') {
-    // Chave dourada do Hotel
     ctx.beginPath();
     ctx.arc(cx - 8, cy, 7, 0, Math.PI * 2);
     ctx.stroke();
@@ -644,7 +608,6 @@ function getSpriteFrontDecalTexture(
     ctx.lineTo(cx + 15, cy + 7);
     ctx.stroke();
   } else if (spriteType === 'metro') {
-    // Placa "M" do metrô
     ctx.beginPath();
     ctx.arc(cx, cy, 14, 0, Math.PI * 2);
     ctx.stroke();
@@ -653,7 +616,6 @@ function getSpriteFrontDecalTexture(
     ctx.textBaseline = 'middle';
     ctx.fillText('M', cx, cy + 1);
   } else if (spriteType === 'abyss') {
-    // Âncora abissal
     ctx.beginPath();
     ctx.moveTo(cx, cy - 13);
     ctx.lineTo(cx, cy + 13);
@@ -664,12 +626,10 @@ function getSpriteFrontDecalTexture(
     ctx.arc(cx, cy + 2, 12, 0.15 * Math.PI, 0.85 * Math.PI);
     ctx.stroke();
   } else if (spriteType === 'end') {
-    // Disquete retrô "The End"
     ctx.strokeRect(cx - 12, cy - 12, 24, 24);
     ctx.fillRect(cx - 7, cy - 12, 14, 9);
     ctx.fillRect(cx - 8, cy + 2, 16, 10);
   } else if (spriteType === 'suburb') {
-    // Janela de cabeceira noturna com cruz + lua
     ctx.strokeRect(cx - 11, cy - 12, 22, 24);
     ctx.beginPath();
     ctx.moveTo(cx, cy - 12);
@@ -678,7 +638,6 @@ function getSpriteFrontDecalTexture(
     ctx.lineTo(cx + 11, cy);
     ctx.stroke();
   } else if (spriteType === 'mall') {
-    // Disco rachado de memória sépia
     ctx.beginPath();
     ctx.arc(cx, cy, 13, 0, Math.PI * 2);
     ctx.stroke();
@@ -686,7 +645,6 @@ function getSpriteFrontDecalTexture(
     ctx.arc(cx, cy, 4, 0, Math.PI * 2);
     ctx.fill();
   } else if (spriteType === 'sunroom') {
-    // Sol radiante sorridente com raios
     ctx.beginPath();
     ctx.arc(cx, cy, 8, 0, Math.PI * 2);
     ctx.fill();
@@ -711,7 +669,6 @@ function getSpriteFrontDecalTexture(
 
 const bodyGeoCache = new Map<boolean, THREE.BufferGeometry>();
 
-// Silhueta quadradinha gordinha (squircle/marshmallow macio com cantinhos arredondados e 2 pontinhas suaves no topo — estilo Water/Air Sprite do Fortnite, SEM formato de ovo!)
 const BODY_HALF_W = 0.228;
 const BODY_HALF_H = 0.222;
 const BODY_HALF_D = 0.156;
@@ -720,7 +677,6 @@ const BODY_CENTER_Y = 0.29;
 function squircleDepthFactor(rx: number, ry: number): number {
   const ax = Math.min(1, Math.abs(rx));
   const ay = Math.min(1, Math.abs(ry));
-  // Superelipse suave: centro bem estufado e bordas arredondadas (marshmallow macio, não achatado!)
   const r2 = Math.pow(ax, 3.2) + Math.pow(ay, 3.2);
   return 0.38 + 0.62 * Math.sqrt(Math.max(0, 1 - Math.min(1, r2) * 0.78));
 }
@@ -731,7 +687,6 @@ function getSpriteLoafGeometry(wavyTop: boolean): THREE.BufferGeometry {
   const pos = geo.attributes.position;
   const uv = geo.attributes.uv;
 
-  // Expoente 3.4 cria quadrado bem fofinho e arredondado (squircle — nem ovo=2 nem pontudo=8!)
   const exp = 3.4;
 
   for (let i = 0; i < pos.count; i++) {
@@ -747,12 +702,10 @@ function getSpriteLoafGeometry(wavyTop: boolean): THREE.BufferGeometry {
     const rx = bx * invXY;
     const ry = by * invXY;
 
-    // Bochechas/base levemente mais cheinhas e topo plano-arredondado com 2 calombinhos fofos nos cantos superiores
     const lowerChub = 1.0 + Math.max(0, -ry) * 0.06;
     let x = rx * BODY_HALF_W * lowerChub;
     let y = ry * BODY_HALF_H;
 
-    // Dois cantinhos superiores levemente levantados (assinatura fofa dos Sprites do Fortnite!)
     if (ry > 0.55) {
       const topW = (ry - 0.55) / 0.45;
       const earBump = Math.exp(-Math.pow((Math.abs(rx) - 0.68) / 0.34, 2)) * 0.032 * topW;
@@ -799,7 +752,6 @@ function getCurvedFrontDecalGeometry(): THREE.BufferGeometry {
   return geo;
 }
 
-// Perninhas e bracinhos curtinhos e gordinhos estilo Fortnite Sprite
 const sharedLegGeo = new THREE.CapsuleGeometry(0.05, 0.024, 5, 8);
 const sharedArmGeo = new THREE.CapsuleGeometry(0.036, 0.026, 5, 8);
 
@@ -861,13 +813,11 @@ export function createSpriteRig(spriteType: SpriteType): SpriteRig {
     }),
   );
 
-  // 1) Corpo gordinho em forma de gota/mochi (estilo Fortnite Chapter 6 Sprite!)
   const isAquatic = spriteType === 'pool' || spriteType === 'abyss';
   const bodyMesh = new THREE.Mesh(getSpriteLoafGeometry(isAquatic), bodyMat);
   bodyMesh.position.y = BODY_CENTER_Y;
   bodyPivot.add(bodyMesh);
 
-  // 2) Rosto Fortnite + Emblema discreto da zona (moldado direto na superfície arredondada)
   const awakeDecalTex = getSpriteFrontDecalTexture(spriteType, false);
   const sleepDecalTex = getSpriteFrontDecalTexture(spriteType, true);
   const frontDecalMat = applyPS1Material(
@@ -885,7 +835,6 @@ export function createSpriteRig(spriteType: SpriteType): SpriteRig {
   bodyPivot.add(frontDecal);
   let wasSleeping = false;
 
-  // 3) Duas perninhas curtinhas e gordinhas saindo da base arredondada
   const legMat = applyPS1Material(
     new THREE.MeshLambertMaterial({
       color: pal.limbBottomHex,
@@ -903,7 +852,6 @@ export function createSpriteRig(spriteType: SpriteType): SpriteRig {
   legR.rotation.z = -0.08;
   bodyPivot.add(legL, legR);
 
-  // 4) Dois bracinhos curtinhos saindo das laterais do corpinho quadrado macio
   const armMat = applyPS1Material(
     new THREE.MeshLambertMaterial({
       color: pal.armHex,
@@ -921,10 +869,8 @@ export function createSpriteRig(spriteType: SpriteType): SpriteRig {
   armR.rotation.set(0.18, 0, -0.72);
   bodyPivot.add(armL, armR);
 
-  // 5) Acessórios 3D exclusivos de cada uma das 14 zonas!
   const updateAccessories = attachSpriteAccessories(spriteType, bodyPivot);
 
-  // 6) Partículas "Zzz" flutuantes quando dormindo em cooldown
   const sleepZMat = new THREE.SpriteMaterial({
     map: getSleepZTexture(),
     transparent: true,

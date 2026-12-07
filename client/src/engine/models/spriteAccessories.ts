@@ -5,10 +5,6 @@ import { getCachedPS1Lambert } from './assetCache.js';
 
 export type AccessoryUpdater = (timeSec: number, phaseOffset: number, isCarried: boolean) => void;
 
-// ============================================================================
-// ACESSÓRIOS 3D EXCLUSIVOS DOS 14 SPRITES (ZERO PointLight, ZERO GC NO LOOP!)
-// ============================================================================
-
 const sharedBubbleGeo = new THREE.SphereGeometry(0.036, 7, 6);
 const sharedSparkleGeo = new THREE.OctahedronGeometry(0.038, 0);
 const sharedFloatieGeo = new THREE.TorusGeometry(0.232, 0.052, 7, 16);
@@ -55,9 +51,6 @@ export function attachSpriteAccessories(
   spriteType: SpriteType,
   bodyPivot: THREE.Group,
 ): AccessoryUpdater {
-  // ---------------------------------------------------------------------------
-  // 0) LOBBY — Auréola de tubo fluorescente + crachá A-Sync
-  // ---------------------------------------------------------------------------
   if (spriteType === 'lobby') {
     const tubeMat = makeMat(0xfef9c3, 0xfde047, 0.85);
     const capMat = getCachedPS1Lambert(0x3f3f46);
@@ -74,7 +67,6 @@ export function attachSpriteAccessories(
     tubeGroup.add(tube, capL, capR);
     bodyPivot.add(tubeGroup);
 
-    // Crachá A-Sync no peito
     const badge = new THREE.Mesh(
       new THREE.BoxGeometry(0.075, 0.095, 0.014),
       makeMat(0xfef08a, 0xeab308, 0.35),
@@ -91,9 +83,6 @@ export function attachSpriteAccessories(
     };
   }
 
-  // ---------------------------------------------------------------------------
-  // 1) WAREHOUSE — Capacete M.E.G. com lanterna frontal + válvula giratória
-  // ---------------------------------------------------------------------------
   if (spriteType === 'warehouse') {
     const hatGroup = new THREE.Group();
     hatGroup.position.set(0, 0.465, 0);
@@ -121,7 +110,6 @@ export function attachSpriteAccessories(
     hatGroup.add(dome, brim, lampCase, lampLens);
     bodyPivot.add(hatGroup);
 
-    // Válvula de vapor na lateral
     const valve = new THREE.Mesh(
       new THREE.TorusGeometry(0.064, 0.014, 5, 8),
       makeMat(0xfacc15, 0xca8a04, 0.28),
@@ -136,9 +124,6 @@ export function attachSpriteAccessories(
     };
   }
 
-  // ---------------------------------------------------------------------------
-  // 2) KITTY — Orelhas 3D de gato pastel + laço rosa + estrela dourada orbitando
-  // ---------------------------------------------------------------------------
   if (spriteType === 'kitty') {
     const outerEarMat = makeMat(0xf9a8d4, 0xf472b6, 0.28);
     const innerEarMat = makeMat(0xfdf2f8, 0xfbcfe8, 0.35);
@@ -156,7 +141,6 @@ export function attachSpriteAccessories(
     earR.rotation.z = -0.28;
     bodyPivot.add(earL, earR);
 
-    // Laço de fita rosa na orelha direita
     const bowMat = makeMat(0xec4899, 0xdb2777, 0.35);
     const bow = new THREE.Group();
     bow.position.set(0.1, 0.48, 0.095);
@@ -182,9 +166,6 @@ export function attachSpriteAccessories(
     };
   }
 
-  // ---------------------------------------------------------------------------
-  // 3) POOL — Boia listrada na cintura + óculos de mergulho + 3 bolhas subindo
-  // ---------------------------------------------------------------------------
   if (spriteType === 'pool') {
     const floatie = new THREE.Mesh(
       sharedFloatieGeo,
@@ -200,7 +181,6 @@ export function attachSpriteAccessories(
     floatie.position.set(0, 0.21, 0);
     bodyPivot.add(floatie);
 
-    // Óculos de mergulho na testa
     const goggleMat = makeMat(0xfacc15, 0xeab308, 0.28);
     const lensMat = applyPS1Material(
       new THREE.MeshLambertMaterial({
@@ -249,9 +229,6 @@ export function attachSpriteAccessories(
     };
   }
 
-  // ---------------------------------------------------------------------------
-  // 4) FUN — Chapéu cônico de festa + balão vermelho balançando + gravatinha
-  // ---------------------------------------------------------------------------
   if (spriteType === 'fun') {
     const hatGroup = new THREE.Group();
     hatGroup.position.set(0, 0.5, 0);
@@ -269,7 +246,6 @@ export function attachSpriteAccessories(
     hatGroup.add(cone, pompom);
     bodyPivot.add(hatGroup);
 
-    // Balão vermelho flutuando preso por um fio
     const balloonPivot = new THREE.Group();
     balloonPivot.position.set(0.21, 0.28, 0.02);
     const stringMesh = new THREE.Mesh(
@@ -294,9 +270,6 @@ export function attachSpriteAccessories(
     };
   }
 
-  // ---------------------------------------------------------------------------
-  // 5) RUN — Quepe clínico + giroflex de emergência girando + asinhas turbo
-  // ---------------------------------------------------------------------------
   if (spriteType === 'run') {
     const beaconBase = new THREE.Mesh(
       new THREE.CylinderGeometry(0.08, 0.095, 0.04, 8),
@@ -315,7 +288,6 @@ export function attachSpriteAccessories(
     spinner.position.set(0, 0.57, 0);
     bodyPivot.add(beaconBase, beaconDome, spinner);
 
-    // Asinhas brancas nas laterais (boost de corrida!)
     const wingMat = makeMat(0xffffff, 0xfecaca, 0.42);
     const wingGeo = new THREE.BoxGeometry(0.13, 0.07, 0.025);
     const wingL = new THREE.Mesh(wingGeo, wingMat);
@@ -333,9 +305,6 @@ export function attachSpriteAccessories(
     };
   }
 
-  // ---------------------------------------------------------------------------
-  // 6) MOTION — Chapéu de palha com broto verde + nuvem stop-motion orbitando
-  // ---------------------------------------------------------------------------
   if (spriteType === 'motion') {
     const hatBrim = new THREE.Mesh(
       new THREE.CylinderGeometry(0.23, 0.24, 0.02, 10),
@@ -349,7 +318,6 @@ export function attachSpriteAccessories(
     hatCrown.position.set(0, 0.545, 0);
     bodyPivot.add(hatBrim, hatCrown);
 
-    // Broto verde no topo do chapéu
     const sproutPivot = new THREE.Group();
     sproutPivot.position.set(0, 0.595, 0);
     const stem = new THREE.Mesh(
@@ -368,7 +336,6 @@ export function attachSpriteAccessories(
     sproutPivot.add(stem, leafL, leafR);
     bodyPivot.add(sproutPivot);
 
-    // Nuvem de massinha orbitando
     const cloud = new THREE.Group();
     const cloudMat = makeMat(0xffffff, 0xe0f2fe, 0.38);
     const c1 = new THREE.Mesh(new THREE.SphereGeometry(0.052, 6, 5), cloudMat);
@@ -386,9 +353,6 @@ export function attachSpriteAccessories(
     };
   }
 
-  // ---------------------------------------------------------------------------
-  // 7) ARCADE — Faixa/visor neon na testa (deixando o rosto Fortnite visível!) + antenas-joystick
-  // ---------------------------------------------------------------------------
   if (spriteType === 'arcade') {
     const visor = new THREE.Mesh(
       new THREE.BoxGeometry(0.24, 0.045, 0.04),
@@ -425,9 +389,6 @@ export function attachSpriteAccessories(
     };
   }
 
-  // ---------------------------------------------------------------------------
-  // 8) WINDOW — Janela 3D iluminada nas costas + chave dourada flutuando
-  // ---------------------------------------------------------------------------
   if (spriteType === 'window') {
     const winGroup = new THREE.Group();
     winGroup.position.set(0, 0.3, -0.172);
@@ -463,9 +424,6 @@ export function attachSpriteAccessories(
     };
   }
 
-  // ---------------------------------------------------------------------------
-  // 9) OFFICE — Mini monitor CRT retrô na cabeça + gravatinha corporativa
-  // ---------------------------------------------------------------------------
   if (spriteType === 'office') {
     const crt = new THREE.Group();
     crt.position.set(0, 0.57, 0);
@@ -495,9 +453,6 @@ export function attachSpriteAccessories(
     };
   }
 
-  // ---------------------------------------------------------------------------
-  // 10) HOTEL — Quepe de mensageiro vinho & ouro + monóculo + sininho flutuante
-  // ---------------------------------------------------------------------------
   if (spriteType === 'hotel') {
     const cap = new THREE.Group();
     cap.position.set(0, 0.525, 0);
@@ -522,7 +477,6 @@ export function attachSpriteAccessories(
     monocle.rotation.y = 0.32;
     bodyPivot.add(monocle);
 
-    // Sininho de recepção dourado orbitando
     const bell = new THREE.Group();
     const bellDome = new THREE.Mesh(
       new THREE.SphereGeometry(0.054, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.55),
@@ -543,9 +497,6 @@ export function attachSpriteAccessories(
     };
   }
 
-  // ---------------------------------------------------------------------------
-  // 11) METRO — Semáforo urbano ciclando (R/Y/G) no topo + fones de ouvido
-  // ---------------------------------------------------------------------------
   if (spriteType === 'metro') {
     const housing = new THREE.Mesh(
       new THREE.BoxGeometry(0.1, 0.22, 0.085),
@@ -571,7 +522,6 @@ export function attachSpriteAccessories(
     grnL.position.set(0, 0.56, 0.042);
     bodyPivot.add(redL, yelL, grnL);
 
-    // Fones urbanos nas laterais
     const cupGeo = new THREE.CylinderGeometry(0.052, 0.052, 0.038, 8);
     const cupMat = makeMat(0x3b82f6, 0x60a5fa, 0.4);
     const cupL = new THREE.Mesh(cupGeo, cupMat);
@@ -589,9 +539,6 @@ export function attachSpriteAccessories(
     };
   }
 
-  // ---------------------------------------------------------------------------
-  // 12) ABYSS — Colar de escafandro de bronze + antena bioluminescente de peixe
-  // ---------------------------------------------------------------------------
   if (spriteType === 'abyss') {
     const collar = new THREE.Mesh(
       new THREE.TorusGeometry(0.165, 0.028, 6, 12),
@@ -629,9 +576,6 @@ export function attachSpriteAccessories(
     };
   }
 
-  // ---------------------------------------------------------------------------
-  // 14) SUBURB (Nível 9) — Auréola dourada de vigília + par de asinhas + lanterninha
-  // ---------------------------------------------------------------------------
   if (spriteType === 'suburb') {
     const halo = new THREE.Mesh(sharedHaloGeo, makeMat(0xfde68a, 0xf59e0b, 0.92));
     halo.rotation.x = Math.PI / 2;
@@ -664,9 +608,6 @@ export function attachSpriteAccessories(
     };
   }
 
-  // ---------------------------------------------------------------------------
-  // 15) MALL (Nível 33) — Corneta de gramofone sépia no topo + fotos orbitando
-  // ---------------------------------------------------------------------------
   if (spriteType === 'mall') {
     const brassMat = makeMat(0xc9a35d, 0x92400e, 0.38);
     const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.025, 0.12, 7), brassMat);
@@ -695,9 +636,6 @@ export function attachSpriteAccessories(
     };
   }
 
-  // ---------------------------------------------------------------------------
-  // 16) SUNROOM (Nível 150) — Coroa de pétalas de girassol giratória + pólen brilhante
-  // ---------------------------------------------------------------------------
   if (spriteType === 'sunroom') {
     const crown = new THREE.Group();
     crown.position.set(0, 0.49, 0);
@@ -723,9 +661,6 @@ export function attachSpriteAccessories(
     };
   }
 
-  // ---------------------------------------------------------------------------
-  // 13) END — Coroa orbitante de 3 disquetes esmeralda + auréola dourada mítica
-  // ---------------------------------------------------------------------------
   const halo = new THREE.Mesh(sharedHaloGeo, makeMat(0xfde047, 0xfacc15, 0.85));
   halo.rotation.x = Math.PI / 2;
   halo.position.set(0, 0.6, 0);

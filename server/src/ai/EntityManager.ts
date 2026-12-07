@@ -70,11 +70,6 @@ export class EntityManager {
     });
   }
 
-  /**
-   * Emite um evento sonoro no mundo (passos correndo, slide, pulo, tiro ou extração).
-   * - BACTERIA (cego!) reage exclusivamente a sons e corre até a coordenada exata do último ruído!
-   * - Demais entidades reagem apenas a sons altos (tiros/extrações) ou chamadas de bando.
-   */
   alertInRadius(
     state: RaidState,
     x: number,
@@ -88,9 +83,7 @@ export class EntityManager {
       const rt = this.runtime.get(id);
       if (!rt || entity.hp <= 0 || now < rt.stunnedUntil) return;
       if (onlyKind && entity.kind !== onlyKind) return;
-      // Kunekune ignora sons completamente — só reage a contato visual!
       if (entity.kind === 'kunekune') return;
-      // Passos/slide só alertam predadores acústicos cegos (Bacteria & SCP-939)!
       if (isFootstepNoise && entity.kind !== 'bacteria' && entity.kind !== 'scp_939') return;
 
       const effectiveRadius =
@@ -130,10 +123,6 @@ export class EntityManager {
     });
   }
 
-  /**
-   * Hook chamado quando um jogador acerta um tiro em uma entidade:
-   * aplica mecânicas de contra-ataque específicas de cada espécie!
-   */
   onEntityDamaged(
     state: RaidState,
     entityId: string,
@@ -336,13 +325,11 @@ export class EntityManager {
       case 'malo_entity': {
         const distShot = Math.hypot(shooter.x - entity.x, shooter.z - entity.z);
         if (distShot > 14.0) {
-          // Baleada de longe -> esquiva breve atrás da quina para flanquear mais perto!
           rt.fleeUntil = now + 1150;
           rt.flankSign *= -1;
           rt.peekRetargetAt = 0;
           rt.stalkStage = Math.min(3, rt.stalkStage + 1);
         } else {
-          // Baleada de perto -> enfurece e parte direto pro bote de 4!
           rt.fleeUntil = 0;
           rt.eyeContactUntil = 0;
           rt.stalkStage = 3;
@@ -428,7 +415,6 @@ export class EntityManager {
       }
 
       case 'weeping_angel': {
-        // Interrompe a carga de luz ofuscante se o jogador acertar sem ficar travado no olhar
         rt.stareSec = Math.max(0, rt.stareSec - 0.35);
         break;
       }
@@ -440,13 +426,11 @@ export class EntityManager {
       }
 
       case 'memory_phantom': {
-        // The Rolling Giant: tiros pesados reduzem temporariamente o embalo das rodas!
         rt.stareSec = Math.max(0, rt.stareSec - 0.25);
         break;
       }
 
       case 'atrium_mimic': {
-        // Interromper o pulso de lobotomia durante o windup causa atordoamento e crítico!
         if (rt.actionPhase === 'windup') {
           rt.actionPhase = 'idle';
           rt.stunnedUntil = now + 1800;
@@ -490,7 +474,6 @@ export class EntityManager {
     return stunnedCount;
   }
 
-  /** Explosão solar / dano direto PvE em área + atordoamento breve (Sprite Girassol / Disquete Real) */
   damageAndStunInRadius(
     state: RaidState,
     x: number,
@@ -532,7 +515,6 @@ export class EntityManager {
     return { hit, killed };
   }
 
-  /** Onda de repulsão abissal PvE: empurra entidades para longe e força fuga em pânico (Sprite Escafandro) */
   repelInRadius(
     state: RaidState,
     map: BackroomsMap,
@@ -573,7 +555,6 @@ export class EntityManager {
     return count;
   }
 
-  /** Amnésia Sépia PvE: apaga memória/raiva das entidades próximas voltando-as à patrulha (Sprite Memória) */
   pacifyInRadius(state: RaidState, x: number, z: number, radius: number): number {
     let count = 0;
     state.entities.forEach((entity, id) => {
@@ -592,7 +573,6 @@ export class EntityManager {
     return count;
   }
 
-  /** Isca / Caos Festivo: atrai todas as entidades no raio para um ponto alvo (longe de você ou sobre um rival!) */
   lureToPoint(
     state: RaidState,
     originX: number,
@@ -675,7 +655,6 @@ export class EntityManager {
 
       rt.phaseTimer += dtSec;
 
-      // Encontrar jogador mais próximo e jogador visível com maior contato visual
       let nearestVisible: PlayerSchema | null = null;
       let nearestVisibleDist = Infinity;
       let nearestAny: PlayerSchema | null = null;
@@ -788,11 +767,7 @@ export class EntityManager {
         speed = spd;
       };
 
-      // ======================================================================
-      // 12 IDENTIDADES ÚNICAS — CADA MONSTRO MUDA COMO VOCÊ ANDA, OLHA E LUTA
-      // ======================================================================
       switch (kind) {
-        // 1. MANNEQUIN — "NÃO TIRE O OLHO" (Weeping Angel)
         case 'mannequin': {
           if (anyPlayerLookingAtMe) {
             entity.state = 'stalk';
@@ -810,7 +785,6 @@ export class EntityManager {
           break;
         }
 
-        // 2. くねくね (KUNEKUNE) — "NUNCA OLHE PARA ELE!" (Oposto do Manequim!)
         case 'kunekune': {
           const staredDirectly =
             lookingPlayer !== null && lookingDotMax > 0.76 && nearestVisibleDist <= 36;
@@ -851,7 +825,6 @@ export class EntityManager {
           break;
         }
 
-        // 3. BACTERIA — "CEGO: CAÇA APENAS PELO SOM!" (Andar devagar despista 100%!)
         case 'bacteria': {
           if (nearestAny && nearestAnyDist <= 3.2) {
             rt.targetX = nearestAny.x;
@@ -883,7 +856,6 @@ export class EntityManager {
           break;
         }
 
-        // 4. SMILER — "FOBIA DE LANTERNA" (Luz direta repele!)
         case 'smiler': {
           if (flashlightShiningPlayer) {
             entity.state = 'flee';
@@ -906,7 +878,6 @@ export class EntityManager {
           break;
         }
 
-        // 5. THE LOCUST — "EMBOSCADA & BOTE EM LINHA RETA"
         case 'the_locust': {
           if (rt.locustPhase === 'lunge') {
             entity.state = 'lunge';
@@ -965,7 +936,6 @@ export class EntityManager {
           break;
         }
 
-        // 6. THE BOILED ONE — "TRANSMISSÃO PSÍQUICA EM LINHA DE VISÃO"
         case 'boiled_one': {
           if (nearestVisible) {
             const broadcasting = nearestVisibleDist <= 14.0;
@@ -998,7 +968,6 @@ export class EntityManager {
           break;
         }
 
-        // 7. CAMHEAD — "SCANNER FURTIVO & ALARME DE CORREDOR"
         case 'camhead': {
           let spottedInCone: PlayerSchema | null = null;
           if (nearestVisible) {
@@ -1048,7 +1017,6 @@ export class EntityManager {
           break;
         }
 
-        // 8. WATCHER — "ESPIÃO DE ESQUINA COVARDE & MARCADOR"
         case 'watcher': {
           if (now < rt.fleeUntil && (nearestVisible || nearestAny)) {
             const threat = nearestVisible ?? nearestAny!;
@@ -1075,7 +1043,6 @@ export class EntityManager {
               if (hide) moveTowards(hide.x, hide.z, cfg.chaseSpeed * 0.95);
               else fleeFrom(nearestVisible.x, nearestVisible.z, cfg.chaseSpeed * 0.95, 0.45 * rt.flankSign);
             } else {
-              // Espreita em esquinas a 11–18m vigiando silenciosamente!
               entity.state = 'stalk';
               if (now >= rt.peekRetargetAt) {
                 rt.peekRetargetAt = now + 2600;
@@ -1095,7 +1062,6 @@ export class EntityManager {
           break;
         }
 
-        // 9. PARTYGOER — "IMPOSTOR PACIENTE & EMBOSCADA DE BANDO"
         case 'partygoer': {
           if (rt.actionPhase === 'windup') {
             entity.state = 'windup';
@@ -1124,10 +1090,8 @@ export class EntityManager {
                 moveTowards(nearestVisible.x, nearestVisible.z, cfg.chaseSpeed);
               }
             } else {
-              // Enquanto observado, anda casualmente tentando contornar para trás do ombro ou para se esconder numa esquina
               entity.state = 'stalk';
               if (lookDot > 0.85 && nearestVisibleDist > 9.0) {
-                // Para estranhamente e acena/observa quando você mira reto nele!
                 desiredYaw = Math.atan2(nearestVisible.x - entity.x, nearestVisible.z - entity.z);
               } else {
                 moveTowards(nearestVisible.x, nearestVisible.z, cfg.patrolSpeed * 0.95, 1.25 * rt.flankSign);
@@ -1143,7 +1107,6 @@ export class EntityManager {
           break;
         }
 
-        // 10. INVERTED CRAWLER — "GUERRILHEIRO DE ESQUINA" (Morde -> some atrás da parede!)
         case 'inverted_crawler': {
           if (now < rt.fleeUntil && (nearestVisible || nearestAny)) {
             const threat = nearestVisible ?? nearestAny!;
@@ -1174,7 +1137,6 @@ export class EntityManager {
           break;
         }
 
-        // 11. SHADOW CROWD — "INTERCEPTADORES PREDITIVOS"
         case 'shadow_crowd': {
           if (nearestVisible) {
             const sensory = getPlayerSensory(nearestVisible.id);
@@ -1198,7 +1160,6 @@ export class EntityManager {
           break;
         }
 
-        // 12. GLITCH PHANTOM — "TELEPORTE RITMADO VHS"
         case 'glitch_phantom': {
           if (nearestVisible) {
             if (now < rt.glitchBurstUntil) {
@@ -1282,7 +1243,6 @@ export class EntityManager {
         }
       }
 
-      // Ataque corpo a corpo (sempre exige linha de visão real!)
       if (
         canAttackTarget &&
         canAttackDist <= cfg.attackRange &&
@@ -1292,33 +1252,27 @@ export class EntityManager {
         rt.attackCooldownUntil = now + 1150;
         rt.attackAnimUntil = now + 540;
         onDamagePlayer(canAttackTarget, cfg.damage, kind);
-        // Inverted Crawler foge imediatamente após acertar uma mordida (hit-and-run!)
         if (kind === 'inverted_crawler') {
           rt.fleeUntil = now + 3400;
           rt.flankSign *= -1;
         }
-        // Watcher foge imediatamente após um bote oportunista!
         if (kind === 'watcher') {
           rt.fleeUntil = now + 3000;
         }
-        // The Rake recua brevemente após um ataque hit-and-run
         if (kind === 'the_rake') {
           rt.fleeUntil = now + 1800;
           rt.flankSign *= -1;
         }
-        // Locust encerra o bote após atingir o alvo
         if (kind === 'the_locust' && rt.locustPhase === 'lunge') {
           rt.locustPhase = 'ambush';
           rt.stunnedUntil = now + 950;
         }
       }
 
-      // Sobrepõe estado visual para 'attack' durante o golpe (exceto se atordoado ou submerso)
       if (now < rt.attackAnimUntil && entity.state !== 'stunned' && entity.state !== 'submerged') {
         entity.state = 'attack';
       }
 
-      // Aplicar deslocamento com colisão no grid (SCP-106 pode atravessar paredes!)
       if (speed > 0.01 && (moveDx !== 0 || moveDz !== 0)) {
         const len = Math.hypot(moveDx, moveDz) || 1;
         const nx = moveDx / len;

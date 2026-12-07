@@ -10,10 +10,8 @@ export interface WalkableCell {
 }
 
 interface WallSlot {
-  /** Posição encostada na face interna da parede (já recuada 0.04m para evitar Z-fighting) */
   x: number;
   z: number;
-  /** Rotação Y de modo que +Z local aponta para DENTRO da sala/corredor */
   rotY: number;
   gx: number;
   gz: number;
@@ -56,10 +54,6 @@ function isWall(map: BackroomsMap, gx: number, gz: number): boolean {
   return map.walls[gz * map.size + gx] === 1;
 }
 
-/**
- * Coleta pontos arquiteturais exatamente encostados em paredes reais,
- * com +Z apontando para o interior da célula navegável (ZERO blocos soltos no meio do chão!).
- */
 function collectWallSlots(map: BackroomsMap, cells: WalkableCell[]): WallSlot[] {
   const half = map.cellSize * 0.5;
   const slots: WallSlot[] = [];
@@ -81,7 +75,6 @@ function collectWallSlots(map: BackroomsMap, cells: WalkableCell[]): WallSlot[] 
   return slots;
 }
 
-/** Células de espaço aberto (sem parede adjacente em nenhum dos 4 lados) para tapetes/drenos/marcas limpas. */
 function collectOpenRoomCells(map: BackroomsMap, cells: WalkableCell[]): WalkableCell[] {
   const out: WalkableCell[] = [];
   for (let i = 0; i < cells.length; i++) {
@@ -98,7 +91,6 @@ function collectOpenRoomCells(map: BackroomsMap, cells: WalkableCell[]): Walkabl
   return out;
 }
 
-/** Finaliza um InstancedMesh garantindo culling exato e 1 único draw call. */
 function finalizeInst(group: THREE.Group, inst: THREE.InstancedMesh): void {
   inst.instanceMatrix.needsUpdate = true;
   if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
@@ -107,14 +99,6 @@ function finalizeInst(group: THREE.Group, inst: THREE.InstancedMesh): void {
   group.add(inst);
 }
 
-/**
- * Construtor arquitetural limpo e com propósito para todas as 17 zonas das Backrooms:
- * - ZERO decorações no teto (sem caixas fluorescentes, estrelas, lustres, faixas ou objetos flutuantes).
- * - ZERO blocos aleatórios espalhados no meio do chão.
- * - 100% elementos arquiteturais com propósito real: superfícies de piso (água, tapetes, faixas viárias,
- *   manchas úmidas) e detalhes/mobiliário encostados com precisão nas paredes (ZERO obstrução aleatória).
- * - 100% THREE.InstancedMesh + ZERO PointLight dinâmico!
- */
 export class ZoneDecorBuilder {
   private wheatTimeUniform = { value: 0 };
   private poolWaterMat: THREE.MeshBasicMaterial | null = null;
@@ -149,7 +133,6 @@ export class ZoneDecorBuilder {
     this.buildLevel150SunroomDecor(group, map, zoneCells[16], rng);
   }
 
-  /** Level 0 (The Lobby): Manchas úmidas orgânicas no carpete + pilastras verticais nas emendas das paredes */
   private buildLevel0LobbyDecor(
     group: THREE.Group,
     map: BackroomsMap,
@@ -160,7 +143,6 @@ export class ZoneDecorBuilder {
     if (cells.length === 0) return;
     const dummy = new THREE.Object3D();
 
-    // Manchas úmidas rente ao carpete (plano fino no piso, zero obstrução)
     const dampCells = cells.filter(() => rng() < 0.03);
     if (dampCells.length > 0) {
       const geo = new THREE.CircleGeometry(1.1, 10);
@@ -183,7 +165,6 @@ export class ZoneDecorBuilder {
       finalizeInst(group, inst);
     }
 
-    // Pilastras de acabamento vertical coladas na parede a cada 3 células (dá profundidade arquitetural real)
     const wallSlots = collectWallSlots(map, cells).filter((s) => (s.gx + s.gz) % 3 === 0);
     if (wallSlots.length > 0) {
       const geo = new THREE.BoxGeometry(0.18, wallH, 0.08);
@@ -204,7 +185,6 @@ export class ZoneDecorBuilder {
     }
   }
 
-  /** Level 1 (Zona Habitável): Tubulações industriais correndo rente às paredes de concreto + poças rasas */
   private buildLevel1WarehouseDecor(
     group: THREE.Group,
     map: BackroomsMap,
@@ -215,7 +195,6 @@ export class ZoneDecorBuilder {
     if (cells.length === 0) return;
     const dummy = new THREE.Object3D();
 
-    // Poças rasas escuras no piso de concreto
     const puddleCells = cells.filter(() => rng() < 0.032);
     if (puddleCells.length > 0) {
       const geo = new THREE.CircleGeometry(1.2, 10);
@@ -238,7 +217,6 @@ export class ZoneDecorBuilder {
       finalizeInst(group, inst);
     }
 
-    // Duto/cano industrial horizontal rente à parede + faixa de segurança industrial amarela/preta
     const wallSlots = collectWallSlots(map, cells);
     if (wallSlots.length > 0) {
       const pipeGeo = new THREE.CylinderGeometry(0.065, 0.065, cs, 6);
@@ -273,11 +251,6 @@ export class ZoneDecorBuilder {
     }
   }
 
-  /**
-   * Level 974 (A Casa do Kitty): Mobiliário infantil pastel encostado nas paredes
-   * (cômodas com gavetas coloridas, pelúcias sentadas, cubos de brinquedo empilhados e quadros pastel).
-   * ZERO tapetes planos z-fighting no chão!
-   */
   private buildLevel974KittyDecor(
     group: THREE.Group,
     map: BackroomsMap,
@@ -291,7 +264,6 @@ export class ZoneDecorBuilder {
     const wallSlots = collectWallSlots(map, cells);
     if (wallSlots.length === 0) return;
 
-    // 1. Cômodas infantis pastel encostadas nas paredes com pelúcia fofa no topo + cubos de brinquedo ao lado
     const dresserSlots = wallSlots.filter((s) => (s.gx + s.gz) % 3 === 0 && rng() < 0.48);
     if (dresserSlots.length > 0) {
       const bodyGeo = new THREE.BoxGeometry(1.16, 0.78, 0.46);
@@ -334,7 +306,6 @@ export class ZoneDecorBuilder {
         dummy.rotation.set(0, s.rotY, 0);
         dummy.scale.set(1, 1, 1);
 
-        // Corpo e tampo da cômoda (base exata em y = 0.0, sem overlap com o piso!)
         dummy.position.set(px, 0.39, pz);
         dummy.updateMatrix();
         bodyInst.setMatrixAt(i, dummy.matrix);
@@ -343,7 +314,6 @@ export class ZoneDecorBuilder {
         dummy.updateMatrix();
         topInst.setMatrixAt(i, dummy.matrix);
 
-        // 2 gavetas pastel em relevo na frente
         const drawerColorA = palette[i % palette.length];
         const drawerColorB = palette[(i + 2) % palette.length];
         dummy.position.set(px + nx * 0.24, 0.24, pz + nz * 0.24);
@@ -358,7 +328,6 @@ export class ZoneDecorBuilder {
         col.setHex(drawerColorB);
         drawerInst.setColorAt(i * 2 + 1, col);
 
-        // Pelúcia fofa sentada em cima da cômoda (y = 0.96..1.25)
         const plushX = px - tx * 0.26;
         const plushZ = pz - tz * 0.26;
         const plushHex = palette[(i + 1) % palette.length];
@@ -384,7 +353,6 @@ export class ZoneDecorBuilder {
           plushEarInst.setColorAt(i * 2 + e, col);
         }
 
-        // Dois cubos de brinquedo empilhados ao lado da cômoda (base em y = 0.0, zero z-fighting!)
         const bx = px + tx * 0.82;
         const bz = pz + tz * 0.82;
         dummy.rotation.set(0, s.rotY + 0.14, 0);
@@ -411,7 +379,6 @@ export class ZoneDecorBuilder {
       finalizeInst(group, blockInst);
     }
 
-    // 2. Quadros infantis pastel emoldurados na parede (deslocados da parede -> ZERO z-fighting!)
     const frameSlots = wallSlots.filter((s) => (s.gx + s.gz) % 3 === 1);
     if (frameSlots.length > 0) {
       const frameGeo = new THREE.BoxGeometry(0.92, 0.72, 0.045);
@@ -446,7 +413,6 @@ export class ZoneDecorBuilder {
       finalizeInst(group, canvasInst);
     }
 
-    // 3. Friso/boiserie branco pastel rente às paredes
     const trimGeo = new THREE.BoxGeometry(cs, 0.1, 0.05);
     const trimMat = applyPS1Material(
       new THREE.MeshLambertMaterial({ color: 0xfdf2f8, emissive: 0x3a2030, emissiveIntensity: 0.2 }),
@@ -464,7 +430,6 @@ export class ZoneDecorBuilder {
     finalizeInst(group, trimInst);
   }
 
-  /** Level 37 (Poolrooms): Lâmina de água cristalina + borda de azulejo rente às paredes (ZERO blocos no meio) */
   private buildPoolroomsDecor(
     group: THREE.Group,
     map: BackroomsMap,
@@ -492,7 +457,6 @@ export class ZoneDecorBuilder {
     });
     finalizeInst(group, waterInst);
 
-    // Borda baixa de cerâmica branca (coping de piscina) colada na base das paredes
     const wallSlots = collectWallSlots(map, cells);
     if (wallSlots.length > 0) {
       const geo = new THREE.BoxGeometry(cs, 0.3, 0.22);
@@ -513,11 +477,6 @@ export class ZoneDecorBuilder {
     }
   }
 
-  /**
-   * Level Fun (=)) (Partyroom): Mesas de aniversário encostadas nas paredes com toalha festiva,
-   * bolo com vela acesa, caixas de presente com laço e cachos de balões presos por barbante.
-   * ZERO tapetes planos z-fighting no chão!
-   */
   private buildLevelFunDecor(
     group: THREE.Group,
     map: BackroomsMap,
@@ -531,7 +490,6 @@ export class ZoneDecorBuilder {
     const wallSlots = collectWallSlots(map, cells);
     if (wallSlots.length === 0) return;
 
-    // 1. Mesas de festa com toalha colorida, bolo de aniversário + vela, presentes e balões amarrados!
     const tableSlots = wallSlots.filter((s) => (s.gx + s.gz) % 3 === 0 && rng() < 0.52);
     if (tableSlots.length > 0) {
       const clothGeo = new THREE.BoxGeometry(1.48, 0.72, 0.68);
@@ -584,19 +542,16 @@ export class ZoneDecorBuilder {
         dummy.rotation.set(0, s.rotY, 0);
         dummy.scale.set(1, 1, 1);
 
-        // Toalha da mesa tocando exatamente y = 0.0 (zero overlap/z-fighting com o piso!)
         dummy.position.set(px, 0.36, pz);
         dummy.updateMatrix();
         clothInst.setMatrixAt(i, dummy.matrix);
         col.setHex(partyPal[i % partyPal.length]);
         clothInst.setColorAt(i, col);
 
-        // Tampo superior da mesa (y = 0.75)
         dummy.position.set(px, 0.75, pz);
         dummy.updateMatrix();
         topInst.setMatrixAt(i, dummy.matrix);
 
-        // Bolo de aniversário + cobertura rosa + chama da vela em cima da mesa
         dummy.position.set(px, 0.86, pz);
         dummy.updateMatrix();
         cakeInst.setMatrixAt(i, dummy.matrix);
@@ -609,7 +564,6 @@ export class ZoneDecorBuilder {
         dummy.updateMatrix();
         flameInst.setMatrixAt(i, dummy.matrix);
 
-        // 2 caixas de presente apoiadas limpas no chão ao lado da mesa (base em y = 0.0!)
         const gx1 = px + tx * 0.96;
         const gz1 = pz + tz * 0.96;
         dummy.rotation.set(0, s.rotY + 0.22, 0);
@@ -627,7 +581,6 @@ export class ZoneDecorBuilder {
         col.setHex(partyPal[(i + 3) % partyPal.length]);
         giftInst.setColorAt(i * 2 + 1, col);
 
-        // 2 balões coloridos amarrados no canto da mesa (bem abaixo do teto de 4.68m!)
         for (let b = 0; b < 2; b++) {
           const side = b === 0 ? -0.68 : 0.68;
           const bx = px + tx * side + nx * (b === 0 ? 0.08 : -0.05);
@@ -659,7 +612,6 @@ export class ZoneDecorBuilder {
       finalizeInst(group, balloonInst);
     }
 
-    // 2. Faixa colorida festiva colada na altura média da parede (deslocada +0.04m -> ZERO z-fighting!)
     const stripeGeo = new THREE.BoxGeometry(cs, 0.16, 0.04);
     const stripeMat = applyPS1Material(
       new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x241418, emissiveIntensity: 0.22 }),
@@ -680,7 +632,6 @@ export class ZoneDecorBuilder {
     finalizeInst(group, stripeInst);
   }
 
-  /** Level ! (Run For Your Life): Faixa vermelha hospitalar no chão + sinalizadores de emergência na parede */
   private buildLevelRunDecor(
     group: THREE.Group,
     map: BackroomsMap,
@@ -690,7 +641,6 @@ export class ZoneDecorBuilder {
     if (cells.length === 0) return;
     const dummy = new THREE.Object3D();
 
-    // Faixa guia vermelha hospitalar pintada no centro do piso
     const laneGeo = new THREE.PlaneGeometry(0.42, cs * 0.72);
     laneGeo.rotateX(-Math.PI / 2);
     const laneMat = new THREE.MeshBasicMaterial({
@@ -710,7 +660,6 @@ export class ZoneDecorBuilder {
     });
     finalizeInst(group, laneInst);
 
-    // Barras de alarme vermelho pulsantes embutidas nas PAREDES laterais (ZERO no teto!)
     const wallSlots = collectWallSlots(map, cells).filter((s) => (s.gx + s.gz) % 2 === 0);
     if (wallSlots.length > 0) {
       const geo = new THREE.BoxGeometry(1.2, 0.14, 0.08);
@@ -729,7 +678,6 @@ export class ZoneDecorBuilder {
     }
   }
 
-  /** Level 94 (Motion): Campo de trigo animado ao vento + telhados arquiteturais sobre as casas brancas */
   private buildLevel94WheatField(
     group: THREE.Group,
     map: BackroomsMap,
@@ -739,7 +687,6 @@ export class ZoneDecorBuilder {
   ): void {
     if (cells.length === 0) return;
 
-    // 1. Tufos de trigo cruzados com vento no vertex shader (1 draw call!)
     const p1 = new THREE.PlaneGeometry(1.55, 1.42);
     p1.translate(0, 0.71, 0);
     const p2 = new THREE.PlaneGeometry(1.55, 1.42);
@@ -812,7 +759,6 @@ export class ZoneDecorBuilder {
     }
     finalizeInst(group, inst);
 
-    // 2. Telhados piramidais integrados sobre as casas brancas isoladas do Nível 94
     const houseRoofCells: Array<{ wx: number; wz: number }> = [];
     const size = map.size;
     for (let gz = 2; gz < size - 2; gz++) {
@@ -844,7 +790,6 @@ export class ZoneDecorBuilder {
     }
   }
 
-  /** Level 3999 (O Verdadeiro Fim): Gabinetes de fliperama detalhados alinhados RENTE ÀS PAREDES */
   private buildLevel3999ArcadeDecor(
     group: THREE.Group,
     map: BackroomsMap,
@@ -905,7 +850,6 @@ export class ZoneDecorBuilder {
     finalizeInst(group, marqInst);
   }
 
-  /** Level 188 (The Courtyard): Meio-fio de concreto rente às fachadas + grelhas de drenagem planas no pátio */
   private buildLevel188CourtyardDecor(
     group: THREE.Group,
     map: BackroomsMap,
@@ -915,7 +859,6 @@ export class ZoneDecorBuilder {
     if (cells.length === 0) return;
     const dummy = new THREE.Object3D();
 
-    // Meio-fio contínuo colado na base das fachadas do pátio
     const wallSlots = collectWallSlots(map, cells);
     if (wallSlots.length > 0) {
       const curbGeo = new THREE.BoxGeometry(cs, 0.18, 0.36);
@@ -935,7 +878,6 @@ export class ZoneDecorBuilder {
       finalizeInst(group, inst);
     }
 
-    // Grelhas quadradas de drenagem niveladas no centro das áreas abertas do pátio
     const drainCells = collectOpenRoomCells(map, cells).filter((c) => c.gx % 4 === 0 && c.gz % 4 === 0);
     if (drainCells.length > 0) {
       const geo = new THREE.PlaneGeometry(0.85, 0.85);
@@ -953,7 +895,6 @@ export class ZoneDecorBuilder {
     }
   }
 
-  /** Level 4 (Escritório Abandonado): Folhas A4 caídas no chão + quadros/canaletas rente às paredes */
   private buildLevel4OfficeDecor(
     group: THREE.Group,
     map: BackroomsMap,
@@ -964,7 +905,6 @@ export class ZoneDecorBuilder {
     if (cells.length === 0) return;
     const dummy = new THREE.Object3D();
 
-    // Folhas de papel A4 espalhadas de forma sutil e plana no carpete corporativo
     const paperCells = cells.filter(() => rng() < 0.09);
     if (paperCells.length > 0) {
       const geo = new THREE.PlaneGeometry(0.24, 0.32);
@@ -983,7 +923,6 @@ export class ZoneDecorBuilder {
       finalizeInst(group, inst);
     }
 
-    // Quadros brancos / murais de aviso montados rente às paredes do escritório
     const boardSlots = collectWallSlots(map, cells).filter((s) => (s.gx * 3 + s.gz) % 5 === 0);
     if (boardSlots.length > 0) {
       const frameGeo = new THREE.BoxGeometry(1.65, 0.96, 0.06);
@@ -1014,7 +953,6 @@ export class ZoneDecorBuilder {
     }
   }
 
-  /** Level 5 (Hotel do Terror): Passadeira bordô/dourada nos corredores + arandelas de latão nas paredes */
   private buildLevel5HotelDecor(
     group: THREE.Group,
     map: BackroomsMap,
@@ -1024,7 +962,6 @@ export class ZoneDecorBuilder {
     if (cells.length === 0) return;
     const dummy = new THREE.Object3D();
 
-    // Tapete passadeira bordô com borda dourada rente ao piso dos corredores
     const runnerGeo = new THREE.PlaneGeometry(1.5, cs);
     runnerGeo.rotateX(-Math.PI / 2);
     const runnerMat = applyPS1Material(
@@ -1041,7 +978,6 @@ export class ZoneDecorBuilder {
     });
     finalizeInst(group, runnerInst);
 
-    // Arandelas clássicas de latão âmbar fixadas nas paredes (ZERO lustres no teto!)
     const sconceSlots = collectWallSlots(map, cells).filter((s) => (s.gx + s.gz) % 2 === 0);
     if (sconceSlots.length > 0) {
       const plateGeo = new THREE.BoxGeometry(0.14, 0.34, 0.06);
@@ -1071,7 +1007,6 @@ export class ZoneDecorBuilder {
     }
   }
 
-  /** Level 11 (Cidade Infinita): Faixas viárias pintadas no asfalto + postes urbanos rente à calçada dos prédios */
   private buildLevel11CityDecor(
     group: THREE.Group,
     map: BackroomsMap,
@@ -1081,7 +1016,6 @@ export class ZoneDecorBuilder {
     if (cells.length === 0) return;
     const dummy = new THREE.Object3D();
 
-    // Faixa amarela viária pintada no asfalto das ruas abertas
     const roadCells = collectOpenRoomCells(map, cells).filter((c) => (c.gx + c.gz) % 2 === 0);
     if (roadCells.length > 0) {
       const dashGeo = new THREE.PlaneGeometry(0.22, cs * 0.56);
@@ -1098,7 +1032,6 @@ export class ZoneDecorBuilder {
       finalizeInst(group, dashInst);
     }
 
-    // Postes urbanos posicionados ESTRITAMENTE na borda da calçada rente aos prédios (nunca no meio da pista!)
     const lampSlots = collectWallSlots(map, cells).filter((s) => s.gx % 4 === 0 && s.gz % 4 === 0);
     if (lampSlots.length > 0) {
       const poleGeo = new THREE.CylinderGeometry(0.08, 0.11, 4.9, 6);
@@ -1137,7 +1070,6 @@ export class ZoneDecorBuilder {
     }
   }
 
-  /** Level 7 (Talassofobia): Lâmina de água abissal escura + linha de maré úmida na base das muralhas */
   private buildLevel7FloodedDecor(
     group: THREE.Group,
     map: BackroomsMap,
@@ -1165,7 +1097,6 @@ export class ZoneDecorBuilder {
     });
     finalizeInst(group, waterInst);
 
-    // Faixa escura de musgo/maré na base das muralhas de concreto (zero caixotes flutuando)
     const wallSlots = collectWallSlots(map, cells);
     if (wallSlots.length > 0) {
       const geo = new THREE.BoxGeometry(cs, 0.42, 0.06);
@@ -1186,7 +1117,6 @@ export class ZoneDecorBuilder {
     }
   }
 
-  /** The End ("O Fim"): Terminais de biblioteca CRT verdes alinhados RENTE ÀS ESTANTES (ZERO blocos soltos) */
   private buildTheEndLibraryDecor(
     group: THREE.Group,
     map: BackroomsMap,
@@ -1246,7 +1176,6 @@ export class ZoneDecorBuilder {
     finalizeInst(group, scrInst);
   }
 
-  /** Nível 9 (Os Subúrbios Noturnos): Faixas de asfalto molhado + postes de sódio na borda da calçada */
   private buildLevel9SuburbsDecor(
     group: THREE.Group,
     map: BackroomsMap,
@@ -1256,7 +1185,6 @@ export class ZoneDecorBuilder {
     if (cells.length === 0) return;
     const dummy = new THREE.Object3D();
 
-    // Faixa branca desgastada no centro do asfalto noturno
     const roadCells = collectOpenRoomCells(map, cells).filter((c) => (c.gx + c.gz) % 2 === 0);
     if (roadCells.length > 0) {
       const dashGeo = new THREE.PlaneGeometry(0.18, cs * 0.5);
@@ -1273,7 +1201,6 @@ export class ZoneDecorBuilder {
       finalizeInst(group, dashInst);
     }
 
-    // Postes de sódio âmbar na guia da calçada (rente às fachadas das casas — zero cercas soltas!)
     const lampSlots = collectWallSlots(map, cells).filter((s) => s.gx % 4 === 0 && s.gz % 4 === 0);
     if (lampSlots.length > 0) {
       const poleGeo = new THREE.CylinderGeometry(0.075, 0.1, 5.4, 6);
@@ -1312,7 +1239,6 @@ export class ZoneDecorBuilder {
     }
   }
 
-  /** Nível 33 (Shopping Infinito): Mosaicos planos no piso terrazzo + frisos neon retrô nas fachadas das lojas */
   private buildLevel33MallDecor(
     group: THREE.Group,
     map: BackroomsMap,
@@ -1322,7 +1248,6 @@ export class ZoneDecorBuilder {
     if (cells.length === 0) return;
     const dummy = new THREE.Object3D();
 
-    // Embutidos geométricos sépia/dourados planos no piso do átrio (zero floreiras/blocos bloqueando o caminho!)
     const inlayCells = collectOpenRoomCells(map, cells).filter((c) => c.gx % 3 === 0 && c.gz % 3 === 0);
     if (inlayCells.length > 0) {
       const geo = new THREE.RingGeometry(cs * 0.22, cs * 0.34, 4);
@@ -1341,7 +1266,6 @@ export class ZoneDecorBuilder {
       finalizeInst(group, inst);
     }
 
-    // Friso neon quente retrô anos 80 correndo rente às vitrines das paredes (ZERO no teto!)
     const wallSlots = collectWallSlots(map, cells);
     if (wallSlots.length > 0) {
       const geo = new THREE.BoxGeometry(cs, 0.09, 0.05);
@@ -1360,7 +1284,6 @@ export class ZoneDecorBuilder {
     }
   }
 
-  /** Nível 150 (A Estufa Solar): Girassóis plantados em canteiros RENTE ÀS PAREDES + pedras de jardim planas */
   private buildLevel150SunroomDecor(
     group: THREE.Group,
     map: BackroomsMap,
@@ -1370,7 +1293,6 @@ export class ZoneDecorBuilder {
     if (cells.length === 0) return;
     const dummy = new THREE.Object3D();
 
-    // Pedras claras planas de jardim formando trilhas nos corredores abertos
     const stoneCells = collectOpenRoomCells(map, cells).filter((c) => (c.gx + c.gz) % 2 === 0);
     if (stoneCells.length > 0) {
       const geo = new THREE.CircleGeometry(0.62, 7);
@@ -1389,7 +1311,6 @@ export class ZoneDecorBuilder {
       finalizeInst(group, inst);
     }
 
-    // Girassóis altos plantados EXCLUSIVAMENTE junto às paredes de vidro da estufa (emolduram sem bloquear!)
     const flowerSlots = collectWallSlots(map, cells).filter((s) => (s.gx + s.gz) % 2 === 0 && rng() < 0.68);
     if (flowerSlots.length > 0) {
       const stemGeo = new THREE.CylinderGeometry(0.045, 0.065, 2.0, 5);
@@ -1430,7 +1351,6 @@ export class ZoneDecorBuilder {
     }
   }
 
-  /** Atualiza animações ambientais leves a cada frame (ZERO alocações!) */
   update(timeSec: number): void {
     this.wheatTimeUniform.value = timeSec;
     if (this.poolWaterMat) {

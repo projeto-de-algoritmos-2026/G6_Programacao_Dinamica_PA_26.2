@@ -82,9 +82,7 @@ export const HudOverlay: React.FC<Props> = ({ onRequestLock, onOpenScanner, onTo
     <>
       <EncounterFxOverlay />
       <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-5 sm:p-6">
-      {/* TOPO ULTRA-LIMPO: Setor (esq) · Timer (centro) · $ Valor & Peso R.E.P.O. (dir) */}
       <div className="flex items-start justify-between gap-4">
-        {/* Setor discreto flutuante + radar de Sinais Liminais */}
         <div className="flex flex-col gap-2.5">
           <div className="hud-shadow">
             <div className="font-repo text-[10px] tracking-[0.22em] text-zinc-400">
@@ -97,7 +95,6 @@ export const HudOverlay: React.FC<Props> = ({ onRequestLock, onOpenScanner, onTo
           <SignalRadarWidget />
         </div>
 
-        {/* Relógio minimalista */}
         <div className="flex flex-col items-center gap-1.5 hud-shadow">
           <div
             className={`font-repo text-xl font-bold tracking-widest tabular-nums ${
@@ -119,7 +116,6 @@ export const HudOverlay: React.FC<Props> = ({ onRequestLock, onOpenScanner, onTo
           )}
         </div>
 
-        {/* Display R.E.P.O. limpo: só $valor + peso kg */}
         <button
           onClick={onOpenScanner}
           className="pointer-events-auto text-right hud-shadow hover:opacity-100 opacity-90 transition cursor-pointer"
@@ -146,7 +142,6 @@ export const HudOverlay: React.FC<Props> = ({ onRequestLock, onOpenScanner, onTo
         </button>
       </div>
 
-      {/* CENTRO: Mira limpa + Prompt minimalista */}
       <div className="flex flex-col items-center justify-center">
         {!pointerLocked && !scannerOpen && (
           <button
@@ -157,7 +152,6 @@ export const HudOverlay: React.FC<Props> = ({ onRequestLock, onOpenScanner, onTo
           </button>
         )}
 
-        {/* Mira dinâmica limpa por arma (anel na Shotgun, 4 hastes táticas nas demais!) */}
         <div className="relative flex items-center justify-center w-10 h-10">
           {weaponId === 'shotgun' ? (
             <div
@@ -193,7 +187,6 @@ export const HudOverlay: React.FC<Props> = ({ onRequestLock, onOpenScanner, onTo
           )}
         </div>
 
-        {/* Prompt de Extração limpo */}
         {nearbyExtraction && (
           <div className="mt-7 rounded-lg bg-black/75 border border-emerald-400/45 px-4 py-1.5 text-xs text-emerald-200 hud-shadow">
             {nearbyExtraction.status === 'idle'
@@ -202,7 +195,6 @@ export const HudOverlay: React.FC<Props> = ({ onRequestLock, onOpenScanner, onTo
           </div>
         )}
 
-        {/* Prompt de Loot minimalista estilo R.E.P.O. */}
         {!nearbyExtraction && nearbyLoot.length > 0 && (
           <div className="mt-7 flex items-center gap-2 rounded-lg bg-black/70 border border-white/12 px-3.5 py-1.5 text-xs">
             <span className="font-repo font-bold text-amber-300">
@@ -247,7 +239,6 @@ export const HudOverlay: React.FC<Props> = ({ onRequestLock, onOpenScanner, onTo
         )}
       </div>
 
-      {/* Notificações discretas (máx 2 linhas limpas) */}
       {visibleToasts.length > 0 && (
         <div className="fixed right-6 top-24 z-30 flex flex-col items-end gap-1.5 max-w-xs">
           {visibleToasts.map((t) => (
@@ -267,9 +258,7 @@ export const HudOverlay: React.FC<Props> = ({ onRequestLock, onOpenScanner, onTo
         </div>
       )}
 
-      {/* RODAPÉ MINIMALISTA R.E.P.O.: Vitais flutuantes (esq) · Slots limpos (centro) · Arma (dir) */}
       <div className="flex items-end justify-between gap-4">
-        {/* Bottom-Left: Vitais flutuantes sem caixa pesada */}
         <div className="w-44 space-y-1.5 hud-shadow">
           {shield > 0 && (
             <div className="h-1 w-full rounded-full bg-white/10 overflow-hidden">
@@ -303,7 +292,6 @@ export const HudOverlay: React.FC<Props> = ({ onRequestLock, onOpenScanner, onTo
           </div>
         </div>
 
-        {/* Bottom-Center: 4 slots compactos translúcidos estilo R.E.P.O. */}
         <div className="hidden sm:flex items-center gap-1.5">
           <div
             className={`relative overflow-hidden h-10 rounded-lg border px-2.5 flex items-center gap-1.5 text-[11px] bg-black/50 ${
@@ -371,7 +359,6 @@ export const HudOverlay: React.FC<Props> = ({ onRequestLock, onOpenScanner, onTo
           </button>
         </div>
 
-        {/* Bottom-Right: Arma + munição limpa flutuante */}
         <div className="text-right hud-shadow">
           <div className="flex items-baseline justify-end gap-2">
             <span

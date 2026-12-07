@@ -4,10 +4,8 @@ import { EntityManager } from '../ai/EntityManager.js';
 import { BackpackItemSchema, PlayerSchema, RaidState, WorldItemSchema } from '../schema/RaidState.js';
 import { RaidRoom } from '../rooms/RaidRoom.js';
 
-/** Centro do mapa: sempre dentro da zona segura da Tempestade. */
 export const MAP_CENTER = (GAME_CONSTANTS.GRID_SIZE * GAME_CONSTANTS.CELL_SIZE) / 2;
 
-/** Mapa aberto (sem paredes internas), só com a borda sólida. */
 export function makeOpenMap(): BackroomsMap {
   const size = GAME_CONSTANTS.GRID_SIZE;
   const walls = new Uint8Array(size * size);
@@ -46,10 +44,6 @@ export function makeClient(sessionId: string): FakeClient {
   return client;
 }
 
-/**
- * Cria uma RaidRoom sem o Colyseus por trás (sem rede e sem setSimulationInterval),
- * para testar as regras do jogo chamando os handlers diretamente.
- */
 export function makeRoom(map: BackroomsMap = makeOpenMap()) {
   const room = Object.create(RaidRoom.prototype) as any;
   room.state = new RaidState();
@@ -105,7 +99,6 @@ export function giveItem(
   return bp;
 }
 
-/** Roda N ticks do loop do servidor (20 Hz). */
 export function tick(room: any, count = 1) {
   for (let i = 0; i < count; i++) room.updateLoop(1000 / GAME_CONSTANTS.TICK_RATE_HZ);
 }

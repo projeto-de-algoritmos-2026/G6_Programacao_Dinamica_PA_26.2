@@ -143,10 +143,6 @@ export function createBackroomsTextures(): BackroomsTextures {
   };
 }
 
-/**
- * Converte uma imagem JPG com fundo preto em CanvasTexture RGBA com canal alpha real (luma-key).
- * Elimina 100% o "quadrado" do PNG/JPG sob neblina e iluminação clara (NormalBlending + alphaTest)!
- */
 function loadBlackKeyAlphaTexture(
   url: string,
   opts: {
@@ -201,7 +197,6 @@ function loadBlackKeyAlphaTexture(
         const b = d[i + 2];
         const maxC = Math.max(r, g, b);
 
-        // Chaveamento suave do preto -> transparente + corte radial nas bordas de cada tile
         let alpha = 0;
         if (maxC > opts.blackCutoff) {
           alpha = Math.min(1, (maxC - opts.blackCutoff) / span);
@@ -218,7 +213,6 @@ function loadBlackKeyAlphaTexture(
           d[i + 2] = 0;
           d[i + 3] = 0;
         } else {
-          // Despré-multiplica levemente para evitar halo cinza nas bordas
           const boost = Math.min(1.35, 1 / Math.max(0.55, alpha));
           d[i] = Math.min(255, Math.round(r * boost));
           d[i + 1] = Math.min(255, Math.round(g * boost));

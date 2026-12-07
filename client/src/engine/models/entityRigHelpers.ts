@@ -44,7 +44,7 @@ export interface GLBEntityOpts {
   rigParams?: UncannyRigParams;
   boneDriver?: SkeletalDriverKind;
   deathStyle?: MonsterDeathStyle;
-  twitchRate?: number; // 0 = nenhum, 1 = normal, 2 = frequente
+  twitchRate?: number;
   yOffset?: number;
   pitchOffset?: number;
   yawOffset?: number;
@@ -58,15 +58,10 @@ const tmpBox = new THREE.Box3();
 const tmpSize = new THREE.Vector3();
 const tmpCenter = new THREE.Vector3();
 
-/** Retorna true para qualquer estado ofensivo / alerta que deva acionar perseguição visual. */
 export function isAggressiveEntityState(state: string): boolean {
   return state === 'chase' || state === 'lunge' || state === 'attack' || state === 'windup';
 }
 
-/**
- * Verifica se um AnimationClip realmente contém movimento nos seus keyframes
- * (rejeita poses estáticas como `ref`, `static pose` ou `idle standing` congelados!).
- */
 export function clipHasMotion(clip: THREE.AnimationClip): boolean {
   if (clip.duration <= 0.05 || clip.tracks.length === 0) return false;
   let movingTracks = 0;
@@ -94,10 +89,6 @@ export function clipHasMotion(clip: THREE.AnimationClip): boolean {
   return false;
 }
 
-/**
- * Transição blindada entre ações de AnimationMixer: cancela fades pendentes,
- * garante peso = 1 e evita travar em bind-pose / A-pose ou reiniciar em micro-oscilações!
- */
 export function crossfadeAction(
   prev: THREE.AnimationAction | null,
   next: THREE.AnimationAction | null,
@@ -128,7 +119,6 @@ export function crossfadeAction(
   return next;
 }
 
-/** Watchdog por frame: se a ação ativa desativar ou zerar peso por qualquer razão, reativa imediatamente! */
 export function ensureActionAlive(action: THREE.AnimationAction | null, timeScale = 1.0): void {
   if (!action) return;
   if (!action.enabled || (!action.isRunning() && action.getEffectiveWeight() < 0.02)) {
@@ -150,11 +140,6 @@ const _rmRef0 = new THREE.Vector3();
 const ROOT_BONE_NAME_RX =
   /^(?:_?rootjoint|armature|metarig(?:\.\d+)?|root(?:_\d+)?|hips(?:ctrl)?(?:_\d+)?|pelvis(?:_\d+)?|valvebiped\.?bip01_pelvis(?:_\d+)?|valvebiped\.?bip01_spine_01|mixamorig:?hips(?:_\d+)?|spine_01|spine\.?004_01|bone_98|bone_05)$/i;
 
-/**
- * Remove deriva horizontal (root-motion XZ) e saltos absurdos de altura (ex.: fly +238u,
- * reveal +257u, crawl +37u) das animações de GLB, mantendo os monstros 100% ancorados na
- * própria hitbox e alinhando a origem entre clipes (idle/walk/run/attack sem teleporte!).
- */
 export function sanitizeSkeletonClips(
   model: THREE.Object3D,
   pivot: THREE.Object3D,
@@ -168,7 +153,6 @@ export function sanitizeSkeletonClips(
   pivot.updateMatrixWorld(true);
   pivot.getWorldQuaternion(_rmPivotInv).invert();
 
-  // Mede a altura bruta do modelo para escalar limites verticais de forma proporcional
   tmpBox.makeEmpty();
   model.traverse((obj) => {
     if (!obj.visible || !(obj as THREE.Mesh).isMesh) return;
@@ -176,7 +160,6 @@ export function sanitizeSkeletonClips(
   });
   const rawHeight = tmpBox.isEmpty() ? 2.0 : Math.max(0.2, tmpBox.max.y - tmpBox.min.y);
 
-  // Coleta ossos raiz reais da hierarquia (e seus filhos imediatos de pelve/quadril)
   const rootNodeNames = new Set<string>();
   model.traverse((obj) => {
     if (!obj.name) return;
@@ -194,7 +177,6 @@ export function sanitizeSkeletonClips(
     }
   });
 
-  // Captura frame-0 de referência (do idle/walk) por faixa de posição raiz para alinhar todos os clipes
   const refAnchorByTrack = new Map<string, [number, number, number]>();
   const anchorSource = refClip ?? rawClips[0];
   if (anchorSource) {
@@ -220,7 +202,6 @@ export function sanitizeSkeletonClips(
       const nodeName = dotIdx >= 0 ? tr.name.slice(0, dotIdx) : tr.name;
       const prop = dotIdx >= 0 ? tr.name.slice(dotIdx + 1) : '';
 
-      // Remove trilhas soltas de câmera exportadas do Blender/Source (ex.: camera_0105)
       if (/^camera(?:_\d+)?$/i.test(nodeName)) continue;
 
       if (prop !== 'position' || !rootNodeNames.has(nodeName)) {
@@ -234,7 +215,6 @@ export function sanitizeSkeletonClips(
         continue;
       }
 
-      // Converte deslocamentos locais do osso raiz para o espaço do pivot (+Y = cima real!)
       if (targetObj.parent) {
         targetObj.parent.getWorldQuaternion(_rmParentQuat);
         _rmParentQuat.premultiply(_rmPivotInv);
@@ -268,7 +248,6 @@ export function sanitizeSkeletonClips(
           _rmDelta.z = THREE.MathUtils.clamp(_rmDelta.z, -localMaxDieXZ, localMaxDieXZ);
           _rmDelta.y = THREE.MathUtils.clamp(_rmDelta.y, -rawHeight * invScale, localMaxUp);
         } else {
-          // Zera deriva horizontal XZ (mantém 100% no lugar) e limita saltos verticais extremos!
           _rmDelta.x = 0;
           _rmDelta.z = 0;
           _rmDelta.y = THREE.MathUtils.clamp(_rmDelta.y, -localMaxDown, localMaxUp);
@@ -307,14 +286,6 @@ function findNodeFlexible(root: THREE.Object3D, name: string): THREE.Object3D | 
   );
 }
 
-/**
- * Instancia um modelo 3D real (.glb) previamente carregado via `/models/manifest.json`,
- * aplicando estilo PS1, shader de de-A-pose & deformação GPU uncanny (em modelos estáticos),
- * drivers procedurais em espaço do modelo (nos esqueletos sem clipes ou híbridos),
- * multi-clipes de AnimationMixer (idle/stalk/walk/run/lunge/attack/special/die) com
- * normalização pós-animação (ZERO monstros gigantes/flutuando!), espasmos aditivos seguros
- * (ZERO giro infinito!) e 6 mortes únicas — 0 alocações/frame!
- */
 export function createGLBEntityRig(modelKey: string, opts: GLBEntityOpts): EntityRig | null {
   const gltf = gltfCache.get(modelKey);
   if (!gltf) return null;
@@ -348,7 +319,6 @@ export function createGLBEntityRig(modelKey: string, opts: GLBEntityOpts): Entit
     emissiveIntensity: opts.emissiveIntensity ?? 0.16,
   });
 
-  // Reparenta malhas soltas (ex.: FBHead do Hound presa ao osso Head_027!) ANTES do AnimationMixer!
   if (opts.attachNodes && opts.attachNodes.length > 0) {
     model.updateMatrixWorld(true);
     for (const pair of opts.attachNodes) {
@@ -360,14 +330,12 @@ export function createGLBEntityRig(modelKey: string, opts: GLBEntityOpts): Entit
     }
   }
 
-  // Aplica orientação frontal/vertical em ordem 'YXZ' (Ry(yaw) * Rx(pitch)) antes do Box3 e shaders!
   if (opts.pitchOffset || opts.yawOffset) {
     model.rotation.order = 'YXZ';
     if (opts.pitchOffset) model.rotation.x += opts.pitchOffset;
     if (opts.yawOffset) model.rotation.y += opts.yawOffset;
   }
 
-  // Salva quaternions do bind-pose ANTES de qualquer mixer.update() (vital para drivers híbridos como Skin-Stealer!)
   const rawBindPose: Array<{ obj: THREE.Object3D; quat: THREE.Quaternion }> = [];
   if (hasSkinnedMesh) {
     model.traverse((obj) => {
@@ -377,7 +345,6 @@ export function createGLBEntityRig(modelKey: string, opts: GLBEntityOpts): Entit
     });
   }
 
-  // 1. Configura AnimationMixer ANTES de medir Box3 para evitar escala errada em bind-poses deitados/T-pose!
   const allNonEmptyClips = gltf.animations.filter((c) => c.duration > 0.05 && c.tracks.length > 0);
   const movingClips = allNonEmptyClips.filter(clipHasMotion);
   const validClips = movingClips.length > 0 ? movingClips : allNonEmptyClips;
@@ -472,7 +439,6 @@ export function createGLBEntityRig(modelKey: string, opts: GLBEntityOpts): Entit
 
     const dieClip = pickClips('die', [/3199_die|(?:^|[\s_|-])(die|fall)(?:$|[\s_|-])/i])[0];
 
-    // Sanitiza root-motion de todos os clipes (ZERO teleporte, deriva horizontal ou voo de 200m!)
     pivot.add(model);
     updateAllSkeletons(pivot);
     const usedClips = Array.from(
@@ -523,13 +489,11 @@ export function createGLBEntityRig(modelKey: string, opts: GLBEntityOpts): Entit
 
     activeAction = idlePool[0] ?? walkAction ?? runAction;
     activeAction?.reset().setEffectiveWeight(1).play();
-    // Avalia 1 frame da animação real antes de medir a caixa delimitadora!
     mixer.update(0.05);
   } else {
     pivot.add(model);
   }
 
-  // 2. Normaliza escala e encosta os pés no piso (y = 0) usando a pose já avaliada!
   updateAllSkeletons(pivot);
 
   let entityRadius = opts.height * 0.4;
@@ -559,7 +523,6 @@ export function createGLBEntityRig(modelKey: string, opts: GLBEntityOpts): Entit
 
   updateAllSkeletons(pivot);
 
-  // 3. Anexa shader de de-A-pose & deformação GPU uncanny a modelos estáticos (sem SkinnedMesh)
   const shaderMode = opts.shaderMode ?? 'none';
   const uncannyUniforms =
     !hasSkinnedMesh && shaderMode !== 'none'
@@ -569,8 +532,6 @@ export function createGLBEntityRig(modelKey: string, opts: GLBEntityOpts): Entit
     attachUncannyShaderToModel(model, pivot, uncannyUniforms);
   }
 
-  // 4. Cria driver procedural de ossos SOMENTE quando explicitamente necessário!
-  //    GLBs que já têm AnimationMixer real rodam limpos (sem 'additive_twitch' entortando cabeça/coluna!).
   const resolvedDriverKind: SkeletalDriverKind = opts.boneDriver ?? 'none';
   const needsTrueBindPose =
     resolvedDriverKind === 'skin_stealer' ||
@@ -598,7 +559,6 @@ export function createGLBEntityRig(modelKey: string, opts: GLBEntityOpts): Entit
   const twitchRate = opts.twitchRate ?? 1.0;
   const seed = Math.random() * 47.0;
 
-  // Pose inicial imediata no frame 0 (ZERO entidades nascendo em T-pose ou A-pose!)
   if (boneDriver) {
     boneDriver.afterMixer({
       dtSec: 0.016,
@@ -661,7 +621,6 @@ export function createGLBEntityRig(modelKey: string, opts: GLBEntityOpts): Entit
       const t = rawT + seed;
       const clampedDt = Math.min(0.08, Math.max(0.001, Number.isFinite(dtSec) ? dtSec : 0.016));
 
-      // Troca variante de ataque / taunt / idle a cada nova entrada no estado (ou fim de ciclo)
       if (state !== lastState) {
         if (isAttack && attackPool.length > 1) {
           attackVariantIdx = (attackVariantIdx + 1) % attackPool.length;
@@ -679,7 +638,6 @@ export function createGLBEntityRig(modelKey: string, opts: GLBEntityOpts): Entit
         }
       }
 
-      // Gerador de espasmos uncanny imprevisíveis (rajadas de 140–240ms estilo Silent Hill / Jacob's Ladder)
       if (twitchRate > 0) {
         twitchTimer -= clampedDt * (aggressive ? 1.55 : isStalk ? 0.95 : 0.72) * twitchRate;
         if (twitchTimer <= 0) {
@@ -695,7 +653,6 @@ export function createGLBEntityRig(modelKey: string, opts: GLBEntityOpts): Entit
         twitchActive + (isWindup ? 0.6 : 0) + (isStunned ? 0.85 : 0),
       );
 
-      // Suavização contínua de todos os 8 estados (sem alocações!)
       submergeBlend = THREE.MathUtils.lerp(submergeBlend, isSubmerged ? 1 : 0, Math.min(1, clampedDt * 5.0));
       stalkBlend = THREE.MathUtils.lerp(stalkBlend, isStalk ? 1 : 0, Math.min(1, clampedDt * 6.0));
       windupBlend = THREE.MathUtils.lerp(windupBlend, isWindup ? 1 : 0, Math.min(1, clampedDt * 7.5));
@@ -709,11 +666,9 @@ export function createGLBEntityRig(modelKey: string, opts: GLBEntityOpts): Entit
       walkPhase +=
         clampedDt * (effSpeed * (mode === 'giant' ? 0.85 : mode === 'crawler' ? 1.9 : 1.35));
 
-      // Histerese limpa para caminhada (impede flicker idle <-> walk em micro-oscilações de rede!)
       if (speed > 0.42) isWalkingHyst = true;
       else if (speed < 0.18) isWalkingHyst = false;
 
-      // 1. Atualiza AnimationMixer blindado com pools de variantes + watchdog anti-A-pose!
       const mixerAllowed = boneDriver?.shouldUpdateMixer ? boneDriver.shouldUpdateMixer(state) : true;
       if (mixer && mixerAllowed) {
         boneDriver?.beforeMixer?.(state);
@@ -777,7 +732,6 @@ export function createGLBEntityRig(modelKey: string, opts: GLBEntityOpts): Entit
         mixer.update(clampedDt * clipSpeed);
       }
 
-      // 2. Executa driver procedural de ossos em espaço do modelo (ou overlay aditivo específico!)
       if (boneDriver) {
         boneDriver.afterMixer({
           dtSec: clampedDt,
@@ -791,7 +745,6 @@ export function createGLBEntityRig(modelKey: string, opts: GLBEntityOpts): Entit
         });
       }
 
-      // 3. Atualiza uniforms do shader GPU uncanny (para todos os modelos estáticos!)
       if (uncannyUniforms) {
         uncannyUniforms.uUncannyTime.value = t;
         uncannyUniforms.uUncannyMove.value = THREE.MathUtils.clamp(effSpeed / 6.5, 0, 1);
@@ -805,9 +758,6 @@ export function createGLBEntityRig(modelKey: string, opts: GLBEntityOpts): Entit
         uncannyUniforms.uUncannyStun.value = stunBlend;
       }
 
-      // 4. Coreografia corporal do pivot:
-      //    - Em GLBs com animação esquelética real (`hasRealSkeletalAnim`), mantém os pés plantados no chão
-      //      sem balanço artificial exagerado (apenas submersão, flutuação real, leve recuo de windup e stun!).
       const submergeDrop = -submergeBlend * opts.height * 0.54;
       const windupShakeX = windupBlend * Math.sin(t * 36) * (hasRealSkeletalAnim ? 0.018 : 0.045);
       const lungePitch = isLunge ? 0.14 : isAttack ? 0.12 : 0;
@@ -834,7 +784,6 @@ export function createGLBEntityRig(modelKey: string, opts: GLBEntityOpts): Entit
           pivot.position.set(windupShakeX, yBase + submergeDrop + Math.sin(t * 2.2) * 0.05, 0);
           pivot.rotation.set(lungePitch * 0.4 - windupBlend * 0.08, 0, 0);
         } else {
-          // Mantém o esqueleto animado 100% firme no piso — deixa o AnimationMixer / BoneDriver brilhar!
           pivot.position.set(windupShakeX, yBase + submergeDrop, 0);
           pivot.rotation.set(
             (isLunge ? 0.09 : 0) - windupBlend * 0.06,
@@ -980,7 +929,6 @@ export function createGLBEntityRig(modelKey: string, opts: GLBEntityOpts): Entit
         }
       }
 
-      // Se o GLB já possui clipe de morte real (`dieAction`), só aplica o encolhimento final suave
       if (dieAction) {
         if (p > 0.68) {
           const s = Math.max(0.04, 1 - (p - 0.68) / 0.32);
@@ -1142,7 +1090,6 @@ export interface BipedRigSpec {
   bloodOnDeath?: boolean;
 }
 
-/** Constrói um rig humanoide articulado PS1 reutilizável com variações de proporção e animação. */
 export function buildArticulatedBipedRig(
   spec: BipedRigSpec,
   decorate?: (parts: {

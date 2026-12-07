@@ -65,12 +65,12 @@ describe('BotBrain', () => {
 
     runTicks(bot, 1);
     expect(brain.getMode('bot')).toBe('fight');
-    expect(shots).toHaveLength(0); // ainda reagindo
+    expect(shots).toHaveLength(0);
 
     runTicks(bot, Math.ceil((BOT_TUNING.REACTION_MS / 1000) * GAME_CONSTANTS.TICK_RATE_HZ) + 2);
     expect(shots.length).toBeGreaterThan(0);
     const { dx, dz } = shots[0];
-    expect(dx).toBeGreaterThan(0.95); // mirando para +x
+    expect(dx).toBeGreaterThan(0.95);
     expect(Math.abs(dz)).toBeLessThan(0.3);
   });
 
@@ -140,7 +140,7 @@ describe('BotBrain', () => {
     const w = new WorldItemSchema();
     w.id = 'cubo';
     w.kind = 'loot';
-    w.catalogId = 'liminal_cube'; // pesa 8
+    w.catalogId = 'liminal_cube';
     w.x = CENTER + 4;
     w.z = CENTER;
     state.worldItems.set(w.id, w);
@@ -160,7 +160,6 @@ describe('BotBrain', () => {
       expect(isWallAtWorld(map, bot.x, bot.z)).toBe(false);
       visited.add(`${Math.floor(bot.x / CS)},${Math.floor(bot.z / CS)}`);
     }
-    // e realmente se move pelo mapa (não fica preso)
     expect(visited.size).toBeGreaterThan(15);
   });
 });

@@ -18,7 +18,6 @@ const SIGNAL_NAMES = [
   'Interferência',
 ];
 
-/** Itens que cada zona pode render como recompensa (temáticos de cada nível). */
 export const SIGNAL_REWARD_POOL: Record<BackroomsZone, string[]> = {
   0: ['almond_water', 'office_keycard', 'vhs_tape', 'sprite_lobby'],
   1: ['rusty_toolbox', 'vhs_tape', 'fluorescent_bulb', 'sprite_warehouse'],
@@ -39,22 +38,13 @@ export const SIGNAL_REWARD_POOL: Record<BackroomsZone, string[]> = {
   16: ['gilded_sundial', 'almond_water', 'sprite_sunroom'],
 };
 
-/**
- * Gera, de forma determinística a partir da seed, os Sinais Liminais da raid:
- * janelas de tempo [start, end) em pontos do mapa. Como o jogador só consegue
- * sintonizar um sinal por vez, escolher quais perseguir é exatamente o
- * problema de Weighted Interval Scheduling.
- */
 export function generateSignalEvents(
   map: BackroomsMap,
   count: number = GAME_CONSTANTS.SIGNAL_COUNT,
   raidDurationSec: number = GAME_CONSTANTS.RAID_DURATION_SEC,
 ): SignalEventDTO[] {
-  // Fluxo de números aleatórios próprio, para não alterar o mapa já gerado.
   const rng = mulberry32((map.seed ^ 0x51a7e) >>> 0);
 
-  // Sinais só na região central: com o mapa inteiro, dois sinais seguidos da
-  // rota ótima podiam ficar longe demais para chegar a tempo.
   const center = (map.size * map.cellSize) / 2;
   const maxDist = center * GAME_CONSTANTS.SIGNAL_AREA_RATIO;
   const openCells: Array<{ gx: number; gz: number; zone: BackroomsZone }> = [];
@@ -74,7 +64,7 @@ export function generateSignalEvents(
   const maxEnd = raidDurationSec - 10;
 
   for (let i = 0; i < count; i++) {
-    const duration = 25 + Math.floor(rng() * 36); // 25..60 s
+    const duration = 25 + Math.floor(rng() * 36);
     const start = minStart + Math.floor(rng() * Math.max(1, maxEnd - duration - minStart));
     const end = start + duration;
 
@@ -82,7 +72,7 @@ export function generateSignalEvents(
     const pos = gridToWorld(cell.gx, cell.gz, map.cellSize);
 
     const pool = SIGNAL_REWARD_POOL[cell.zone];
-    const rewardCount = 1 + Math.floor(rng() * 3); // 1..3 itens
+    const rewardCount = 1 + Math.floor(rng() * 3);
     const rewardCatalogIds = Array.from(
       { length: rewardCount },
       () => pool[Math.floor(rng() * pool.length)],
@@ -109,11 +99,6 @@ export interface SignalWithStatus extends SignalEventDTO {
   status: 'scheduled' | 'active' | 'done';
 }
 
-/**
- * Rota ótima a partir de agora: só entram sinais que ainda podem ser
- * capturados. Se o jogador já está sintonizado em X, a rota começa por X e
- * só considera sinais que abrem depois de X terminar.
- */
 export function planRemainingSignalRoute(
   events: readonly SignalWithStatus[],
   elapsedSec: number,

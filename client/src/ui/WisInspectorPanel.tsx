@@ -7,20 +7,13 @@ interface Props {
   title: string;
   subtitle?: string;
   result: WisResult<SignalEventDTO>;
-  /** Linha vertical do "agora" na timeline (segundos de raid). */
   nowSec?: number;
-  /** Sinais efetivamente capturados (relatório pós-raid). */
   capturedIds?: string[];
   onClose: () => void;
 }
 
 const RAID = GAME_CONSTANTS.RAID_DURATION_SEC;
 
-/**
- * Inspector didático do Weighted Interval Scheduling: timeline dos intervalos
- * ordenados por término, tabela p(j)/M[j] com as duas opções da recorrência e
- * o caminho de reconstrução.
- */
 export const WisInspectorPanel: React.FC<Props> = ({
   title,
   subtitle,
@@ -36,7 +29,7 @@ export const WisInspectorPanel: React.FC<Props> = ({
   const [hoverJ, setHoverJ] = useState<number | null>(null);
 
   const rowH = 22;
-  const labelW = 0; // rótulos ficam dentro das barras
+  const labelW = 0;
   const chartH = Math.max(1, n) * rowH + 24;
   const x = (sec: number) => labelW + (sec / RAID) * 1000;
 
@@ -110,7 +103,6 @@ export const WisInspectorPanel: React.FC<Props> = ({
             </p>
           ) : (
             <>
-              {/* Timeline (Gantt) dos intervalos na ordem da recorrência */}
               <div className="border border-zinc-800 bg-black/40 p-2">
                 <svg viewBox={`0 0 1000 ${chartH}`} className="w-full" style={{ height: chartH }}>
                   {[0, 60, 120, 180, 240, 300, 360].map((t) => (
@@ -169,7 +161,6 @@ export const WisInspectorPanel: React.FC<Props> = ({
                 </p>
               </div>
 
-              {/* Tabela da PD */}
               <div className="overflow-x-auto border border-zinc-800">
                 <table className="w-full border-collapse text-[11px]">
                   <thead>
@@ -245,7 +236,6 @@ export const WisInspectorPanel: React.FC<Props> = ({
                 </table>
               </div>
 
-              {/* Reconstrução */}
               <div className="border border-violet-500/40 bg-violet-950/10 p-3 text-xs">
                 <div className="mb-2 font-bold text-violet-300">RECONSTRUÇÃO (de j = n até 0)</div>
                 <ol className="space-y-1 font-mono text-[11px]">

@@ -76,12 +76,10 @@ export class GameEngine {
   private fpRecoilKick = 0;
   private closestAggressiveDist = Infinity;
   private closestAnyEntityDist = Infinity;
-  // Lanterna tática forte saindo direto da arma/protagonista + luz de rebote curta (essencial no breu!)
   private flashlight = new THREE.SpotLight(0xfff6dc, 56, 54, Math.PI / 3.8, 0.44, 1.08);
   private flashlightTarget = new THREE.Object3D();
   private flashlightBounce = new THREE.PointLight(0xfff4d4, 3.6, 10, 1.35);
   private flickerLight = new THREE.PointLight(0xfff2be, 1.4, 14, 1.9);
-  // Luz dinâmica reutilizável ÚNICA para entidade/rádio mais próximo (elimina recompilação de shaders!)
   private accentLight = new THREE.PointLight(0xffb454, 0, 10, 1.6);
   private hemiLight = new THREE.HemisphereLight(0xd9c88b, 0x1e1a0d, 0.52);
   private dirLight = new THREE.DirectionalLight(0xfff2d0, 0.28);
@@ -107,7 +105,6 @@ export class GameEngine {
   private tmpSkyCol = new THREE.Color();
   private tmpGroundCol = new THREE.Color();
   private signalBeacons = new Map<string, SignalBeacon>();
-  /** Reutilizado a cada frame em syncSignalBeacons (sem alocação no loop). */
   private signalSeen = new Set<string>();
 
   private rafId = 0;
@@ -181,7 +178,6 @@ export class GameEngine {
     this.deaths = new EntityDeathController(this.scene, this.fx);
     this.psychHorror = new PsychologicalHorrorDirector();
 
-    // Iluminação natural liminal equilibrada (adaptada dinamicamente por zona!)
     this.dirLight.position.set(18, 34, 14);
     this.fillLight.position.set(-16, 20, -18);
     this.scene.add(this.hemiLight, this.dirLight, this.fillLight);
@@ -245,7 +241,6 @@ export class GameEngine {
     this.audio.unlock();
 
     try {
-      // Pré-carrega todos os modelos 3D reais (.glb) antes de spawnar jogadores e monstros
       await preloadAllModels();
       const room = await RaidConnection.join({
         nickname,
@@ -375,10 +370,8 @@ export class GameEngine {
     }
   }
 
-  /** Servidor caiu ou reiniciou no meio da raid: volta ao lobby com aviso, em vez de congelar a tela. */
   private handleConnectionLost(): void {
     const store = useGameStore.getState();
-    // Depois do relatório da raid o servidor encerra a sala: isso não é queda.
     if (this.disposed || store.screen !== 'playing') return;
     this.controller.exitPointerLock();
     this.audio.setAtmosphere('lobby', 0, false);
@@ -398,7 +391,6 @@ export class GameEngine {
     this.builder = new BackroomsBuilder();
     this.builder.build(this.map);
     this.scene.add(this.builder.group);
-    // Pré-compila os shaders da cena 1 vez ao carregar para evitar travamentos em combate
     this.ps1.renderer.compile(this.scene, this.camera);
   }
 
@@ -657,7 +649,6 @@ export class GameEngine {
             });
           }
 
-          // Sincroniza carregador e munição reserva autoritativa do servidor + recarga sob pressão
           const equippedId = (me.weaponId as WeaponId) || 'pistol';
           const wDef = WEAPONS[equippedId];
           const wKey = `${equippedId}:${me.weaponRarity || 'common'}`;
@@ -683,7 +674,6 @@ export class GameEngine {
           }
           this.crosshairBloom = Math.max(0, this.crosshairBloom - dtSec * 3.8);
 
-          // Atualiza câmera e zona ANTES do disparo para que mira e ponta do cano estejam 100% sincronizados!
           const zone = this.getZoneAtWorld(this.controller.x, this.controller.z);
           const zoneArch = ZONE_ARCHITECTURE[zone];
           const maxCamY = zoneArch.openSky ? 7.5 : zoneArch.wallHeight - 0.36;
@@ -717,7 +707,6 @@ export class GameEngine {
               this.crosshairBloom = Math.min(1, this.crosshairBloom + (wDef.id === 'shotgun' ? 0.9 : 0.42));
               this.camera.getWorldDirection(this.tmpVecA);
 
-              // Sincroniza posição/rotação/mira do protagonista ANTES de ler a ponta exata do cano
               this.fpRecoilKick = Math.min(1, this.fpRecoilKick + (wDef.id === 'shotgun' ? 0.95 : 0.45));
               const myEntry = this.playerRigs.get(this.room.sessionId);
               if (this.controller.cameraMode === 'first') {
@@ -734,7 +723,6 @@ export class GameEngine {
                 myEntry.rig.syncAimForShot(this.controller.pitch);
                 myEntry.rig.getMuzzleWorldPosition(this.tmpVecD);
                 myEntry.rig.getEjectionWorldPosition(this.tmpVecE);
-                // Ejeta estojo de latão ou cartucho vermelho 12G girando para a direita!
                 const rX = Math.cos(this.controller.yaw);
                 const rZ = -Math.sin(this.controller.yaw);
                 this.fx.spawnShellCasing(this.tmpVecE, rX, rZ, wDef.id === 'shotgun');
@@ -742,7 +730,6 @@ export class GameEngine {
                 this.tmpVecD.set(this.controller.x, 1.25 + this.controller.y, this.controller.z);
               }
 
-              // Ponto de mira da câmera com corte exato na primeira parede (sempre à frente do cano!)
               const horizLen = Math.hypot(this.tmpVecA.x, this.tmpVecA.z) || 1;
               const wallHit = castRayGrid(
                 this.map,
@@ -773,14 +760,12 @@ export class GameEngine {
               });
               this.audio.playShot(wDef.id);
 
-              // Impulso tátil de recuo na câmera (reduzido levemente em ADS)
               const kickMul = input.ads ? 0.68 : 1.0;
               this.controller.addRecoilKick(
                 wDef.recoilKick * kickMul,
                 (Math.random() - 0.5) * wDef.recoilKick * 0.55 * kickMul,
               );
 
-              // Traçantes visíveis reais (1 feixe preciso ou cone de 7 projéteis 12G na Shotgun!)
               if (wDef.pellets > 1) {
                 const effSpread = wDef.spread * (input.ads ? wDef.adsSpreadMul : 1.0);
                 for (let p = 0; p < wDef.pellets; p++) {
@@ -821,14 +806,12 @@ export class GameEngine {
                 }
               }
 
-              // Recarga automática ao esvaziar o pente (se houver munição reserva!)
               if (this.currentAmmo <= 0 && this.reserveAmmo > 0) {
                 this.triggerWeaponReload(wDef.reloadMs, now);
               }
             }
           }
 
-          // Sincroniza ouvinte 3D da Web Audio com a posição e direção da câmera (zero alocação!)
           this.camera.getWorldDirection(this.tmpVecA);
           this.audio.updateListener(
             this.camera.position.x,
@@ -842,7 +825,6 @@ export class GameEngine {
             0,
           );
 
-          // Apagão localizado de sala + estouro de fluorescentes quando uma entidade entra por perto!
           let localBlackoutFactor = 0;
           let localLightMul = 1;
           if (
@@ -905,7 +887,6 @@ export class GameEngine {
             state.phase === 'blackout' ? 0.05 : localLightMul,
           );
 
-          // Passos distantes ultra-sutis ao fundo (sem alucinações visuais ou batidas falsas!)
           this.psychHorror.update(
             now,
             dtSec,
@@ -917,7 +898,6 @@ export class GameEngine {
             this.closestAggressiveDist,
           );
 
-          // Foley de movimento: passos por tipo de piso, slide e aterrissagem (mais pesados em sobrepeso!)
           if (!this.hasFootOrigin) {
             this.prevFootX = this.controller.x;
             this.prevFootZ = this.controller.z;
@@ -948,13 +928,11 @@ export class GameEngine {
             }
           }
 
-          // Respiração pesada ofegante quando carregando mais peso do que a mochila aguenta!
           if (overWeight > 0 && movedDist > 0.01 && now - this.lastHeavyBreathAt > 6800) {
             this.lastHeavyBreathAt = now;
             this.audio.playEncounterFx('fx_heavy_breath', 0.36 + overloadRatio * 0.22);
           }
 
-          // Feedback visceral de dano recebido (distingue escudo absorvendo, escudo quebrando e dano na vida!)
           if (this.prevHp !== null && this.prevShield !== null) {
             const hitHp = me.hp < this.prevHp - 0.5;
             const hitShield = me.shield < this.prevShield - 0.5;
@@ -977,13 +955,11 @@ export class GameEngine {
           this.prevHp = me.hp;
           this.prevShield = me.shield;
 
-          // Respiração sutil de exaustão quando o fôlego chega perto de zero correndo
           if (me.stamina <= 10 && input.sprint && now - this.lastStaminaGaspAt > 11000) {
             this.lastStaminaGaspAt = now;
             this.audio.playStaminaGasp();
           }
 
-          // Iluminação sombria por zona + corte dinâmico em apagões localizados de sala!
           const lp =
             state.phase === 'blackout'
               ? BLACKOUT_LIGHT_PRESET
@@ -1004,7 +980,6 @@ export class GameEngine {
           this.hemiLight.intensity = THREE.MathUtils.lerp(this.hemiLight.intensity, targetHemi, lightRate);
           this.dirLight.intensity = THREE.MathUtils.lerp(this.dirLight.intensity, targetDir, lightRate);
 
-          // Luz ambiente superior reduzida por zona (apaga quase totalmente em apagões localizados!)
           this.flickerLight.position.set(
             this.controller.x,
             zoneArch.openSky ? 5.2 : Math.min(5.2, zoneArch.wallHeight - 0.35),
@@ -1055,18 +1030,15 @@ export class GameEngine {
             this.flickerLight.color.setHex(0xfff5a8);
             this.flickerLight.intensity = 2.55;
           } else {
-            // Level 0 (Lobby): luz fluorescente média amena — exposição liminal!
             this.flickerLight.color.setHex(zone === 4 ? 0xffd6eb : 0xfff2c2);
             const glitch = Math.sin(timeSec * 37.0) * Math.sin(timeSec * 11.3);
             this.flickerLight.intensity = (glitch > 0.88 ? 0.55 : zone === 4 ? 1.55 : 2.05) * localLightMul;
           }
-          // Pulso breve de clarão do tiro usando a luz já existente (ZERO PointLight novo!)
           if (now < this.muzzleLightUntil) {
             this.flickerLight.color.setHex(0xfde68a);
             this.flickerLight.intensity += 2.6;
           }
 
-          // Atualiza paisagem sonora uncanny da zona + reverb + alucinações liminais distantes
           this.audio.setAtmosphere(
             'raid',
             zone,
@@ -1159,7 +1131,6 @@ export class GameEngine {
   private updateFlashlight(timeSec: number): void {
     this.camera.getWorldDirection(this.tmpVecA);
 
-    // Lanterna sai da arma em 1ª pessoa ou do cano do protagonista em 3ª pessoa
     const myEntry = this.room ? this.playerRigs.get(this.room.sessionId) : undefined;
     if (this.controller.cameraMode === 'first') {
       this.tmpVecB.set(0.14, -0.12, -0.22).applyMatrix4(this.camera.matrixWorld);
@@ -1178,7 +1149,6 @@ export class GameEngine {
       );
     }
 
-    // Interferência eletromagnética de terror: a lanterna falha/pisca quando um monstro agressivo chega perto!
     if (this.controller.flashlightOn && this.closestAggressiveDist < 12.0) {
       const prox = 1 - this.closestAggressiveDist / 12.0;
       const flickerWave = Math.sin(timeSec * 43.0) * Math.sin(timeSec * 17.3);
@@ -1192,7 +1162,6 @@ export class GameEngine {
 
     this.flashlightTarget.position.copy(this.camera.position).addScaledVector(this.tmpVecA, 22);
 
-    // Pequeno rebote de luz logo à frente da lanterna para iluminar o corredor próximo
     this.flashlightBounce.position
       .copy(this.flashlight.position)
       .addScaledVector(this.tmpVecA, 1.4);
@@ -1202,10 +1171,8 @@ export class GameEngine {
     if (!this.room || !state) return;
     const myId = this.room.sessionId;
 
-    // Além dessa distância a névoa já apagou tudo: não desenha nem anima.
     const viewDist = this.getViewDistance();
 
-    // 1. Jogadores (com animação articulada baseada em velocidade real)
     const activePlayers = new Set<string>();
     state.players.forEach((p: any, id: string) => {
       if (!p.alive || p.extracted) return;
@@ -1236,8 +1203,6 @@ export class GameEngine {
       }
 
       if (id === myId) {
-        // Para o jogador local, usa a velocidade real pós-colisão do PlayerController
-        // (imune a micro-pulos da reconciliação de rede 20Hz!)
         entry.smoothedSpeed = this.controller.currentSpeed;
       } else {
         const instSpeed =
@@ -1276,7 +1241,6 @@ export class GameEngine {
       }
     }
 
-    // 2. Entidades PvE (com distância de atualização + luz única reutilizável!)
     const activeEntities = new Set<string>();
     let closestEntityDist = Infinity;
     let closestAggroDist = Infinity;
@@ -1296,7 +1260,6 @@ export class GameEngine {
         const rig = createEntityRig(kind);
         rig.root.position.set(ent.x, 0, ent.z);
         this.scene.add(rig.root);
-        // Pose inicial imediata no spawn (ZERO monstros aparecendo em T/A-pose mesmo ao longe!)
         const spawnDist = Math.hypot(ent.x - this.controller.x, ent.z - this.controller.z);
         rig.update(0.016, timeSec, ent.state || 'patrol', 0, spawnDist);
         entry = {
@@ -1317,7 +1280,6 @@ export class GameEngine {
       entry.rig.root.position.z = THREE.MathUtils.lerp(entry.rig.root.position.z, ent.z, 0.22);
       entry.rig.root.rotation.y = ent.yaw;
 
-      // Recuo visual de impacto ao levar tiro + rastro contínuo de sangue enquanto ferido!
       if (entry.hitFlinch > 0.001) {
         entry.hitFlinch = Math.max(0, entry.hitFlinch - dtSec * 6.5);
         entry.rig.root.rotation.x = -entry.hitFlinch * 0.28;
@@ -1361,7 +1323,6 @@ export class GameEngine {
         entState === 'attack' ||
         entState === 'windup';
 
-      // Passos 3D espaciais dos monstros proporcionais ao deslocamento real de cada espécie!
       if (distToMe <= 28 && movedStepDist > 0.004 && entState !== 'stunned' && entState !== 'submerged') {
         const stride =
           kind === 'inverted_crawler' ||
@@ -1394,7 +1355,6 @@ export class GameEngine {
         closestAggroDist = distToMe;
       }
 
-      // Efeitos sensoriais na tela por arquétipo de entidade (estática VHS, olhos nos cantos, bafo da MalO)
       if (distToMe < 19) {
         if (
           kind === 'road_stalker' ||
@@ -1474,7 +1434,6 @@ export class GameEngine {
         };
       }
 
-      // Vocalizações 3D espaciais únicas por entidade (susto ao travar perseguição + murmúrios na patrulha)
       const prevState = this.entityPrevStates.get(id) ?? 'patrol';
       const prevAggressive =
         prevState === 'chase' ||
@@ -1530,7 +1489,6 @@ export class GameEngine {
         entry.farUpdateAcc = 0;
         entry.rig.update(dtSec, timeSec, entState, entry.smoothedSpeed, distToMe);
       } else if (distToMe <= 152) {
-        // Entidades distantes ainda visíveis no horizonte (ex.: Siren Head, Ningen) animam em ~12 Hz (ZERO estátua!)
         entry.farUpdateAcc += dtSec;
         if (entry.farUpdateAcc >= 0.08) {
           entry.rig.update(entry.farUpdateAcc, timeSec, entState, entry.smoothedSpeed, distToMe);
@@ -1549,7 +1507,6 @@ export class GameEngine {
         meState.hp / GAME_CONSTANTS.MAX_HP,
       );
 
-      // Decaimento suave + disparos sonoros reais de encontro (com cooldown para nunca poluir)
       this.bloodFxLevel = Math.max(0, this.bloodFxLevel - dtSec * 0.55);
       this.clawSlashLevel = Math.max(0, this.clawSlashLevel - dtSec * 2.2);
       this.terrorFxPulse = Math.max(0, this.terrorFxPulse - dtSec * 1.65);
@@ -1592,7 +1549,6 @@ export class GameEngine {
 
     for (const [id, entry] of this.entityRigs.entries()) {
       if (!activeEntities.has(id)) {
-        // Inicia animação de agonia e desintegração em vez de sumir instantaneamente!
         this.audio.playEntityVocal(
           entry.kind,
           entry.rig.root.position.x,
@@ -1611,7 +1567,6 @@ export class GameEngine {
       }
     }
 
-    // 3. Itens, Relíquias, Rádios Uncanny & Sprites vivos no mundo (com áudio 3D espacial!)
     const activeItems = new Set<string>();
     let closestWorldSprite: { x: number; z: number; dist: number } | null = null;
     let closestWorldRadio: { id: string; track: SoundId; x: number; z: number; dist: number } | null =
@@ -1690,7 +1645,6 @@ export class GameEngine {
       }
     });
 
-    // Atualiza a única PointLight de destaque (entidade ou rádio mais próximo — 0 recompilações de shader!)
     if (closestAccentTarget) {
       const a = closestAccentTarget as { x: number; y: number; z: number; color: number; intensity: number; dist: number };
       this.accentLight.position.set(a.x, a.y, a.z);
@@ -1720,10 +1674,8 @@ export class GameEngine {
       }
     }
 
-    // 4. Faróis dos Sinais Liminais
     this.syncSignalBeacons(state, timeSec);
 
-    // 5. Extrações piscando e emitindo sirene espacializada 3D na Fenda
     let closestCountingExt: { x: number; z: number; dist: number } | null = null;
     for (const ext of state.extractions) {
       const vis = this.builder?.extractionVisuals.get(ext.id);
@@ -1791,7 +1743,6 @@ export class GameEngine {
         this.signalBeacons.set(sig.id, beacon);
       }
 
-      // Visível na antecedência de sintonia e durante a janela
       const visible =
         sig.status === 'active' ||
         (sig.status === 'scheduled' && elapsed >= sig.start - GAME_CONSTANTS.SIGNAL_TUNE_LEAD_SEC);
@@ -1828,7 +1779,6 @@ export class GameEngine {
     const vz = s.z - this.controller.z;
     const sin = Math.sin(this.controller.yaw);
     const cos = Math.cos(this.controller.yaw);
-    // frente = (-sin, -cos), direita = (cos, -sin), como no servidor
     const ahead = vx * -sin + vz * -cos;
     const right = vx * cos + vz * -sin;
     return {
@@ -1959,11 +1909,6 @@ export class GameEngine {
     });
   }
 
-  /**
-   * Distância a partir da qual a névoa (FogExp2) deixa menos de 0,5% de
-   * visibilidade: exp(-(d·densidade)²) = 0,005 → d ≈ 2,3 / densidade.
-   * Varia por zona: ~32 m no breu do Level 6, ~150 m nos níveis a céu aberto.
-   */
   private getViewDistance(): number {
     const fog = this.scene.fog as THREE.FogExp2 | null;
     if (!fog || fog.density <= 0) return this.camera.far;

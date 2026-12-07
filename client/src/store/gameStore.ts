@@ -37,9 +37,7 @@ export interface NearbyLootItem {
 }
 
 export interface SignalHudView extends SignalWithStatus {
-  /** Distância (m) do jogador até o farol. */
   distance: number;
-  /** Ângulo (rad) do farol em relação à mira: 0 = em frente, positivo = à direita. */
   bearing: number;
 }
 
@@ -95,7 +93,6 @@ function loadStash(): StashRecord {
       };
     }
   } catch {
-    // ignore storage errors
   }
   return {
     nickname: 'Explorer_01',
@@ -112,7 +109,6 @@ function saveStash(stash: StashRecord): void {
   try {
     localStorage.setItem(STASH_KEY, JSON.stringify(stash));
   } catch {
-    // ignore storage errors
   }
 }
 
@@ -122,7 +118,6 @@ interface GameStoreState {
   connectionError: string | null;
   soloMode: boolean;
 
-  // Player HUD
   playerId: string;
   hp: number;
   shield: number;
@@ -149,28 +144,23 @@ interface GameStoreState {
   encounterFx: EncounterFxState;
   pointerLocked: boolean;
 
-  // Sinais Liminais (Weighted Interval Scheduling)
   signals: SignalHudView[];
   elapsedSec: number;
   tunedSignalId: string;
   signalProgress: number;
   radarOpen: boolean;
 
-  // Modals & DP
   scannerOpen: boolean;
   dpInspectorOpen: boolean;
   lastKnapsackResult: KnapsackResult | null;
   raidReport: RaidReport | null;
 
-  // PS1 Video Settings
-  ps1Scale: number; // 0.45..1.0
+  ps1Scale: number;
   ps1VertexSnap: boolean;
 
-  // Audio Settings
-  masterVolume: number; // 0..1
+  masterVolume: number;
   audioMuted: boolean;
 
-  // Toasts & Persistent Stash
   toasts: ToastNotice[];
   stash: StashRecord;
 
@@ -300,7 +290,6 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       localStorage.setItem('spritebreach_vol', String(clamped));
       localStorage.setItem('spritebreach_muted', audioMuted ? '1' : '0');
     } catch {
-      // ignore storage errors
     }
     set({ masterVolume: clamped, audioMuted });
   },
@@ -309,7 +298,6 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     try {
       localStorage.setItem('spritebreach_muted', next ? '1' : '0');
     } catch {
-      // ignore
     }
     set({ audioMuted: next });
   },

@@ -31,7 +31,6 @@ describe('RaidRoom Knapsack integration', () => {
     player.z = 20;
     player.backpackCapacity = 10;
 
-    // Mochila atual tem Bateria Industrial (w=6, v=190)
     const bp = new BackpackItemSchema();
     bp.instanceId = 'bp_1';
     bp.catalogId = 'industrial_battery';
@@ -52,7 +51,6 @@ describe('RaidRoom Knapsack integration', () => {
       startedAt: Date.now(),
     });
 
-    // No chão perto: 2 Lâmpadas Fluorescentes (w=5, v=155 cada -> soma 310 > 190!)
     for (let i = 1; i <= 2; i++) {
       const w = new WorldItemSchema();
       w.id = `ground_${i}`;
@@ -69,7 +67,6 @@ describe('RaidRoom Knapsack integration', () => {
     expect(result!.totalWeight).toBe(10);
     expect(player.backpack.length).toBe(2);
     expect(player.backpack.every((item) => item.catalogId === 'fluorescent_bulb')).toBe(true);
-    // Bateria descartada deve ter sido dropada no chão
     expect(room.state.worldItems.size).toBe(1);
     const remaining = Array.from(room.state.worldItems.values())[0] as WorldItemSchema;
     expect(remaining.catalogId).toBe('industrial_battery');
@@ -113,7 +110,6 @@ describe('RaidRoom Knapsack integration', () => {
     expect(player.carriedSpriteType).toBe('lobby');
     expect(player.carriedSpriteSleeping).toBe(false);
 
-    // Ativar sprite: não pode gastar da mochila, deve dormir e entrar em cooldown
     const lobbyItem = player.backpack[0]!;
     expect(lobbyItem).toBeDefined();
     player.shield = 0;
@@ -124,13 +120,11 @@ describe('RaidRoom Knapsack integration', () => {
     expect(lobbyItem.cooldownRemaining).toBe(LOOT_CATALOG.sprite_lobby.cooldownSec);
     expect(player.carriedSpriteSleeping).toBe(true);
 
-    // Enquanto dorme, reativar não deve disparar o efeito
     player.shield = 0;
     room.handleActivateSprite(fakeClient, { instanceId: lobbyItem.instanceId });
     expect(player.shield).toBe(0);
     expect(toasts.some((m) => m.includes('dormindo'))).toBe(true);
 
-    // Após passar o cooldown no updateLoop, acorda automaticamente
     room.updateLoop(27000);
     expect(lobbyItem.cooldownRemaining).toBe(0);
     expect(player.carriedSpriteSleeping).toBe(false);
@@ -142,7 +136,6 @@ describe('RaidRoom Knapsack integration', () => {
     room.map = generateBackroomsMap(12345);
     room.worldSpriteRuntime = new Map();
 
-    // Encontra uma célula aberta para posicionar entidade e sprites sem parede imediata
     const spawn = room.map.playerSpawns[0];
     const ent = new EntitySchema();
     ent.id = 'ent_test';
@@ -211,7 +204,6 @@ describe('RaidRoom Knapsack integration', () => {
     player.z = 20;
     player.backpackCapacity = 20;
 
-    // Jogador começa com Sprite Kitty equipado (em cooldown para verificar preservação ao dropar)
     const oldBp = new BackpackItemSchema();
     oldBp.instanceId = 'bp_kitty';
     oldBp.catalogId = 'sprite_kitty';
@@ -237,7 +229,6 @@ describe('RaidRoom Knapsack integration', () => {
       startedAt: Date.now(),
     });
 
-    // Segundo Sprite (Poolrooms) no chão ao alcance
     const groundSprite = new WorldItemSchema();
     groundSprite.id = 'w_pool';
     groundSprite.kind = 'loot';
@@ -257,7 +248,6 @@ describe('RaidRoom Knapsack integration', () => {
     expect(player.carriedSpriteSleeping).toBe(false);
     expect(toasts.some((m) => m.includes('Sprite trocado'))).toBe(true);
 
-    // O Sprite Kitty anterior deve ter sido dropado no chão preservando o cooldown!
     expect(room.state.worldItems.has('w_pool')).toBe(false);
     expect(room.state.worldItems.size).toBe(1);
     const dropped = Array.from(room.state.worldItems.values())[0] as WorldItemSchema;
@@ -265,7 +255,6 @@ describe('RaidRoom Knapsack integration', () => {
     expect(dropped.cooldownRemaining).toBe(12);
     expect(dropped.aiState).toBe('sleep');
 
-    // Otimização Knapsack com 2 Sprites disponíveis também mantém no máximo 1 Sprite!
     const opt = room.optimizePlayerKnapsack('p_swap', [dropped.id]);
     expect(opt).not.toBeNull();
     const afterOptSprites = player.backpack.filter((i) => i.category === 'sprite');
@@ -296,7 +285,6 @@ describe('RaidRoom Knapsack integration', () => {
     room.scheduleLootRespawn('loot', 'vhs_tape', 0, now);
     room.scheduleLootRespawn('ammo', 'ammo_box', 0, now);
 
-    // Avança o relógio além dos timers de respawn
     room.processPendingRespawns(now + 120_000);
 
     expect(room.state.entities.size).toBe(1);

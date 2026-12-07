@@ -8,7 +8,6 @@ import {
 } from './entityRigHelpers.js';
 import type { EntityRig } from './entityRigs.js';
 
-/** 31. Ophanim / Anjo Biblicamente Preciso (Nível 9 — 13 Angels): anéis alados com olho central! */
 export function createWeepingAngelRig(): EntityRig {
   const glb = createGLBEntityRig('monster_weeping_angel', {
     height: 2.4,
@@ -30,7 +29,6 @@ export function createWeepingAngelRig(): EntityRig {
     bloodOnDeath: false,
   });
   if (glb) {
-    // Anima os anéis/asas concêntricos do Ophanim (nós Cube.*) girando em eixos ortogonais suaves!
     const wingNodes: Array<{ obj: THREE.Object3D; baseRot: THREE.Euler }> = [];
     const rootNode = glb.root.getObjectByName('RootNode');
     if (rootNode) {
@@ -81,7 +79,6 @@ export function createWeepingAngelRig(): EntityRig {
   };
 }
 
-/** 32. Country Road Creature (Nível 9 — Trevor Henderson, 9 animações reais!) */
 export function createSleepReaperRig(): EntityRig {
   const glb = createGLBEntityRig('monster_sleep_reaper', {
     height: 2.65,
@@ -111,7 +108,6 @@ export function createSleepReaperRig(): EntityRig {
   });
 }
 
-/** 33. Living House / House Head (Nível 9 — Trevor Henderson com 9 animações reais!) */
 export function createNightGhoulRig(): EntityRig {
   const glb = createGLBEntityRig('monster_night_ghoul', {
     height: 2.35,
@@ -145,7 +141,6 @@ export function createNightGhoulRig(): EntityRig {
   });
 }
 
-/** 34. The Rolling Giant (Nível 33 — Kane Pixels: The Oldest View!) */
 export function createMemoryPhantomRig(): EntityRig {
   const glb = createGLBEntityRig('monster_memory_phantom', {
     height: 2.85,
@@ -180,7 +175,6 @@ export function createMemoryPhantomRig(): EntityRig {
   };
 }
 
-/** 35. Bonesworth (Nível 33 — Trevor Henderson esqueleto de rosto partido com 8 animações reais!) */
 export function createMallSkeletonRig(): EntityRig {
   const glb = createGLBEntityRig('monster_mall_skeleton', {
     height: 2.3,
@@ -213,7 +207,6 @@ export function createMallSkeletonRig(): EntityRig {
   });
 }
 
-/** 36. Milkwalker Ambassador (Nível 33 — Trevor Henderson com 12 animações reais!) */
 export function createAtriumMimicRig(): EntityRig {
   const glb = createGLBEntityRig('monster_atrium_mimic', {
     height: 2.75,
@@ -247,7 +240,6 @@ export function createAtriumMimicRig(): EntityRig {
   });
 }
 
-/** 37. Espantalho Macabro da Estufa (Nível 150 — Creepy Horror Scarecrow animado!) */
 export function createSunScarecrowRig(): EntityRig {
   const glb = createGLBEntityRig('monster_sun_scarecrow', {
     height: 2.4,
@@ -278,7 +270,6 @@ export function createSunScarecrowRig(): EntityRig {
   });
 }
 
-/** 38. O Sorriso da Luz (Nível 150 — Smily Horror Monster animado!) */
 export function createVenusMawRig(): EntityRig {
   const glb = createGLBEntityRig('monster_venus_maw', {
     height: 2.15,
@@ -308,7 +299,6 @@ export function createVenusMawRig(): EntityRig {
   });
 }
 
-/** 39. Dread Roach (Nível 150 — Trevor Henderson barata colossal com 10 animações reais!) */
 export function createSunMantisRig(): EntityRig {
   const glb = createGLBEntityRig('monster_sun_mantis', {
     height: 2.15,

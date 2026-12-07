@@ -2,10 +2,6 @@ import { resolveCircleGridCollision } from '@spritebreach/shared';
 import { playerLookDot } from './entityRegistry.js';
 import type { BehaviorStepContext } from './entityExtraBehaviors.js';
 
-/**
- * IAs 100% únicas de Analog Horror para as 9 espécies das 3 novas zonas (Nível 9, Nível 33 e Nível 150).
- * ZERO mecânica duplicada com o Manequim ou outras criaturas existentes!
- */
 export function runNewEntityBehavior(ctx: BehaviorStepContext): boolean {
   const {
     entity,
@@ -28,9 +24,6 @@ export function runNewEntityBehavior(ctx: BehaviorStepContext): boolean {
   } = ctx;
 
   switch (kind) {
-    // 1. OPHANIM / ANJO BIBLICAMENTE PRECISO (weeping_angel — Nível 9, 13 Angels):
-    // "Glória Ofuscante": paira lentamente; olhar diretamente para ele (< 18m) queima stamina e causa
-    // dano psíquico contínuo — obriga o jogador a desviar o olhar / olhar para o lado para passar!
     case 'weeping_angel': {
       if (nearestVisible) {
         const look = playerLookDot(nearestVisible, entity.x, entity.z);
@@ -46,7 +39,6 @@ export function runNewEntityBehavior(ctx: BehaviorStepContext): boolean {
         } else {
           rt.stareSec = Math.max(0, rt.stareSec - dtSec * 1.4);
           entity.state = 'stalk';
-          // Flutua em ritmo solene aproximando-se devagar enquanto você desvia o olhar
           moveTowards(nearestVisible.x, nearestVisible.z, cfg.chaseSpeed, Math.sin(now * 0.0018) * 0.25);
         }
       } else if (now < rt.alertedUntil) {
@@ -59,9 +51,6 @@ export function runNewEntityBehavior(ctx: BehaviorStepContext): boolean {
       return true;
     }
 
-    // 2. COUNTRY ROAD CREATURE — TREVOR HENDERSON (sleep_reaper — Nível 9, 13 Angels):
-    // "Caçador da Escuridão Total": fica lento e cauteloso se o jogador mantiver a lanterna ACESA,
-    // mas se a lanterna estiver apagada entra em caçada frenética com investidas pesadas!
     case 'sleep_reaper': {
       if (rt.actionPhase === 'windup') {
         entity.state = 'windup';
@@ -90,7 +79,6 @@ export function runNewEntityBehavior(ctx: BehaviorStepContext): boolean {
       } else if (nearestVisible) {
         const sensory = getPlayerSensory(nearestVisible.id);
         if (sensory.flashlightOn && nearestVisibleDist > 5.0 && now >= rt.rageUntil) {
-          // Luz acesa mantém a criatura hesitante e lenta à distância
           entity.state = 'stalk';
           moveTowards(nearestVisible.x, nearestVisible.z, cfg.patrolSpeed * 1.15, rt.flankSign * 0.3);
         } else if (nearestVisibleDist < 7.8 && now >= rt.specialCooldownUntil) {
@@ -111,9 +99,6 @@ export function runNewEntityBehavior(ctx: BehaviorStepContext): boolean {
       return true;
     }
 
-    // 3. SKINWALKER SUBURBANO (night_ghoul — Nível 9, 13 Angels):
-    // "Espelho de Movimento (Superhot Horror)": só se move no instante em que o jogador se move!
-    // Se o jogador ficar totalmente parado, trava inclinando a cabeça ouvindo; se correr, sprinta mais rápido!
     case 'night_ghoul': {
       if (nearestVisible) {
         const sensory = getPlayerSensory(nearestVisible.id);
@@ -137,9 +122,6 @@ export function runNewEntityBehavior(ctx: BehaviorStepContext): boolean {
       return true;
     }
 
-    // 4. THE ROLLING GIANT — KANE PIXELS (memory_phantom — Nível 33, Shopping Infinito):
-    // "Inércia Imparável Sobre Rodas": ganha momento em retas nos corredores largos do shopping e
-    // derrapa / desacelera drasticamente ao tentar fazer curvas fechadas em esquinas e pilares!
     case 'memory_phantom': {
       if (nearestVisible) {
         const dx = nearestVisible.x - entity.x;
@@ -152,7 +134,6 @@ export function runNewEntityBehavior(ctx: BehaviorStepContext): boolean {
           rt.chargeDirX = wantX;
           rt.chargeDirZ = wantZ;
         }
-        // Giro pesado sobre rodinhas: curva devagar, perdendo momento quando o ângulo muda bruscamente
         const align = rt.chargeDirX * wantX + rt.chargeDirZ * wantZ;
         const turnRate = Math.min(1, dtSec * 1.65);
         rt.chargeDirX += (wantX - rt.chargeDirX) * turnRate;
@@ -189,9 +170,6 @@ export function runNewEntityBehavior(ctx: BehaviorStepContext): boolean {
       return true;
     }
 
-    // 5. MANEQUIM DE VITRINE ESQUECIDO (mall_skeleton — Nível 33, Shopping Infinito):
-    // "Eco de Memória em Delay": grava a posição do jogador a cada 2.4s e persegue onde você ESTEVE,
-    // fechando rotas de retorno como uma memória atrasada (só avança direto se encurralar < 4.8m)!
     case 'mall_skeleton': {
       if (nearestVisible) {
         if (now >= rt.peekRetargetAt || Math.hypot(rt.peekX, rt.peekZ) < 0.1) {
@@ -221,9 +199,6 @@ export function runNewEntityBehavior(ctx: BehaviorStepContext): boolean {
       return true;
     }
 
-    // 6. PSX CONE ZONE — DOCTOR NOWHERE (atrium_mimic — Nível 33, Shopping Infinito):
-    // "Pulso de Distorção / Lobotomia": aproxima-se emitindo estática; entra em windup (1.0s)
-    // carregando um pulso mental de 9.5m que drena stamina e fere (interrompível com tiro crítico!).
     case 'atrium_mimic': {
       if (rt.actionPhase === 'windup') {
         entity.state = 'windup';
@@ -262,10 +237,6 @@ export function runNewEntityBehavior(ctx: BehaviorStepContext): boolean {
       return true;
     }
 
-    // 7. ESPANTALHO MACABRO DA ESTUFA (sun_scarecrow — Nível 150, Living in the Sunlight):
-    // "Guardião de Território Sanguíneo": vigia um raio de 16m do seu posto; entra em corridas em
-    // zigue-zague contra invasores e fica muito mais rápido contra jogadores feridos (hp < 65),
-    // recuando ao posto se a presa escapar do seu território!
     case 'sun_scarecrow': {
       const distHome = Math.hypot(entity.x - rt.homeX, entity.z - rt.homeZ);
       if (nearestVisible && (distHome < 17 || now < rt.rageUntil)) {
@@ -284,9 +255,6 @@ export function runNewEntityBehavior(ctx: BehaviorStepContext): boolean {
       return true;
     }
 
-    // 8. O SORRISO DA LUZ — SMILY HORROR MONSTER (venus_maw — Nível 150, Living in the Sunlight):
-    // "Predador de Fuga (Não Dê as Costas!)": quanto mais você foge virando as costas, mais rápido
-    // ele dispara (12.2 m/s); mas se você recuar encarando ele de frente, ele hesita e desacelera!
     case 'venus_maw': {
       if (nearestVisible) {
         const look = playerLookDot(nearestVisible, entity.x, entity.z);
@@ -307,9 +275,6 @@ export function runNewEntityBehavior(ctx: BehaviorStepContext): boolean {
       return true;
     }
 
-    // 9. MOTHMAN PSX (sun_mantis — Nível 150, Living in the Sunlight):
-    // "Mergulho Aéreo em Órbita": orbita em distância média (9–14m) trocando de flanco; entra em
-    // windup travando a direção e mergulha em linha reta fulminante a 14.5 m/s!
     case 'sun_mantis': {
       if (rt.actionPhase === 'windup') {
         entity.state = 'windup';

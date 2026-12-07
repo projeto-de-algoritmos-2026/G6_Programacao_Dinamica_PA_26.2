@@ -93,13 +93,11 @@ SKETCHFAB_MODELS: dict[str, tuple[str, str]] = {
     "wendigo": ("28dea1b1f0eb4e348ab8a8afeae1b5ab", "Wendigo"),
 }
 
-
 def pad4(data: bytes, fill: bytes = b"\x00") -> bytes:
     rem = len(data) % 4
     if rem:
         return data + fill * (4 - rem)
     return data
-
 
 def read_glb(raw: bytes) -> tuple[dict[str, Any], bytes]:
     magic, version, _total_len = struct.unpack("<III", raw[:12])
@@ -119,7 +117,6 @@ def read_glb(raw: bytes) -> tuple[dict[str, Any], bytes]:
             bin_blob = cdata
     return gltf_json, bin_blob
 
-
 def write_glb(gltf_json: dict[str, Any], bin_blob: bytes) -> bytes:
     json_bytes = pad4(json.dumps(gltf_json, separators=(",", ":")).encode("utf-8"), b" ")
     bin_bytes = pad4(bin_blob, b"\x00")
@@ -132,7 +129,6 @@ def write_glb(gltf_json: dict[str, Any], bin_blob: bytes) -> bytes:
         out += struct.pack("<I4s", len(bin_bytes), b"BIN\x00")
         out += bin_bytes
     return bytes(out)
-
 
 def downscale_image_bytes(img_bytes: bytes, mime: str, max_dim: int = 256) -> tuple[bytes, str]:
     try:
@@ -154,7 +150,6 @@ def downscale_image_bytes(img_bytes: bytes, mime: str, max_dim: int = 256) -> tu
         return buf.getvalue(), "image/jpeg"
     except Exception:
         return img_bytes, mime
-
 
 def convert_spec_gloss_to_metallic(gltf: dict[str, Any]) -> None:
     for key in ("extensionsUsed", "extensionsRequired"):
@@ -179,7 +174,6 @@ def convert_spec_gloss_to_metallic(gltf: dict[str, Any]) -> None:
         if not exts:
             mat.pop("extensions", None)
 
-
 def sanitize_and_optimize_glb(gltf: dict[str, Any], bin_blob: bytes, max_tex_dim: int = 256) -> bytes:
     convert_spec_gloss_to_metallic(gltf)
 
@@ -192,7 +186,6 @@ def sanitize_and_optimize_glb(gltf: dict[str, Any], bin_blob: bytes, max_tex_dim
         cursor = 0
         view_map: dict[int, tuple[int, int]] = {}
 
-        # Copy non-image buffer views verbatim first
         for idx, bv in enumerate(buffer_views):
             if idx in img_view_indices:
                 continue
@@ -209,7 +202,6 @@ def sanitize_and_optimize_glb(gltf: dict[str, Any], bin_blob: bytes, max_tex_dim
             view_map[idx] = (cursor, len(slice_bytes))
             cursor += len(padded)
 
-        # Downscale image buffer views and append at end of binary chunk
         for img in images:
             if "bufferView" not in img:
                 continue
@@ -234,7 +226,6 @@ def sanitize_and_optimize_glb(gltf: dict[str, Any], bin_blob: bytes, max_tex_dim
         return write_glb(gltf, new_bin)
 
     return write_glb(gltf, bin_blob)
-
 
 def pack_gltf_zip_to_glb(zip_path: str, max_tex_dim: int = 256) -> bytes:
     with zipfile.ZipFile(zip_path, "r") as zf:
@@ -278,7 +269,6 @@ def pack_gltf_zip_to_glb(zip_path: str, max_tex_dim: int = 256) -> bytes:
 
         gltf_json["buffers"] = [{"byteLength": len(bin_blob)}]
 
-        # Embed external images into binary chunk
         buffer_views = gltf_json.setdefault("bufferViews", [])
         for img in gltf_json.get("images", []):
             if "uri" in img and not img["uri"].startswith("data:"):
@@ -297,7 +287,6 @@ def pack_gltf_zip_to_glb(zip_path: str, max_tex_dim: int = 256) -> bytes:
         gltf_json["buffers"] = [{"byteLength": len(bin_blob)}]
         return sanitize_and_optimize_glb(gltf_json, bytes(bin_blob), max_tex_dim=max_tex_dim)
 
-
 def process_raw_file_to_glb(src_path: str, out_path: str, max_tex_dim: int = 256) -> None:
     low = src_path.lower()
     if low.endswith(".glb"):
@@ -311,7 +300,6 @@ def process_raw_file_to_glb(src_path: str, out_path: str, max_tex_dim: int = 256
 
     with open(out_path, "wb") as f:
         f.write(out_bytes)
-
 
 def download_from_sketchfab(
     uid: str, kind: str, token: str, max_tex_dim: int = 256, max_retries: int = 4
@@ -358,7 +346,6 @@ def download_from_sketchfab(
             raise RuntimeError(f"No downloadable GLB/glTF link returned for UID {uid}")
     return out_path
 
-
 def rebuild_manifest() -> list[str]:
     extra: list[str] = []
     for path in sorted(glob.glob(os.path.join(MODELS_DIR, "monster_*.glb"))):
@@ -369,7 +356,6 @@ def rebuild_manifest() -> list[str]:
         json.dump({"models": extra}, f, indent=2)
         f.write("\n")
     return extra
-
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Download & PS1-optimize 30 Sketchfab Backrooms monster GLBs.")
@@ -439,7 +425,6 @@ def main() -> None:
 
     manifest = rebuild_manifest()
     print(f"\nDone: {ok_count}/{len(targets)} models processed. manifest.json lists {len(manifest)} extra GLBs.")
-
 
 if __name__ == "__main__":
     main()

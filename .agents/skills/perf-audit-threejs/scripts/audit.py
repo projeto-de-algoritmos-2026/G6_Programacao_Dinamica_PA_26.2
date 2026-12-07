@@ -13,7 +13,6 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../.."))
 errors = []
 warnings = []
 
-
 def check_pointlights():
     for path in glob.glob(os.path.join(ROOT, "client/src/**/*.ts"), recursive=True):
         rel = os.path.relpath(path, ROOT)
@@ -23,7 +22,6 @@ def check_pointlights():
             for idx, line in enumerate(f, 1):
                 if "new THREE.PointLight" in line:
                     errors.append(f"Dynamic PointLight forbidden outside GameEngine.ts: {rel}:{idx}")
-
 
 def check_glb_materials():
     for path in sorted(glob.glob(os.path.join(ROOT, "client/public/models/*.glb"))):
@@ -38,7 +36,6 @@ def check_glb_materials():
         for m in gltf.get("materials", []):
             if "KHR_materials_pbrSpecularGlossiness" in m.get("extensions", {}):
                 errors.append(f"Deprecated specGloss material '{m.get('name')}' in {rel}")
-
 
 def check_audio_and_radios():
     ae_path = os.path.join(ROOT, "client/src/engine/AudioEngine.ts")
@@ -58,7 +55,6 @@ def check_audio_and_radios():
     if extra:
         errors.append(f"Unused MP3 files not in ALL_SOUNDS: {extra}")
 
-    # Verify every catalog radio track exists in ALL_SOUNDS
     cat_path = os.path.join(ROOT, "shared/src/items/catalog.ts")
     with open(cat_path, encoding="utf-8") as f:
         cat_src = f.read()
@@ -68,7 +64,6 @@ def check_audio_and_radios():
             errors.append(f"Catalog radioTrack '{rt}' missing from ALL_SOUNDS")
 
     print(f"[OK] Audio parity: {len(ids)} sounds / {len(files)} mp3s / {len(radio_tracks)} radios")
-
 
 def check_module_sizes():
     for path in sorted(glob.glob(os.path.join(ROOT, "{shared,server,client}/src/**/*.ts*"), recursive=True)):
@@ -83,7 +78,6 @@ def check_module_sizes():
                     n = sum(1 for _ in f)
                 if n > 1400:
                     warnings.append(f"Large file ({n} lines): {os.path.relpath(full, ROOT)}")
-
 
 def main():
     check_pointlights()
@@ -115,7 +109,6 @@ def main():
         sys.exit(res.returncode)
 
     print("\nAUDIT PASSED!")
-
 
 if __name__ == "__main__":
     main()

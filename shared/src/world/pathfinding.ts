@@ -1,13 +1,6 @@
 import type { BackroomsMap, GridPoint, WorldPoint } from './backroomsGen.js';
 import { castRayGrid, isWallAtCell } from './collision.js';
 
-/**
- * A* no grid das Backrooms (vizinhança 4, custo 1 por passo, heurística de
- * Manhattan, que é admissível, então o caminho é mínimo).
- *
- * Retorna as células do caminho, da origem ao destino (inclusive), ou null se
- * o destino for inalcançável.
- */
 export function findGridPath(map: BackroomsMap, from: GridPoint, to: GridPoint): GridPoint[] | null {
   const size = map.size;
   if (isWallAtCell(map, from.gx, from.gz) || isWallAtCell(map, to.gx, to.gz)) return null;
@@ -22,7 +15,6 @@ export function findGridPath(map: BackroomsMap, from: GridPoint, to: GridPoint):
   const closed = new Uint8Array(size * size);
   const h = (c: number) => Math.abs((c % size) - to.gx) + Math.abs(Math.floor(c / size) - to.gz);
 
-  // Heap binário de mínimo por f = g + h
   const heap: Array<{ c: number; f: number }> = [];
   const push = (c: number, f: number) => {
     heap.push({ c, f });
@@ -92,11 +84,6 @@ const NEIGHBORS: ReadonlyArray<readonly [number, number]> = [
   [0, -1],
 ];
 
-/**
- * Converte um caminho de células em waypoints no mundo e remove os
- * intermediários desnecessários (string pulling): mantém só os pontos em que
- * a linha de visão, com folga para o raio do corpo, se perde.
- */
 export function smoothPath(map: BackroomsMap, cells: GridPoint[], clearance = 0.5): WorldPoint[] {
   const pts = cells.map((c) => ({ x: (c.gx + 0.5) * map.cellSize, z: (c.gz + 0.5) * map.cellSize }));
   if (pts.length <= 2) return pts;
@@ -113,7 +100,6 @@ export function smoothPath(map: BackroomsMap, cells: GridPoint[], clearance = 0.
   return out;
 }
 
-/** Linha de visão entre dois pontos, testando também duas linhas paralelas afastadas por `clearance`. */
 export function hasClearLine(map: BackroomsMap, a: WorldPoint, b: WorldPoint, clearance = 0): boolean {
   const dx = b.x - a.x;
   const dz = b.z - a.z;
@@ -130,7 +116,6 @@ export function hasClearLine(map: BackroomsMap, a: WorldPoint, b: WorldPoint, cl
   return true;
 }
 
-/** Caminho no mundo de `from` até `to`, já suavizado. null se inalcançável. */
 export function findWorldPath(map: BackroomsMap, from: WorldPoint, to: WorldPoint): WorldPoint[] | null {
   const cell = (p: WorldPoint): GridPoint => ({
     gx: Math.floor(p.x / map.cellSize),
@@ -139,7 +124,6 @@ export function findWorldPath(map: BackroomsMap, from: WorldPoint, to: WorldPoin
   const cells = findGridPath(map, cell(from), cell(to));
   if (!cells) return null;
   const pts = smoothPath(map, cells);
-  // usa as posições exatas nas pontas
   pts[0] = { ...from };
   pts[pts.length - 1] = { ...to };
   return pts;

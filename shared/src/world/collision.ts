@@ -11,9 +11,6 @@ export function isWallAtWorld(map: BackroomsMap, x: number, z: number): boolean 
   return isWallAtCell(map, gx, gz);
 }
 
-/**
- * Resolve colisão círculo vs. paredes do grid em O(1) com deslizamento suave.
- */
 export function resolveCircleGridCollision(
   map: BackroomsMap,
   x: number,
@@ -51,7 +48,6 @@ export function resolveCircleGridCollision(
           outX += (dx / dist) * overlap;
           outZ += (dz / dist) * overlap;
         } else {
-          // Centro dentro da célula sólida: empurra para a borda mais próxima
           const left = outX - rx0;
           const right = rx1 - outX;
           const top = outZ - rz0;
@@ -69,10 +65,6 @@ export function resolveCircleGridCollision(
   return { x: outX, z: outZ };
 }
 
-/**
- * Raycast 2D/3D rápido no grid (step DDA simples) para linha de visão, tiros e câmera.
- * Retorna a distância até a primeira parede (ou maxDist se livre).
- */
 export function castRayGrid(
   map: BackroomsMap,
   ox: number,

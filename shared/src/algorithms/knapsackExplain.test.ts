@@ -20,7 +20,7 @@ describe('explainKnapsackCell', () => {
   });
 
   it('item que não cabe: só existe a opção pular', () => {
-    const e = explainKnapsackCell(dpTable, items, 3, 4); // c pesa 5 > 4
+    const e = explainKnapsackCell(dpTable, items, 3, 4);
     expect(e.take).toBeNull();
     expect(e.takeFrom).toBeNull();
     expect(e.value).toBe(e.skip);
@@ -39,8 +39,8 @@ describe('explainKnapsackCell', () => {
 
   it('dp[3][9]: levar c (155 + dp[2][4] = 295) vence pular (dp[2][9] = 225)', () => {
     const e = explainKnapsackCell(dpTable, items, 3, 9);
-    expect(e.skip).toBe(225); // a + b
-    expect(e.take).toBe(155 + dpTable[2][4]); // 155 + 140 = 295
+    expect(e.skip).toBe(225);
+    expect(e.take).toBe(155 + dpTable[2][4]);
     expect(e.takesItem).toBe(true);
     expect(e.value).toBe(295);
   });

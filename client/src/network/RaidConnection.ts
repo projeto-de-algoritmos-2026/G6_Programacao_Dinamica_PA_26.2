@@ -7,12 +7,6 @@ export function resolveServerUrl(): string {
   return import.meta.env.VITE_SERVER_URL || DEFAULT_SERVER_URL;
 }
 
-/**
- * Camada de rede do cliente: encapsula o Colyseus e expõe envio e recebimento
- * de mensagens tipados pelo contrato em @spritebreach/shared (ClientMessages e
- * ServerMessages). Assim um erro de digitação no nome da mensagem ou um campo
- * faltando vira erro de compilação, e não um bug silencioso em produção.
- */
 export class RaidConnection {
   private leftOnPurpose = false;
 
@@ -21,7 +15,6 @@ export class RaidConnection {
     readonly serverUrl: string,
   ) {}
 
-  /** Entra (ou cria) uma sala de raid. Lança um erro com mensagem amigável se o servidor estiver fora do ar. */
   static async join(options: RaidJoinOptions, serverUrl = resolveServerUrl()): Promise<RaidConnection> {
     const client = new Client(serverUrl);
     try {
@@ -37,7 +30,6 @@ export class RaidConnection {
     return this.room.sessionId;
   }
 
-  /** Estado sincronizado da sala (schema do servidor). */
   get state(): any {
     return this.room.state;
   }
@@ -50,18 +42,10 @@ export class RaidConnection {
     this.room.onMessage(type, handler);
   }
 
-  /** Chamado uma única vez, quando chega o primeiro estado completo da sala. */
   onFirstState(handler: (state: any) => void): void {
     this.room.onStateChange.once(handler);
   }
 
-  /**
-   * Chamado se a conexão terminar sem que o jogador tenha saído (servidor
-   * desligou ou reiniciou, rede caiu etc.). Não dispara em leave(). Atenção:
-   * um desligamento gracioso do servidor fecha com o código 4000, o mesmo de
-   * uma saída normal, então quem decide se isso é uma queda é o chamador
-   * (por exemplo, ignorando quando a raid já terminou).
-   */
   onConnectionLost(handler: (code: number) => void): void {
     this.room.onLeave((code) => {
       if (!this.leftOnPurpose) handler(code);

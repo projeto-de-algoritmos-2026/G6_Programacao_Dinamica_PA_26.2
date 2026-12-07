@@ -89,11 +89,6 @@ function disposeLabelSprites(root: THREE.Object3D): void {
   });
 }
 
-/**
- * Estúdio 3D interativo para o Modo Debug (inspeção 1-a-1 ou galeria completa)
- * de todos os Inimigos, Sprites e Rádios de SPRITEBREACH.
- * Zero PointLight dinâmico, zero alocações no loop de 60 FPS e dispose completo de VRAM.
- */
 export class DebugShowcaseEngine {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -107,7 +102,6 @@ export class DebugShowcaseEngine {
   private viewMode: DebugViewMode = 'single';
   private selectedId: string = ALL_ENTITY_KINDS[0] ?? 'malo_entity';
 
-  // Controles de animação
   private enemyState: DebugEnemyState = 'stalk';
   private enemySpeed = DEFAULT_ENEMY_SPEEDS.stalk;
   private enemyDist = 5.0;
@@ -116,7 +110,6 @@ export class DebugShowcaseEngine {
   private autoRotate = false;
   private deathElapsed = 0;
 
-  // Câmera orbital + pan suave
   private orbitTheta = 0.45;
   private orbitPhi = 1.24;
   private orbitRadius = 3.8;
@@ -124,7 +117,6 @@ export class DebugShowcaseEngine {
   private desiredTarget = new THREE.Vector3(0, 1.0, 0);
   private desiredRadius = 3.8;
 
-  // Input de ponteiro e teclado
   private draggingMode: 'none' | 'orbit' | 'pan' = 'none';
   private lastPtrX = 0;
   private lastPtrY = 0;
@@ -154,7 +146,6 @@ export class DebugShowcaseEngine {
       180,
     );
 
-    // Iluminação fixa de estúdio (ZERO PointLight dinâmico!)
     const hemi = new THREE.HemisphereLight(0xf8fafc, 0x262936, 1.35);
     const key = new THREE.DirectionalLight(0xfff7ed, 1.55);
     key.position.set(8, 16, 10);
@@ -162,7 +153,6 @@ export class DebugShowcaseEngine {
     rim.position.set(-10, 9, -12);
     this.scene.add(hemi, key, rim);
 
-    // Chão e grade de medição (y = 0 exato para auditar contato com o piso!)
     const floor = new THREE.Mesh(
       new THREE.PlaneGeometry(140, 140),
       new THREE.MeshLambertMaterial({ color: 0x171a22 }),
@@ -175,7 +165,6 @@ export class DebugShowcaseEngine {
     grid.position.y = 0.001;
     this.studioGroup.add(grid);
 
-    // Régua de altura vertical atrás do pedestal (1m, 2m, 3m)
     const rulerMat = new THREE.MeshBasicMaterial({ color: 0x64748b });
     const post = new THREE.Mesh(new THREE.BoxGeometry(0.03, 3.2, 0.03), rulerMat);
     post.position.set(-1.6, 1.6, -1.6);
@@ -228,7 +217,6 @@ export class DebugShowcaseEngine {
     if (state === 'death' && !wasDeath) {
       this.deathElapsed = 0;
     } else if (wasDeath && state !== 'death') {
-      // Reconstrói o rig para restaurar posição/escala pré-morte
       this.rebuildShowcase();
       this.focusOnId(this.selectedId, false);
     }
@@ -275,7 +263,6 @@ export class DebugShowcaseEngine {
       return;
     }
 
-    // Modo Galeria: todos os itens da categoria lado a lado em grade organizada!
     const ids = this.getAllIdsForCategory(this.category);
     const cols = this.category === 'enemies' ? 8 : 6;
     const spacing = this.category === 'enemies' ? 4.8 : this.category === 'sprites' ? 1.85 : 1.45;
@@ -340,7 +327,6 @@ export class DebugShowcaseEngine {
           rig.update(dtSec, timeSec + seedOffset, this.enemyState, this.enemySpeed, this.enemyDist);
         }
       };
-      // Avalia 1 frame para medir a bounding box da pose real!
       rig.update(0.016, 0, this.enemyState === 'death' ? 'stalk' : this.enemyState, this.enemySpeed, this.enemyDist);
       labelText = id.replace(/_/g, ' ').toUpperCase();
       defaultRadius = 2.4;
@@ -506,7 +492,6 @@ export class DebugShowcaseEngine {
       this.orbitTheta += dtSec * 0.55;
     }
 
-    // Navegação livre WASD para passear pela galeria completa
     if (this.keys.size > 0) {
       const moveSpeed = Math.max(3.5, this.orbitRadius * 0.9) * dtSec;
       this.camera.getWorldDirection(_fwd);

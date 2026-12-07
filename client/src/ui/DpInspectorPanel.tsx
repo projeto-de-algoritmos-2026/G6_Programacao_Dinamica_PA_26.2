@@ -11,21 +11,11 @@ interface Props {
 
 type Mode = 'full' | 'step';
 
-/**
- * Inspector didático da matriz dp[i][w] e reconstrução via backtracking
- * para apresentação acadêmica do algoritmo Knapsack 0/1.
- *
- * Dois modos:
- * - Tabela completa: a matriz pronta, com o caminho de reconstrução destacado.
- * - Passo a passo: preenche a matriz célula a célula (mostrando as duas
- *   células de onde cada valor vem) e depois anima a reconstrução.
- */
 export const DpInspectorPanel: React.FC<Props> = ({ result, itemsInput, onClose }) => {
   const { dpTable, capacity, backtrackPath, selectedItems, maxValue, totalWeight } = result;
   const n = dpTable.length - 1;
   const cols = useMemo(() => Array.from({ length: capacity + 1 }, (_, w) => w), [capacity]);
 
-  // Reconstrução na ordem em que acontece: de i = n até 1
   const backtrackOrder = useMemo(
     () => [...backtrackPath].sort((a, b) => b.itemIndex - a.itemIndex),
     [backtrackPath],
@@ -37,7 +27,7 @@ export const DpInspectorPanel: React.FC<Props> = ({ result, itemsInput, onClose 
   const [mode, setMode] = useState<Mode>('full');
   const [step, setStep] = useState(totalSteps);
   const [playing, setPlaying] = useState(false);
-  const [speed, setSpeed] = useState(8); // passos por segundo
+  const [speed, setSpeed] = useState(8);
   const [hover, setHover] = useState<{ i: number; w: number } | null>(null);
 
   const isStep = mode === 'step';
@@ -74,7 +64,6 @@ export const DpInspectorPanel: React.FC<Props> = ({ result, itemsInput, onClose 
   const isFilled = (i: number, w: number) =>
     i === 0 || (i - 1) * (capacity + 1) + w < shownStep;
 
-  // Célula que acabou de ser preenchida (só no modo passo a passo)
   const current =
     isStep && shownStep > 0 && shownStep <= fillSteps
       ? {
@@ -224,7 +213,6 @@ export const DpInspectorPanel: React.FC<Props> = ({ result, itemsInput, onClose 
         )}
 
         <div className="flex-1 overflow-auto p-4 space-y-4">
-          {/* Explicação da célula em foco ou do passo da reconstrução */}
           {(isStep || hover) && (
             <div className="min-h-[52px] rounded-md border border-white/10 bg-white/[0.03] px-3 py-2 text-xs font-mono">
               {explanation ? (

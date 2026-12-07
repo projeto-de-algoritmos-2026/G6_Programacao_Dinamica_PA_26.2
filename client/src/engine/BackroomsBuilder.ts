@@ -60,29 +60,24 @@ function pushQuadWithAO(
   batch.indices.push(baseVert, baseVert + 1, baseVert + 2, baseVert, baseVert + 2, baseVert + 3);
 }
 
-/**
- * Modo de mapeamento vertical (V) das paredes por zona:
- * - 'single': parede arquitetural de pé-direito único (V=0 no chão, V=1 no teto; fáscias usam faixa superior limpa).
- * - 'tiled': parede modular/multi-andar 100% periódica em Y com número exato de repetições (sem cortar janelas/azulejos).
- */
 const ZONE_WALL_UV: Record<BackroomsZone, { mode: 'single' | 'tiled'; repeatsY: number }> = {
-  0: { mode: 'single', repeatsY: 1 },    // Level 0: rodapé + papel de parede amarelo até o teto
-  1: { mode: 'tiled', repeatsY: 1.5 },   // Level 1: blocos de concreto de galpão (5.04m)
-  2: { mode: 'single', repeatsY: 1 },    // Level 974: lambril branco + papel de parede pastel
-  3: { mode: 'tiled', repeatsY: 1.5 },   // Level 37: azulejos quadrados 16x16 (24 fiadas exatas em 6.3m)
-  4: { mode: 'single', repeatsY: 1 },    // Level Fun: rodapé + faixa festiva + parede limpa
-  5: { mode: 'single', repeatsY: 1 },    // Level !: azulejo hospitalar inferior + bate-maca vermelho + gesso
-  6: { mode: 'single', repeatsY: 1 },    // Level 94: fachada completa de casa suburbana surreal (5.94m)
-  7: { mode: 'tiled', repeatsY: 1.5 },   // Level 3999: vidraça espacial 2x2 (3 módulos exatos em 4.86m)
-  8: { mode: 'tiled', repeatsY: 3 },     // Level 188: exatamente 3 andares de janelas em 10.44m
-  9: { mode: 'single', repeatsY: 1 },    // Level 4: drywall corporativo + rodapé vinílico
-  10: { mode: 'single', repeatsY: 1 },   // Level 5: boiserie mogno + damasco bordô + sancas
-  11: { mode: 'tiled', repeatsY: 3 },    // Level 11: exatamente 3 andares de arranha-céu em 9.54m
-  12: { mode: 'tiled', repeatsY: 2 },    // Level 7: muralha oceânica de concreto úmido (2 repetições exatas)
-  13: { mode: 'single', repeatsY: 1 },   // The End: estante completa de biblioteca do piso ao teto
-  14: { mode: 'single', repeatsY: 1 },   // Level 9: fachada completa de casa suburbana noturna
-  15: { mode: 'single', repeatsY: 1 },   // Level 33: vitrine nostálgica de shopping dos anos 80
-  16: { mode: 'single', repeatsY: 1 },   // Level 150: parede de vidro e ferro forjado da estufa solar
+  0: { mode: 'single', repeatsY: 1 },
+  1: { mode: 'tiled', repeatsY: 1.5 },
+  2: { mode: 'single', repeatsY: 1 },
+  3: { mode: 'tiled', repeatsY: 1.5 },
+  4: { mode: 'single', repeatsY: 1 },
+  5: { mode: 'single', repeatsY: 1 },
+  6: { mode: 'single', repeatsY: 1 },
+  7: { mode: 'tiled', repeatsY: 1.5 },
+  8: { mode: 'tiled', repeatsY: 3 },
+  9: { mode: 'single', repeatsY: 1 },
+  10: { mode: 'single', repeatsY: 1 },
+  11: { mode: 'tiled', repeatsY: 3 },
+  12: { mode: 'tiled', repeatsY: 2 },
+  13: { mode: 'single', repeatsY: 1 },
+  14: { mode: 'single', repeatsY: 1 },
+  15: { mode: 'single', repeatsY: 1 },
+  16: { mode: 'single', repeatsY: 1 },
 };
 
 function batchToGeometry(batch: QuadBatch): THREE.BufferGeometry {
@@ -103,15 +98,6 @@ function makeZoneRecord<T>(factory: (z: BackroomsZone) => T): Record<BackroomsZo
   return rec;
 }
 
-/**
- * A geometria do labirinto é agrupada em blocos de CHUNK_CELLS × CHUNK_CELLS
- * células (uma malha por material por bloco), cada um com bounding sphere
- * própria. Com uma malha por zona, a do Level 0 (o anel externo) envolvia o
- * mapa inteiro e nunca era descartada pelo frustum culling.
- *
- * 16 células = 64 m: blocos menores cortariam mais triângulos, mas
- * aumentariam demais o número de draw calls.
- */
 export const CHUNK_CELLS = 16;
 
 type BatchKind = 'wall' | 'floor' | 'ceiling';
@@ -140,7 +126,6 @@ export class BackroomsBuilder {
       return map.zones[gz * size + gx] as BackroomsZone;
     };
 
-    // chave: tipo|zona|blocoX|blocoZ
     const batches = new Map<string, { kind: BatchKind; zone: BackroomsZone; batch: QuadBatch }>();
     const batchFor = (kind: BatchKind, zone: BackroomsZone, gx: number, gz: number): QuadBatch => {
       const key = `${kind}|${zone}|${Math.floor(gx / CHUNK_CELLS)}|${Math.floor(gz / CHUNK_CELLS)}`;
@@ -171,11 +156,9 @@ export class BackroomsBuilder {
       let vTop = uvCfg.repeatsY;
       if (yBot > 0.05) {
         if (uvCfg.mode === 'single') {
-          // Fáscia acima de uma passagem mais baixa: usa apenas a faixa superior limpa da parede (sem rodapé flutuante!)
           vBot = 0.52;
           vTop = 0.96;
         } else {
-          // Fáscia em parede modular/multi-andar: alinha perfeitamente com as fiadas da parede adjacente!
           vBot = (yBot / hWall) * uvCfg.repeatsY;
           vTop = (yTop / hWall) * uvCfg.repeatsY;
         }
@@ -207,7 +190,6 @@ export class BackroomsBuilder {
 
         zoneWalkableCells[zone].push({ gx, gz, wx: x0 + cs * 0.5, wz: z0 + cs * 0.5 });
 
-        // Piso (+Y) com Ambient Occlusion assado por vértice
         const nW = isSolid(gx - 1, gz) ? 1 : 0;
         const nE = isSolid(gx + 1, gz) ? 1 : 0;
         const nN = isSolid(gx, gz - 1) ? 1 : 0;
@@ -224,7 +206,6 @@ export class BackroomsBuilder {
           [cornerAO(nW, nS), cornerAO(nE, nS), cornerAO(nE, nN), cornerAO(nW, nN)],
         );
 
-        // Teto (-Y) por zona (Level 94 campo de trigo e Level 188 pátio têm céu aberto!)
         if (!arch.openSky) {
           pushQuadWithAO(
             batchFor('ceiling', zone, gx, gz),
@@ -253,8 +234,6 @@ export class BackroomsBuilder {
           if (nb.solid) {
             emitWallFace(wallBatch, zone, hWall, nb.dir, x0, x1, z0, z1, 0, hWall, wallAO);
           } else {
-            // Se a célula vizinha tem teto mais baixo (ex.: transição Dead Mall 7.7m -> Lobby 3.6m
-            // ou Campo/Pátio aberto -> corredor fechado), emite a fachada superior sobre a abertura!
             const nbZone = getNeighborZone(nb.nx, nb.nz, zone);
             const nbArch = ZONE_ARCHITECTURE[nbZone];
             if (!nbArch.openSky && (arch.openSky || hWall > nbArch.wallHeight + 0.05)) {
@@ -640,7 +619,6 @@ export class BackroomsBuilder {
     };
 
     ALL_ZONES.forEach((z) => {
-      // Equilibra emissivo das superfícies: legível em zonas claras e escuro real em zonas noturnas/apagões
       wallMats[z].emissiveIntensity *= 0.58;
       floorMats[z].emissiveIntensity *= 0.58;
       ceilingMats[z].emissiveIntensity *= 0.68;
@@ -652,16 +630,13 @@ export class BackroomsBuilder {
       const material = kind === 'wall' ? wallMats[zone] : kind === 'floor' ? floorMats[zone] : ceilingMats[zone];
       const mesh = new THREE.Mesh(batchToGeometry(batch), material);
       mesh.frustumCulled = true;
-      // o labirinto é estático: a matriz é calculada uma vez só
       mesh.matrixAutoUpdate = false;
       mesh.updateMatrix();
       this.group.add(mesh);
     }
 
-    // Estruturas e decorações instanciadas por zona (SRP -> ZoneDecorBuilder)
     this.decor.buildAll(this.group, map, zoneWalkableCells, rng);
 
-    // Portais / Elevadores de Extração
     const exitMat = applyPS1Material(
       new THREE.MeshBasicMaterial({ map: textures.exitDoor, side: THREE.DoubleSide }),
     );
@@ -705,7 +680,6 @@ export class BackroomsBuilder {
       this.extractionVisuals.set(ext.id, { id: ext.id, group: g, ring, beaconLight });
     }
 
-    // Frustum culling com bounding sphere exato em cada InstancedMesh decorativo!
     this.group.traverse((obj) => {
       if ((obj as THREE.InstancedMesh).isInstancedMesh) {
         const im = obj as THREE.InstancedMesh;
@@ -741,7 +715,6 @@ export class BackroomsBuilder {
     this.lastDimZone = null;
   }
 
-  /** Escurece o emissivo das luminárias do teto na zona atual durante apagões localizados/globais. */
   setCeilingLightFactor(zone: BackroomsZone, lightFactor: number): void {
     if (this.lastDimZone !== null && this.lastDimZone !== zone) {
       const prev = this.ceilingMats.get(this.lastDimZone);

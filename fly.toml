@@ -1,5 +1,3 @@
-# Configuração do Fly.io para o servidor Colyseus (usa o Dockerfile da raiz).
-# Primeiro deploy: fly launch --no-deploy --copy-config && fly deploy
 app = "spritebreach-server"
 primary_region = "gru"
 

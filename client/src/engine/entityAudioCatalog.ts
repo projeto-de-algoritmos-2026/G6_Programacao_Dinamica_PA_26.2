@@ -23,10 +23,8 @@ export interface EntityStepProfile {
   patrolVol?: number;
 }
 
-/** Catálogo 1:1 de vocalizações espaciais únicas para todas as 42 espécies das Backrooms. */
 export const ENTITY_VOCAL_CFG: Record<EntityKind, EntityVocalProfile> = (() => {
   const base: Record<EntityKind, EntityVocalProfile> = {
-  // 12 espécies originais (cada uma com arquivo próprio dedicado!)
   bacteria: { sounds: ['ent_bacteria_1', 'ent_bacteria_2'], chaseRate: 1.04, patrolRate: 0.86 },
   camhead: { sounds: ['ent_camhead'], chaseRate: 1.12, patrolRate: 0.94, maxDist: 34 },
   watcher: { sounds: ['ent_watcher'], chaseRate: 0.92, patrolRate: 0.84, maxDist: 34 },
@@ -40,7 +38,6 @@ export const ENTITY_VOCAL_CFG: Record<EntityKind, EntityVocalProfile> = (() => {
   boiled_one: { sounds: ['ent_boiled'], chaseRate: 0.98, patrolRate: 0.86, maxDist: 38, refDist: 5.0 },
   kunekune: { sounds: ['ent_kunekune'], chaseRate: 1.12, patrolRate: 0.92, maxDist: 36 },
 
-  // 30 espécies adicionais (todas com asset .mp3 original e assinatura acústica distinta!)
   skin_stealer: { sounds: ['ent_skin_stealer'], chaseRate: 1.15, patrolRate: 0.92 },
   clump: { sounds: ['ent_clump'], chaseRate: 1.16, patrolRate: 0.88 },
   drowned_husk: { sounds: ['ent_drowned_husk'], chaseRate: 1.08, patrolRate: 0.88 },
@@ -82,7 +79,6 @@ export const ENTITY_VOCAL_CFG: Record<EntityKind, EntityVocalProfile> = (() => {
   sun_mantis: { sounds: ['ent_sun_mantis'], chaseRate: 1.2, patrolRate: 0.96, chaseVol: 0.9, patrolVol: 0.52, maxDist: 36 },
   };
 
-  // Enriquece TODAS as 51 espécies com pools distintos de idle/espreita, caça, ataque e morte!
   const playfulKinds = new Set<EntityKind>(['partygoer', 'party_host', 'kitty_stalker', 'stitched_plush', 'malo_entity', 'cartoon_cat', 'smiler']);
   const insectBoneKinds = new Set<EntityKind>(['the_locust', 'porcelain_spider', 'sun_mantis', 'deathmoth_queen', 'mall_skeleton', 'mannequin', 'inverted_crawler', 'scp_3199']);
   const analogGhostKinds = new Set<EntityKind>(['road_stalker', 'alternate_stalker', 'boiled_one', 'camhead', 'glitch_phantom', 'shadow_crowd', 'duller', 'watcher', 'memory_phantom', 'sleep_reaper', 'weeping_angel', 'kunekune', 'animation_head']);
@@ -126,9 +122,7 @@ export const ENTITY_VOCAL_CFG: Record<EntityKind, EntityVocalProfile> = (() => {
   return base;
 })();
 
-/** Perfis de passos / locomoção 3D diferenciados para cada espécie terrestre/aquática. */
 export const ENTITY_STEP_CFG: Partial<Record<EntityKind, EntityStepProfile>> = {
-  // Ossos secos / madeira / porcelana / articulações quebradas
   mannequin: { pool: ['mstep_bone_1', 'mstep_bone_2'], chaseRate: 1.24, patrolRate: 1.0 },
   wendigo: { pool: ['mstep_bone_1', 'mstep_bone_2'], chaseRate: 1.18, patrolRate: 0.94, patrolVol: 0.42 },
   wretch: { pool: ['mstep_bone_1', 'mstep_bone_2'], chaseRate: 1.26, patrolRate: 1.0 },
@@ -137,7 +131,6 @@ export const ENTITY_STEP_CFG: Partial<Record<EntityKind, EntityStepProfile>> = {
   scp_3199: { pool: ['mstep_bone_1', 'mstep_bone_2'], chaseRate: 1.32, patrolRate: 1.04 },
   vita_mimic: { pool: ['mstep_bone_1', 'mstep_bone_2'], chaseRate: 1.22, patrolRate: 0.86, patrolVol: 0.28 },
 
-  // Skitter rápido (aranhas, quadrúpedes, rastejantes)
   inverted_crawler: { pool: ['mstep_skitter_1', 'mstep_skitter_2'], chaseRate: 1.18, patrolRate: 0.95 },
   the_locust: { pool: ['mstep_skitter_1', 'mstep_skitter_2'], chaseRate: 1.22, patrolRate: 0.95 },
   porcelain_spider: { pool: ['mstep_skitter_1', 'mstep_skitter_2'], chaseRate: 1.4, patrolRate: 1.08 },
@@ -147,7 +140,6 @@ export const ENTITY_STEP_CFG: Partial<Record<EntityKind, EntityStepProfile>> = {
   the_rake: { pool: ['mstep_claw_1', 'mstep_claw_2'], chaseRate: 1.28, patrolRate: 0.92 },
   bridge_worm: { pool: ['mstep_wet_1', 'mstep_wet_2'], chaseRate: 0.92, patrolRate: 0.78 },
 
-  // Úmido / viscoso / submerso
   drowned_husk: { pool: ['mstep_wet_1', 'mstep_wet_2', 'step_water_1'], chaseRate: 1.08, patrolRate: 0.84, chaseVol: 0.88, patrolVol: 0.56 },
   clump: { pool: ['mstep_wet_1', 'mstep_wet_2'], chaseRate: 1.22, patrolRate: 0.92, chaseVol: 0.84, patrolVol: 0.45 },
   false_hydra: { pool: ['mstep_wet_1', 'mstep_wet_2'], chaseRate: 0.82, patrolRate: 0.72, chaseVol: 0.86, patrolVol: 0.52 },
@@ -155,7 +147,6 @@ export const ENTITY_STEP_CFG: Partial<Record<EntityKind, EntityStepProfile>> = {
   abyssal_angler: { pool: ['mstep_wet_1', 'step_water_2'], chaseRate: 1.12, patrolRate: 0.82 },
   ningen: { pool: ['mstep_wet_1', 'step_water_3'], chaseRate: 0.74, patrolRate: 0.68, chaseVol: 0.92, patrolVol: 0.62 },
 
-  // Silencioso / sussurrante / perseguidores de canto
   kunekune: { pool: ['mstep_rustle_1', 'mstep_rustle_2'], chaseRate: 1.08, patrolRate: 0.92, chaseVol: 0.72, patrolVol: 0.42 },
   shadow_crowd: { pool: ['mstep_rustle_1', 'mstep_rustle_2'], chaseRate: 1.08, patrolRate: 0.92, chaseVol: 0.68, patrolVol: 0.36 },
   kitty_stalker: { pool: ['mstep_rustle_1', 'mstep_rustle_2'], chaseRate: 0.92, patrolRate: 0.85, chaseVol: 0.34, patrolVol: 0.16 },
@@ -165,13 +156,11 @@ export const ENTITY_STEP_CFG: Partial<Record<EntityKind, EntityStepProfile>> = {
   stitched_plush: { pool: ['mstep_rustle_1', 'mstep_rustle_2'], chaseRate: 0.96, patrolRate: 0.8, chaseVol: 0.72, patrolVol: 0.32 },
   deathmoth_queen: { pool: ['mstep_rustle_1', 'mstep_rustle_2'], chaseRate: 1.38, patrolRate: 1.12, chaseVol: 0.76, patrolVol: 0.44 },
 
-  // Mecânico / stop-motion / analógico
   camhead: { pool: ['mstep_mech_1', 'mstep_mech_2'], chaseRate: 1.08, patrolRate: 0.92 },
   glitch_phantom: { pool: ['mstep_mech_1', 'mstep_mech_2'], chaseRate: 1.12, patrolRate: 0.94 },
   animation_head: { pool: ['mstep_mech_1', 'mstep_mech_2'], chaseRate: 1.16, patrolRate: 0.94 },
   cartoon_cat: { pool: ['mstep_mech_1', 'mstep_mech_2'], chaseRate: 1.18, patrolRate: 0.92, chaseVol: 0.78, patrolVol: 0.46 },
 
-  // Pesado / colossal
   boiled_one: { pool: ['mstep_heavy_1', 'mstep_heavy_2'], chaseRate: 0.78, patrolRate: 0.78, chaseVol: 0.96, patrolVol: 0.92 },
   siren_head: { pool: ['mstep_heavy_1', 'mstep_heavy_2'], chaseRate: 0.72, patrolRate: 0.72, chaseVol: 1.0, patrolVol: 0.96 },
   tiny_leviathan: { pool: ['mstep_heavy_1', 'mstep_heavy_2'], chaseRate: 0.68, patrolRate: 0.68, chaseVol: 1.0, patrolVol: 0.92 },
@@ -180,7 +169,6 @@ export const ENTITY_STEP_CFG: Partial<Record<EntityKind, EntityStepProfile>> = {
   bacteria: { pool: ['mstep_heavy_1', 'mstep_heavy_2'], chaseRate: 1.06, patrolRate: 0.9 },
   partygoer: { pool: ['mstep_heavy_1', 'mstep_heavy_2'], chaseRate: 1.06, patrolRate: 0.9 },
 
-  // 9 novas espécies (Nível 9, Nível 33 e Nível 150)
   weeping_angel: { pool: ['mstep_heavy_1', 'mstep_heavy_2'], chaseRate: 1.22, patrolRate: 0.95, chaseVol: 0.9, patrolVol: 0.3 },
   sleep_reaper: { pool: ['mstep_rustle_1', 'mstep_rustle_2'], chaseRate: 0.95, patrolRate: 0.8, chaseVol: 0.65, patrolVol: 0.34 },
   night_ghoul: { pool: ['mstep_claw_1', 'mstep_claw_2'], chaseRate: 1.24, patrolRate: 0.96 },

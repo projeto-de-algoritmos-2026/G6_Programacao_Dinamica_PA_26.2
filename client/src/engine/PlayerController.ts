@@ -130,7 +130,6 @@ export class PlayerController {
       return;
     }
 
-    // [G] radar de sinais ([R] é recarregar)
     if (e.code === 'KeyG' && !e.repeat) {
       this.onToggleRadar?.();
       return;
@@ -244,7 +243,6 @@ export class PlayerController {
     const now = Date.now();
     const slideStaminaCost = overloadRatio > 0 ? 28 : 18;
 
-    // Slide Zero Build (C / Ctrl no chão enquanto se move)
     if (
       input.slide &&
       !isReloading &&
@@ -260,7 +258,6 @@ export class PlayerController {
       this.slideDirZ = worldDz;
     }
 
-    // Pulo Zero Build (Space — pode cancelar o slide com impulso!)
     if (input.jump && this.isGrounded) {
       this.vy = GAME_CONSTANTS.JUMP_VELOCITY * (1 - overloadRatio * 0.16);
       this.isGrounded = false;
@@ -298,7 +295,6 @@ export class PlayerController {
       speed *= 1.42;
     }
 
-    // Gravidade e salto
     if (!this.isGrounded || this.vy > 0) {
       this.vy += GAME_CONSTANTS.GRAVITY * dtSec;
       this.y += this.vy * dtSec;
@@ -320,20 +316,17 @@ export class PlayerController {
     this.x = next.x;
     this.z = next.z;
 
-    // Velocidade real pós-colisão (imune a reconciliação de rede 20Hz -> animação 100% lisa!)
     const actualSpeed = Math.hypot(this.x - prevX, this.z - prevZ) / Math.max(0.001, dtSec);
     const speedAlpha = 1 - Math.exp(-Math.min(dtSec, 0.05) * 16);
     this.currentSpeed = THREE.MathUtils.lerp(this.currentSpeed, actualSpeed, speedAlpha);
     if (this.currentSpeed < 0.05 && mag < 0.05) this.currentSpeed = 0;
   }
 
-  /** Impulso tátil de recuo da câmera por disparo (com recuperação elástica suave!). */
   addRecoilKick(pitchKick: number, yawKick: number): void {
     this.recoilPitchKick = Math.min(0.14, this.recoilPitchKick + pitchKick);
     this.recoilYawKick = THREE.MathUtils.clamp(this.recoilYawKick + yawKick, -0.06, 0.06);
   }
 
-  /** Efeito dramático de terror "Zoom In -> Zoom Out" quando um monstro inicia perseguição! */
   triggerChaseZoom(): void {
     this.chaseZoomElapsed = 0;
     this.chaseZoomTiltSign = Math.random() < 0.5 ? -1 : 1;
@@ -344,11 +337,6 @@ export class PlayerController {
     return this.chasePulseLevel;
   }
 
-  /**
-   * Atualiza câmera em **1ª pessoa imersiva (padrão)** ou **3ª pessoa over-the-shoulder** (`[V]`):
-   * - 1ª pessoa: head-bob orgânico, abaixamento + leve inclinação no Slide, campo de visão tático e pitch amplo.
-   * - 3ª pessoa: spring-arm triplo anti-parede over-the-shoulder.
-   */
   updateOverShoulderCamera(
     camera: THREE.PerspectiveCamera,
     map: BackroomsMap,
@@ -356,13 +344,11 @@ export class PlayerController {
     timeSec = 0,
     dtSec = 0.016,
   ): void {
-    // Recuperação elástica rápida do recuo da câmera
     this.recoilPitchKick = THREE.MathUtils.lerp(this.recoilPitchKick, 0, 0.22);
     this.recoilYawKick = THREE.MathUtils.lerp(this.recoilYawKick, 0, 0.24);
     if (Math.abs(this.recoilPitchKick) < 0.0004) this.recoilPitchKick = 0;
     if (Math.abs(this.recoilYawKick) < 0.0004) this.recoilYawKick = 0;
 
-    // Calcula curva cinematográfica de Zoom In (-18° FOV) -> Zoom Out (+7° overshoot -> base)
     let chaseFovOffset = 0;
     let chaseRoll = 0;
     let chaseShakePitch = 0;
@@ -371,7 +357,6 @@ export class PlayerController {
       this.chaseZoomElapsed += dtSec;
       const t = this.chaseZoomElapsed;
       if (t < 0.17) {
-        // Fase 1: Zoom In abrupto e opressivo!
         const p = t / 0.17;
         const ease = 1 - Math.pow(1 - p, 3);
         chaseFovOffset = -18.5 * ease;
@@ -380,7 +365,6 @@ export class PlayerController {
         chaseShakeYaw = Math.cos(t * 82) * 0.012 * (1 - p * 0.3);
         this.chasePulseLevel = Math.max(this.chasePulseLevel, ease);
       } else if (t < 0.92) {
-        // Fase 2: Zoom Out elástico com leve overshoot para dar sensação de vertigem
         const p = (t - 0.17) / 0.75;
         const dampedWave = Math.cos(p * Math.PI * 1.18) * Math.exp(-p * 2.5);
         chaseFovOffset = -18.5 * dampedWave;

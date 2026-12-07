@@ -36,24 +36,19 @@ export interface BoneDriverInput {
 }
 
 export interface BoneDriverDeathInput {
-  progress: number; // 0..1
+  progress: number;
   timeSec: number;
   fallDir: number;
   seed: number;
 }
 
 export interface BoneDriverInstance {
-  /** Chamado ANTES de `mixer.update()` para zerar ossos de overlay (impede acúmulo infinito!). */
   beforeMixer?: (state: string) => void;
-  /** Retorna false se o driver assumir controle total do esqueleto neste estado (pausando o mixer). */
   shouldUpdateMixer?: (state: string) => boolean;
-  /** Chamado APÓS `mixer.update()` para aplicar pose procedural ou espasmos aditivos em espaço do modelo. */
   afterMixer: (input: BoneDriverInput) => void;
-  /** Coreografia esquelética de morte (dobrar joelhos, arqueamento, queda orgânica). */
   onDeath?: (input: BoneDriverDeathInput) => void;
 }
 
-// Scratch objects pré-alocados (ZERO alocações no loop 60 FPS!)
 const _euler = new THREE.Euler(0, 0, 0, 'XYZ');
 const _qWorld = new THREE.Quaternion();
 const _qLocalDelta = new THREE.Quaternion();
@@ -79,7 +74,6 @@ export function captureWorldBone(
   };
 }
 
-/** Busca um osso tolerando sanitização de pontos e dois-pontos do GLTFLoader. */
 export function findWorldBone(
   model: THREE.Object3D,
   pivotInvQuat: THREE.Quaternion,
@@ -100,11 +94,6 @@ export function findWorldBone(
   return null;
 }
 
-/**
- * Define a rotação de um osso em ESPAÇO DO MODELO (+X esquerda, +Y cima, +Z frente),
- * independente dos eixos locais do Blender/Source/Mixamo!
- * Ordem 'XYZ': aplica roll (Z, baixar braços do T/A-pose) primeiro, depois yaw (Y), depois pitch (X, balanço frente/trás)!
- */
 export function setModelRot(b: WorldBone | null, pitch: number, yaw: number, roll: number): void {
   if (!b) return;
   _euler.set(pitch, yaw, roll, 'XYZ');
@@ -113,7 +102,6 @@ export function setModelRot(b: WorldBone | null, pitch: number, yaw: number, rol
   b.obj.quaternion.copy(_qLocalDelta).multiply(b.restQuat);
 }
 
-/** Aplica rotação aditiva em espaço do modelo sobre a pose atual do AnimationMixer (sem acúmulo!). */
 function addModelRot(b: WorldBone | null, pitch: number, yaw: number, roll: number): void {
   if (!b) return;
   _euler.set(pitch, yaw, roll, 'XYZ');
@@ -127,13 +115,6 @@ function resetBone(b: WorldBone | null): void {
   b.obj.quaternion.copy(b.restQuat);
 }
 
-/**
- * Cria o driver procedural de ossos em espaço do modelo para:
- * - Os 5 esqueletos sem clipes (Siren Head, Vita Mimic, Hollow Faceling, SCP-106, Kitty)
- * - Híbrido Mixamo (Skin-Stealer: stalk/patrol/windup/attack/stunned procedurais + sprint Mixamo real)
- * - Party Host (coluna + todos os 12 tentáculos pulsando e atacando)
- * - Camadas aditivas específicas por morfologia para todos os GLBs com AnimationMixer.
- */
 export function createBoneDriver(
   model: THREE.Object3D,
   pivot: THREE.Object3D,
@@ -145,9 +126,6 @@ export function createBoneDriver(
   pivot.getWorldQuaternion(_qPivotInv).invert();
   const pInv = _qPivotInv.clone();
 
-  // ---------------------------------------------------------------------------
-  // 1. SIREN HEAD (ValveBiped_Bip01 — 58 ossos, 0 clipes — 8 estados completos!)
-  // ---------------------------------------------------------------------------
   if (kind === 'siren_head') {
     const pelvis = findWorldBone(model, pInv, ['ValveBiped_Bip01_Pelvis_01']);
     const spine = findWorldBone(model, pInv, ['ValveBiped_Bip01_Spine_02']);
@@ -204,7 +182,6 @@ export function createBoneDriver(
         setModelRot(spine2, hunch * 0.34 + vib * 0.3, -s * 0.1 * move, vib * 0.28);
         setModelRot(spine4, windupBlend * -0.18 + attackBlend * 0.24, Math.sin(t * 1.05) * 0.18, 0);
 
-        // Pescoço/sirenes: radar lento na patrulha -> inclinação curiosa no stalk -> vibração sônica brutal no windup!
         const radarYaw = Math.sin(t * (isStalk ? 0.55 : 0.9)) * (isWindup ? 0.08 : 0.42);
         setModelRot(
           neck,
@@ -213,7 +190,6 @@ export function createBoneDriver(
           Math.cos(t * 1.05) * 0.24 + vib + stunBlend * Math.sin(t * 18) * 0.32,
         );
 
-        // Ombros e braços cadavéricos (rest pose já é quase vertical — drop suave -0.10/+0.10 evita cruzar no corpo!)
         setModelRot(clavL, breathe * 0.04 + windupBlend * -0.15, 0, -0.04 + windupBlend * 0.12);
         setModelRot(clavR, breathe * 0.04 + windupBlend * -0.15, 0, 0.04 - windupBlend * 0.12);
 
@@ -230,7 +206,6 @@ export function createBoneDriver(
         setModelRot(foreR, -0.36 - Math.max(0, -armSwing) * 0.38 - reach * 0.35 - stunBlend * 0.95, 0, 0);
         setModelRot(handR, Math.cos(t * (isChase ? 9 : 2.6)) * 0.28 + attackBlend * -0.4, 0, -Math.cos(t * 2.1) * 0.14);
 
-        // Passada pesada de gigante + leve flexão de joelho mesmo parado (ZERO pernas travadas!)
         const idleKnee = 0.08 + breathe * 0.02 + windupBlend * 0.22 + stunBlend * 0.18;
         setModelRot(thighL, -idleKnee - s * 0.62 * move, 0, 0);
         setModelRot(calfL, idleKnee * 1.6 + Math.max(0, -c) * 0.78 * move, 0, 0);
@@ -256,9 +231,6 @@ export function createBoneDriver(
     };
   }
 
-  // ---------------------------------------------------------------------------
-  // 2. VITA MIMIC / ELDER MIMIC (87 ossos com mandíbula `jaw_07`, 0 clipes)
-  // ---------------------------------------------------------------------------
   if (kind === 'vita_mimic') {
     const hips = findWorldBone(model, pInv, ['hips_01']);
     const spine = findWorldBone(model, pInv, ['spine_02']);
@@ -306,14 +278,12 @@ export function createBoneDriver(
         const breathe = Math.sin(t * (aggressive ? 8.5 : isWindup ? 11.0 : 2.4));
         const snap = (twitch + windupBlend * 0.7) * Math.sin(t * 68) * 0.4;
 
-        // Postura agachada de predador faminto na espreita -> mola tensionada no windup -> bote horizontal no lunge!
         const crouchAmt = stalkBlend * 0.34 + windupBlend * 0.44 + lungeBlend * 0.14;
         setModelRot(hips, crouchAmt + (aggressive ? 0.18 : 0) - stunBlend * 0.24, s * 0.18 * move + Math.sin(t * 1.1) * 0.05, s * 0.09 * move);
         setModelRot(spine, crouchAmt * 1.1 + (aggressive ? 0.26 : 0.08) + breathe * 0.05 - stunBlend * 0.36, 0, s * 0.07 * move);
         setModelRot(spine2, crouchAmt * 0.75 + (aggressive ? 0.2 : 0) + (isAttack ? Math.sin(t * 21) * 0.12 : 0), -s * 0.15 * move + (isAttack ? Math.sin(t * 21) * 0.24 : 0), 0);
         setModelRot(chest, breathe * 0.08, 0, 0);
 
-        // Pescoço torcido + cabeça piscando em espasmos + mandíbula escancarada!
         setModelRot(neck, -crouchAmt * 1.5 - (aggressive ? 0.24 : 0) + stunBlend * 0.25, Math.sin(t * 1.5) * 0.26 * stalkBlend, snap * 0.72);
         setModelRot(head, Math.sin(t * 3.0) * 0.08 + (isAttack ? 0.24 : 0), Math.sin(t * 2.1) * 0.18 + stunBlend * Math.sin(t * 24) * 0.35, 0.34 * stalkBlend + snap * 1.25);
         const jawOpen =
@@ -321,7 +291,6 @@ export function createBoneDriver(
           Math.abs(Math.sin(t * (aggressive || isWindup ? 22 : 5.5))) * (aggressive || isWindup ? 0.24 : 0.06);
         setModelRot(jaw, jawOpen, 0, 0);
 
-        // Compensa braços puxados para trás na rest pose (-0.43 Z) trazendo-os para frente prontos para rasgar!
         setModelRot(shL, -0.14 - windupBlend * 0.2, 0, -0.06);
         setModelRot(shR, -0.14 - windupBlend * 0.2, 0, 0.06);
 
@@ -342,7 +311,6 @@ export function createBoneDriver(
         setModelRot(armR, -reachBase + armSwing - slash - idleSway, 0, 0.22 - windupBlend * 0.26);
         setModelRot(foreR, -0.68 - stalkBlend * 0.42 - windupBlend * 0.55 - Math.max(0, -armSwing) * 0.42 + lungeBlend * 0.45, 0, 0);
 
-        // Pernas dobradas na emboscada -> passada longa predadora
         const legCrouch = stalkBlend * 0.65 + windupBlend * 0.78 + stunBlend * 0.35;
         setModelRot(legL, -legCrouch - s * 0.85 * move, 0, 0);
         setModelRot(shinL, legCrouch * 1.85 + Math.max(0, -c) * 0.92 * move, 0, 0);
@@ -368,9 +336,6 @@ export function createBoneDriver(
     };
   }
 
-  // ---------------------------------------------------------------------------
-  // 3. HOLLOW FACELING (17 ossos, rest é 100% T-POSE -> 8 estados vivos!)
-  // ---------------------------------------------------------------------------
   if (kind === 'hollow_faceling') {
     const spine1 = findWorldBone(model, pInv, ['spine1_11_16']);
     const spine2 = findWorldBone(model, pInv, ['spine2_6_9']);
@@ -409,7 +374,6 @@ export function createBoneDriver(
         const c = Math.cos(walkPhase * 1.48);
         const breathe = Math.sin(t * (2.2 + aggroBlend * 4.0));
 
-        // Tronco: rígido na patrulha -> arqueia para trás no estalo (windup) -> inclina cego no sprint -> torce nos golpes!
         setModelRot(
           spine1,
           isStun ? -0.35 : isLunge ? 0.44 : isChase ? 0.34 : isFlee ? 0.28 : 0.08 + breathe * 0.03,
@@ -423,14 +387,12 @@ export function createBoneDriver(
           Math.sin(t * 2.3) * 0.06,
         );
 
-        // PESCOÇO QUEBRADO ~68° permanente -> estala brutalmente pro lado oposto no windup + espasmos!
         const brokenRoll =
           THREE.MathUtils.lerp(0.94, -1.08, windupBlend) +
           (twitch + windupBlend * 0.6) * Math.sin(t * 64) * 0.45;
         setModelRot(neck, windupBlend * -0.38 + (isStalk ? 0.24 : 0.16), Math.sin(t * 1.8) * 0.16, brokenRoll * 0.54);
         setModelRot(head, 0.24 + (isStun ? 0.48 : 0), twitch * Math.sin(t * 58) * 0.34, brokenRoll * 0.66);
 
-        // DE-T-POSE 100% REAL EM TODOS OS ESTADOS!
         const idleSway = Math.sin(t * 1.8) * 0.1;
         const swing = isAttack
           ? Math.sin(t * 21.0) * 1.15
@@ -461,7 +423,6 @@ export function createBoneDriver(
         setModelRot(armR, 0, isAttack ? 0.85 - Math.cos(t * 21) * 0.4 : isChase ? 0.72 - Math.cos(t * 16.5) * 0.35 : isStun ? 1.2 : 0.32, 0);
         setModelRot(handR, Math.cos(t * (isChase ? 18 : 4.2)) * 0.35, 0, -twitch * 0.4);
 
-        // Passada bípede + flexão natural mesmo no idle
         const kneeBase = 0.08 + windupBlend * 0.28 + (isStalk ? 0.2 : 0);
         setModelRot(thighL, -kneeBase - s * 0.8 * move, 0, 0);
         setModelRot(calfL, kneeBase * 1.7 + Math.max(0, -c) * 0.9 * move, 0, 0);
@@ -487,9 +448,6 @@ export function createBoneDriver(
     };
   }
 
-  // ---------------------------------------------------------------------------
-  // 5. KITTY / ENTIDADE 974 (35 ossos, 0 clipes — compensa assimetria rest + 8 estados!)
-  // ---------------------------------------------------------------------------
   if (kind === 'kitty_stalker') {
     const spine1 = findWorldBone(model, pInv, ['Bone.001_32']);
     const spine2 = findWorldBone(model, pInv, ['Bone.002_31']);
@@ -502,7 +460,6 @@ export function createBoneDriver(
     const armR = findWorldBone(model, pInv, ['Bone.014_28']);
     const foreR = findWorldBone(model, pInv, ['Bone.015_27']);
     const handR = findWorldBone(model, pInv, ['Bone.016_26']);
-    // Corrigido: Bone.027_9 está no lado +X (perna esquerda) e Bone.023_5 no lado -X (perna direita)!
     const legL = findWorldBone(model, pInv, ['Bone.027_9']);
     const calfL = findWorldBone(model, pInv, ['Bone.028_8']);
     const legR = findWorldBone(model, pInv, ['Bone.023_5']);
@@ -528,18 +485,15 @@ export function createBoneDriver(
         const c = Math.cos(walkPhase * 0.85);
         const breathe = Math.sin(t * 1.4);
 
-        // Silhueta assustadoramente ereta de 3.1m -> arqueia e avança como pinça quando provocada!
         setModelRot(spine1, rageBlend * 0.18 - windupBlend * 0.12 - (isStun ? 0.22 : 0), s * 0.06 * move, Math.sin(t * 0.8) * 0.03);
         setModelRot(spine2, rageBlend * 0.16 + breathe * 0.025, 0, Math.sin(t * 0.65) * 0.03);
         setModelRot(spine3, breathe * 0.03, 0, 0);
 
-        // Cabeça felina inclinando 38° observando em silêncio -> estala reta no windup/ataque!
         const curiousTilt = Math.sin(t * 0.62) * 0.62 * (1 - windupBlend * 0.85);
         const spasm = (twitch + windupBlend * 0.5) * Math.sin(t * 56) * 0.28;
         setModelRot(neck, rageBlend * -0.18 + 0.04, 0, curiousTilt * 0.45 + spasm * 0.5);
         setModelRot(head, isStun ? -0.35 : 0, Math.sin(t * 0.45) * 0.16, curiousTilt * 0.58 + spasm);
 
-        // Compensa braço esquerdo dobrado para frente (+0.72 Z) na rest pose (+0.62 pitch) para ambos penderem simétricos!
         const reach =
           rageBlend * (0.72 + closeness * 0.55) +
           windupBlend * 0.52 +
@@ -555,7 +509,6 @@ export function createBoneDriver(
         setModelRot(foreR, -0.22 - reach * 0.35 - (isStun ? 0.8 : 0), 0, 0);
         setModelRot(handR, Math.cos(t * (aggressive ? 9 : 2.1)) * 0.26, 0, 0);
 
-        // Passada longa silenciosa no plano sagital correto
         setModelRot(legL, -0.04 - s * 0.5 * move, 0, 0);
         setModelRot(calfL, 0.08 + Math.max(0, -c) * 0.54 * move, 0, 0);
         setModelRot(legR, -0.04 + s * 0.5 * move, 0, 0);
@@ -571,9 +524,6 @@ export function createBoneDriver(
     };
   }
 
-  // ---------------------------------------------------------------------------
-  // 6. SKIN-STEALER HÍBRIDO (Mixamo 66 ossos — bind-pose limpo + 8 estados!)
-  // ---------------------------------------------------------------------------
   if (kind === 'skin_stealer') {
     const spine = findWorldBone(model, pInv, ['mixamorig:Spine_02', 'mixamorigSpine_02']);
     const spine1 = findWorldBone(model, pInv, ['mixamorig:Spine1_03', 'mixamorigSpine1_03']);
@@ -622,7 +572,6 @@ export function createBoneDriver(
       },
       beforeMixer(state) {
         if (!usesProcedural(state)) {
-          // Reseta TODOS os ossos procedurais para o bind-pose antes do mixer Mixamo (ZERO vazamento de pose!)
           for (let i = 0; i < allProcedural.length; i++) {
             resetBone(allProcedural[i]);
           }
@@ -632,7 +581,6 @@ export function createBoneDriver(
         const t = timeSec + seed;
         const spasm = twitch * Math.sin(t * 68) * 0.38;
 
-        // Durante a corrida real Mixamo ('chase'/'lunge'/'flee'), adiciona espasmos uncanny na cabeça e tronco!
         if (!usesProcedural(state)) {
           addModelRot(spine2, state === 'lunge' ? 0.22 : 0.08, 0, spasm * 0.18);
           addModelRot(neck, -0.1, 0, spasm * 0.45);
@@ -649,7 +597,6 @@ export function createBoneDriver(
         const breathe = Math.sin(t * 2.1);
 
         if (isWindup) {
-          // RASGANDO A PELE FALSA! Coluna arqueada pra trás, cabeça chicoteando e mãos rasgando o rosto/peito!
           const rip = Math.sin(t * 32) * 0.36;
           setModelRot(spine, -0.2, 0, Math.sin(t * 28) * 0.09);
           setModelRot(spine1, -0.16, 0, 0);
@@ -707,8 +654,6 @@ export function createBoneDriver(
           return;
         }
 
-        // 'stalk' / 'patrol': finge ser humano, mas com respiração pesada, braços levemente assimétricos fora do T-pose
-        // e cabeça tombada observando como se vestisse uma pele mal encaixada!
         setModelRot(spine, 0.12 + breathe * 0.035, s * 0.09 * move, Math.sin(t * 1.3) * 0.045);
         setModelRot(spine1, 0.08 + breathe * 0.02, 0, 0);
         setModelRot(spine2, 0.06, -s * 0.09 * move, 0);
@@ -746,16 +691,10 @@ export function createBoneDriver(
     };
   }
 
-  // ---------------------------------------------------------------------------
-  // 6B. MALO / SCP-1471 (Bom39 Rig — 125 ossos, 0 clipes — lobimulher quadrúpede provocadora!)
-  // ---------------------------------------------------------------------------
   if (kind === 'malo_entity') {
     return createMaloBoneDriver(model, pivot, pInv);
   }
 
-  // ---------------------------------------------------------------------------
-  // 7. PARTY HOST (28 ossos — coluna completa + todos os 12 tentáculos vivos!)
-  // ---------------------------------------------------------------------------
   if (kind === 'party_host') {
     const tentacles: WorldBone[] = [];
     for (const bn of [
@@ -830,9 +769,6 @@ export function createBoneDriver(
     };
   }
 
-  // ---------------------------------------------------------------------------
-  // 7B. PARTYGOER (Rigify 39 ossos, 0 clipes — tira do A-pose + marcha sinistra + ataque!)
-  // ---------------------------------------------------------------------------
   if (kind === 'partygoer') {
     const spine0 = findWorldBone(model, pInv, ['spine_37']);
     const spine1 = findWorldBone(model, pInv, ['spine.001_24']);
@@ -882,12 +818,10 @@ export function createBoneDriver(
         setModelRot(spine2, hunch * 0.32, attackBlend * Math.sin(t * 15) * 0.28, 0);
         setModelRot(spine3, breathe * 0.03, 0, 0);
 
-        // Cabeça tombada sorridente de boneco sinistro (=))
         const eerieTilt = Math.sin(t * (isChase ? 3.2 : 1.15)) * (isChase ? 0.38 : 0.28);
         setModelRot(neck, -hunch * 0.45, Math.sin(t * 1.2) * 0.14, eerieTilt * 0.45);
         setModelRot(head, isStun ? -0.32 : isAttack ? 0.16 : 0.04, Math.sin(t * 0.9) * 0.12, eerieTilt * 0.65);
 
-        // Tira os braços suavemente do A-pose (~35° -> roll ±0.48 desce natural ao lado do corpo!)
         setModelRot(shL, breathe * 0.03, 0, -0.06);
         setModelRot(shR, breathe * 0.03, 0, 0.06);
 
@@ -908,7 +842,6 @@ export function createBoneDriver(
         setModelRot(foreR, -0.28 - reach * 0.32 - Math.max(0, -armSwing) * 0.35, 0, 0);
         setModelRot(handR, Math.cos(t * (isChase ? 8 : 2.6)) * 0.22, 0, 0);
 
-        // Passada bípede fluida e natural
         const kneeBase = 0.06 + windupBlend * 0.18 + (isStun ? 0.16 : 0);
         setModelRot(thighL, -kneeBase - s * 0.64 * move, 0, 0);
         setModelRot(shinL, kneeBase * 1.6 + Math.max(0, -c) * 0.78 * move, 0, 0);
@@ -932,8 +865,5 @@ export function createBoneDriver(
     };
   }
 
-  // ---------------------------------------------------------------------------
-  // 8. CAMADAS ADITIVAS SUAVES (não interferem nem entortam animações esqueléticas reais!)
-  // ---------------------------------------------------------------------------
   return null;
 }

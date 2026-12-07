@@ -38,7 +38,6 @@ const FEATURED_ZONES: Array<{ zone: BackroomsZone; code: string; name: string }>
 
 const SHOT_DURATION_SEC = 7.5;
 
-/** Encontra a célula aberta com maior linha de visão livre dentro de uma zona para enquadramento cinematográfico. */
 function findBestZoneShot(
   map: BackroomsMap,
   info: { zone: BackroomsZone; code: string; name: string },
@@ -64,7 +63,6 @@ function findBestZoneShot(
       const idx = gz * size + gx;
       if (walls[idx] !== 0 || zones[idx] !== info.zone) continue;
 
-      // Garante espaço ao redor para a câmera nunca encostar numa parede
       let openNeighbors = 0;
       for (const [dx, dz] of dirs) {
         if (walls[(gz + dz) * size + (gx + dx)] === 0) openNeighbors++;
@@ -112,11 +110,6 @@ function findBestZoneShot(
   };
 }
 
-/**
- * Panorama 3D vivo das Backrooms para o fundo do menu inicial:
- * percorre diversas áreas icônicas reais do mapa com a iluminação e estética PS1 do jogo,
- * zero PointLight dinâmico e liberação total de VRAM ao iniciar uma raid.
- */
 export class LobbyPanoramaEngine {
   private ps1: PS1Renderer;
   private scene = new THREE.Scene();
@@ -193,7 +186,6 @@ export class LobbyPanoramaEngine {
     this.hemiLight.intensity = lp.hemi * 1.15;
     this.dirLight.color.copy(this.skyColor);
     this.dirLight.intensity = lp.dir * 1.15;
-    // Aplica imediatamente a atmosfera/neblina da nova zona sem atraso de lerp
     for (let k = 0; k < 24; k++) {
       this.ps1.updateZoneAtmosphere(this.scene, shot.zone, false, this.totalElapsed);
     }
@@ -235,7 +227,6 @@ export class LobbyPanoramaEngine {
       this.camera.rotation.order = 'YXZ';
       this.camera.rotation.set(-0.04 + Math.cos(this.totalElapsed * 0.5) * 0.025, shot.baseYaw + panAngle, 0);
 
-      // Crossfade suave nas bordas de cada tomada (0.65s entrada / 0.65s saída)
       const fadeIn = Math.min(1, this.shotElapsed / 0.65);
       const fadeOut = Math.min(1, (SHOT_DURATION_SEC - this.shotElapsed) / 0.65);
       const fadeBlack = 1 - Math.min(fadeIn, fadeOut);

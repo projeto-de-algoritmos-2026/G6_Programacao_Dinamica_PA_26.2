@@ -43,7 +43,7 @@ describe('dano, escudo e morte', () => {
     expect(player.shield).toBe(GAME_CONSTANTS.MAX_SHIELD - 30);
     expect(player.hp).toBe(GAME_CONSTANTS.MAX_HP);
 
-    room.applyDamageToPlayer(player, 35); // 20 no escudo + 15 na vida
+    room.applyDamageToPlayer(player, 35);
     expect(player.shield).toBe(0);
     expect(player.hp).toBe(GAME_CONSTANTS.MAX_HP - 15);
   });
@@ -89,7 +89,7 @@ describe('dano, escudo e morte', () => {
     expect(player.shield).toBe(0);
 
     room.playerRuntime.get('p1').lastDamageAt = Date.now() - GAME_CONSTANTS.SHIELD_REGEN_DELAY_MS;
-    tick(room, GAME_CONSTANTS.TICK_RATE_HZ); // 1 s
+    tick(room, GAME_CONSTANTS.TICK_RATE_HZ);
     expect(player.shield).toBeCloseTo(GAME_CONSTANTS.SHIELD_REGEN_PER_SEC, 0);
   });
 });
@@ -112,12 +112,9 @@ describe('tiros', () => {
   it('parede bloqueia o tiro', () => {
     const room = makeRoom();
     const map = room.map;
-    // z no centro de uma célula: com z na borda, o spread aleatório podia
-    // fazer o raio passar pela célula vizinha (teste instável)
     const z = MAP_CENTER + map.cellSize / 2;
     const { player: shooter, client } = addPlayer(room, 'atirador', MAP_CENTER, z);
     const { player: target } = addPlayer(room, 'alvo', MAP_CENTER + 10, z);
-    // parede numa célula entre os dois
     const gx = Math.floor((MAP_CENTER + 5) / map.cellSize);
     const gz = Math.floor(z / map.cellSize);
     map.walls[gz * map.size + gx] = 1;
@@ -155,7 +152,6 @@ describe('tiros', () => {
     expect(room.state.entities.has('ent_1')).toBe(false);
     const hit = room.broadcasts.find((m: any) => m.type === 'entity_hit');
     expect(hit?.payload).toMatchObject({ entityId: 'ent_1', fatal: true });
-    // entidades não dropam loot: a animação de morte acontece só no cliente
     expect(room.state.worldItems.size).toBe(0);
   });
 });
@@ -180,13 +176,12 @@ describe('loot e mochila', () => {
     player.backpackCapacity = 10;
     const maxOverload = 10 + GAME_CONSTANTS.BACKPACK_MAX_OVERLOAD_EXTRA;
     giveItem(player, 'bp_1', { catalogId: 'liminal_cube', weight: maxOverload - 1, value: 310 });
-    addWorldLoot(room, 'w1', 'vhs_tape', MAP_CENTER, MAP_CENTER); // w=3 → excede limite extremo
+    addWorldLoot(room, 'w1', 'vhs_tape', MAP_CENTER, MAP_CENTER);
 
     room.handlePickup(client, { worldItemId: 'w1' });
     expect(player.backpack.length).toBe(1);
     expect(room.state.worldItems.has('w1')).toBe(true);
     expect(client.sent.some((m) => m.type === 'toast' && /Scanner/.test(m.payload.message))).toBe(true);
-    // mesmo recusado, o item conta como descoberto para o relatório
     expect(room.playerRuntime.get('p1').discoveredItems.has('w1')).toBe(true);
   });
 

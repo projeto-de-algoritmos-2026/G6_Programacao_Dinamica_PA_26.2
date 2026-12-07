@@ -53,7 +53,6 @@ export interface EntityStatsConfig {
 }
 
 export const ENTITY_CONFIG: Record<EntityKind, EntityStatsConfig> = {
-  // 12 espécies existentes (HP reforçado ~1.8x para criar tensão real de sobrevivência!)
   bacteria: { patrolSpeed: 2.2, chaseSpeed: 9.4, sightRange: 3.2, damage: 26, maxHp: 280, attackRange: 2.0 },
   camhead: { patrolSpeed: 2.3, chaseSpeed: 6.4, sightRange: 26, damage: 22, maxHp: 260, attackRange: 1.95 },
   watcher: { patrolSpeed: 2.4, chaseSpeed: 7.4, sightRange: 30, damage: 20, maxHp: 245, attackRange: 2.1 },
@@ -67,7 +66,6 @@ export const ENTITY_CONFIG: Record<EntityKind, EntityStatsConfig> = {
   boiled_one: { patrolSpeed: 1.4, chaseSpeed: 3.2, sightRange: 28, damage: 32, maxHp: 520, attackRange: 2.25 },
   kunekune: { patrolSpeed: 0.0, chaseSpeed: 7.8, sightRange: 36, damage: 30, maxHp: 350, attackRange: 2.2 },
 
-  // 30 espécies por nível das Backrooms:
   skin_stealer: { patrolSpeed: 2.4, chaseSpeed: 10.5, sightRange: 22, damage: 28, maxHp: 360, attackRange: 2.1 },
   clump: { patrolSpeed: 1.2, chaseSpeed: 9.2, sightRange: 18, damage: 30, maxHp: 300, attackRange: 2.3 },
   drowned_husk: { patrolSpeed: 2.0, chaseSpeed: 10.5, sightRange: 20, damage: 27, maxHp: 330, attackRange: 2.1 },
@@ -99,7 +97,6 @@ export const ENTITY_CONFIG: Record<EntityKind, EntityStatsConfig> = {
   scp_3199: { patrolSpeed: 3.0, chaseSpeed: 10.4, sightRange: 24, damage: 31, maxHp: 360, attackRange: 2.15 },
   wendigo: { patrolSpeed: 2.6, chaseSpeed: 11.0, sightRange: 28, damage: 37, maxHp: 440, attackRange: 2.35 },
 
-  // 9 espécies de Analog Horror (Nível 9, Nível 33 e Nível 150):
   weeping_angel: { patrolSpeed: 1.8, chaseSpeed: 4.8, sightRange: 28, damage: 28, maxHp: 450, attackRange: 2.2 },
   sleep_reaper: { patrolSpeed: 2.0, chaseSpeed: 8.2, sightRange: 28, damage: 38, maxHp: 520, attackRange: 2.65 },
   night_ghoul: { patrolSpeed: 2.2, chaseSpeed: 11.2, sightRange: 26, damage: 29, maxHp: 315, attackRange: 2.15 },
@@ -111,7 +108,6 @@ export const ENTITY_CONFIG: Record<EntityKind, EntityStatsConfig> = {
   sun_mantis: { patrolSpeed: 2.5, chaseSpeed: 9.2, sightRange: 28, damage: 33, maxHp: 365, attackRange: 2.35 },
 };
 
-/** Produto escalar entre a direção de visão do jogador (frente = -sin, -cos) e a direção até a entidade. */
 export function playerLookDot(player: PlayerSchema, ex: number, ez: number): number {
   const dx = ex - player.x;
   const dz = ez - player.z;

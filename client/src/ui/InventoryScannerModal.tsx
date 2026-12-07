@@ -68,7 +68,6 @@ export const InventoryScannerModal: React.FC<Props> = ({
     <>
       <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4">
         <div className="w-full max-w-3xl clean-surface overflow-hidden text-zinc-100">
-          {/* Topo limpo */}
           <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
             <div className="flex items-baseline gap-4">
               <h2 className="font-repo text-base font-bold tracking-wider text-zinc-100">
@@ -103,7 +102,6 @@ export const InventoryScannerModal: React.FC<Props> = ({
           )}
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-5">
-            {/* Carga Atual */}
             <div className="clean-subpanel p-3.5 space-y-2.5">
               <div className="flex items-center justify-between text-[11px] tracking-widest text-zinc-400 uppercase">
                 <span>Equipado ({backpack.length}) · 1 Sprite máx.</span>
@@ -184,7 +182,6 @@ export const InventoryScannerModal: React.FC<Props> = ({
               </div>
             </div>
 
-            {/* Itens próximos */}
             <div className="clean-subpanel p-3.5 space-y-2.5">
               <div className="flex items-center justify-between text-[11px] tracking-widest text-zinc-400 uppercase">
                 <span>Ao Redor ({nearbyLootOnly.length})</span>
@@ -231,7 +228,6 @@ export const InventoryScannerModal: React.FC<Props> = ({
             </div>
           </div>
 
-          {/* Rodapé de ação */}
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 px-5 py-3.5 text-xs">
             <div className="text-zinc-400 tabular-nums">
               Ótimo: <strong className="text-emerald-400">${previewResult.maxValue}</strong>{' '}

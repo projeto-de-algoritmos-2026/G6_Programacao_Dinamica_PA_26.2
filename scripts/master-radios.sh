@@ -1,11 +1,4 @@
 #!/usr/bin/env bash
-# Masteriza arquivos locais (.mp3/.wav/.ogg/.flac) em client/public/audio/radio_*.mp3
-# com estética de rádio analógico PS1/VHS (loop de 20s, 22050Hz mono).
-#
-# Uso:
-#   1. Crie uma pasta local (ex: raw_radios/) com seus arquivos nomeados como:
-#      radio_sayonara.mp3, radio_world_on_fire.mp3, radio_shattered_dream.mp3, etc.
-#   2. Execute: bash scripts/master-radios.sh raw_radios
 set -euo pipefail
 
 SRC_DIR="${1:-raw_radios}"

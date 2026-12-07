@@ -11,7 +11,6 @@ const makeItem = (id: string, weight: number, value: number): KnapsackItem => ({
   rarity: 'common',
 });
 
-/** Ótimo por força bruta: testa os 2^n subconjuntos (só para n pequeno). */
 function bruteForceOptimum(items: KnapsackItem[], capacity: number): number {
   let best = 0;
   const n = items.length;
@@ -154,7 +153,6 @@ describe('solveKnapsack01: casos-limite', () => {
       3.8,
     );
     expect(res.capacity).toBe(3);
-    // frac → w=2, v=50; zero → w=1 (mínimo), v=30; neg → v=0
     expect(res.maxValue).toBe(80);
     expect(res.selectedItems.every((i) => Number.isInteger(i.weight) && i.weight >= 1)).toBe(true);
   });

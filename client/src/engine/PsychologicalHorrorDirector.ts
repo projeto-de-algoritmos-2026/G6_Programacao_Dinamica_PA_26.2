@@ -1,11 +1,6 @@
 import type { BackroomsMap } from '@spritebreach/shared';
 import type { AudioEngine } from './AudioEngine.js';
 
-/**
- * Ambiência sutil de passos distantes ao fundo (sem alucinações visuais ou sustos falsos na nuca).
- * Apenas passos abafados bem ao longe nos corredores para manter a sensação de que o lugar não está vazio.
- * ZERO PointLights dinâmicos e ZERO alocações no loop de 60 FPS!
- */
 export class PsychologicalHorrorDirector {
   private distantStepsRemaining = 0;
   private distantStepNextAt = 0;
@@ -52,7 +47,6 @@ export class PsychologicalHorrorDirector {
 
     if (nowMs >= this.nextEventAt && this.distantStepsRemaining === 0) {
       this.nextEventAt = nowMs + 36000 + Math.random() * 26000;
-      // Origem bem distante nos corredores (16m..24m) caminhando de passagem ao fundo
       const ang = Math.random() * Math.PI * 2;
       const dist = 16 + Math.random() * 8;
       this.stepX = playerX + Math.cos(ang) * dist;

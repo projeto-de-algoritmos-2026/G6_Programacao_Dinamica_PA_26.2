@@ -48,13 +48,6 @@ export interface BehaviorStepContext {
   triggerAttackAnim: (durationMs?: number) => void;
 }
 
-/**
- * IAs psicológicas únicas e orgânicas para as 30 espécies extras das Backrooms:
- * - Stalkers de esquina reais (`malo_entity`, `kitty_stalker`, `vita_mimic`, `duller`, `alternate_stalker`, `wendigo`)
- *   usam `findCornerPeekSpot` / `findCornerHideSpot` para espiar de longe nos cantos, esconder-se atrás de paredes
- *   quando flagrados e escalar a tensão até o bote!
- * - Zero alertas "vibe-coded" com emojis ou tutoriais — o terror vem do áudio 3D único e do comportamento!
- */
 export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
   const {
     entity,
@@ -91,7 +84,6 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
     return map.walls[gz * map.size + gx] === 1;
   };
 
-  /** Guia a entidade para o ponto de cobertura atrás de uma parede mais próximo. */
   const retreatToCorner = (threatX: number, threatZ: number, spd: number) => {
     if (now >= rt.peekRetargetAt) {
       rt.peekRetargetAt = now + 1100;
@@ -110,8 +102,6 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
   };
 
   switch (kind) {
-    // 1. SKIN-STEALER: Imita um sobrevivente perdido rondando esquinas; trava desajeitado se você mirar,
-    // aproxima-se devagar tentando ficar às suas costas e rasga a pele em 'windup' < 6.4m!
     case 'skin_stealer': {
       const exposed = now < rt.rageUntil;
       if (rt.actionPhase === 'windup') {
@@ -135,7 +125,6 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
           entity.state = 'stalk';
           setAttackTarget(null, Infinity);
           if (lookDot > 0.82 && nearestVisibleDist > 7.5) {
-            // Congela rígido encarando você como alguém que não sabe agir como humano
             setDesiredYaw(Math.atan2(nearestVisible.x - entity.x, nearestVisible.z - entity.z));
           } else {
             moveTowards(nearestVisible.x, nearestVisible.z, 3.2, 0.42 * rt.flankSign);
@@ -153,8 +142,6 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
       return true;
     }
 
-    // 2. THE CLUMP: Ancora-se silencioso colado numa esquina de corredor; só salta em 'lunge'
-    // para puxar quem cruza < 8.5m do seu ângulo cego!
     case 'clump': {
       if (nearestVisible && nearestVisibleDist <= 8.5) {
         const grabbing = nearestVisibleDist <= 5.2;
@@ -176,7 +163,6 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
           triggerAttackAnim(480);
         }
       } else if (nearestAny && nearestAnyDist <= 18 && !nearestVisible) {
-        // Reposiciona-se silenciosamente numa esquina próxima ao caminho do jogador
         entity.state = 'stalk';
         setAttackTarget(null, Infinity);
         if (now >= rt.peekRetargetAt) {
@@ -197,8 +183,6 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
       return true;
     }
 
-    // 3. DROWNED HUSK: Boia lento na água; ao sentir ondas de sprint/slide, submerge ('submerged')
-    // e rompe a superfície pelo flanco em 'lunge' a < 4.5m!
     case 'drowned_husk': {
       const sensingWaves =
         nearestVisible &&
@@ -229,8 +213,6 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
       return true;
     }
 
-    // 4. FALSE HYDRA: Canta hipnoticamente fora do seu foco; se você não a encarar dentro de 13m,
-    // corrói sua mente a partir do ponto cego.
     case 'false_hydra': {
       if (nearestVisible) {
         const dot = playerLookDot(nearestVisible, entity.x, entity.z);
@@ -256,8 +238,6 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
       return true;
     }
 
-    // 5. WRETCH (SCP-096): Agachado chorando dócil ('stalk') até alguém olhar para o rosto
-    // (ou atirar nele), disparando 1.5s de grito ('windup') seguido de perseguição imparável!
     case 'wretch': {
       if (rt.actionPhase === 'windup') {
         entity.state = 'windup';
@@ -295,7 +275,6 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
       return true;
     }
 
-    // 6. HOUND: Caçador de flanco — fareja baixo ('stalk'), contorna esquinas em arco largo e salta em 'lunge'!
     case 'hound': {
       if (now < rt.fleeUntil && (nearestVisible || nearestAny)) {
         const threat = nearestVisible ?? nearestAny!;
@@ -322,7 +301,6 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
       return true;
     }
 
-    // 7. PARTY HOST: Chefe tumoral — telegrafa 'windup' estendendo gavinhas e chama Partygoers próximos!
     case 'party_host': {
       if (rt.actionPhase === 'windup') {
         entity.state = 'windup';
@@ -372,7 +350,6 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
       return true;
     }
 
-    // 8. CARTOON CAT: Zomba circulando ('stalk'), prepara esticamento ('windup') e dispara tapa elástico ('lunge')!
     case 'cartoon_cat': {
       if (rt.actionPhase === 'recover') {
         entity.state = 'stalk';
@@ -424,13 +401,9 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
       return true;
     }
 
-    // 9. BRIDGE WORM: Encolhido chorando com a película facial pálida fechada ('stalk'); para conseguir
-    // avançar (seja por proximidade < 10.5m ou ao ser provocado/baleado), precisa primeiro abrir/rasgar
-    // a película do rosto em 'windup' (1.15s imóvel) revelando a boca real antes do bote mortal!
     case 'bridge_worm': {
       const flapOpen = now < rt.rageUntil;
       if (rt.actionPhase === 'windup') {
-        // Abrindo a película pálida do rosto: imóvel, encarando o alvo, incapaz de avançar até abrir!
         entity.state = 'windup';
         setAttackTarget(null, Infinity);
         if (nearestVisible) {
@@ -455,7 +428,6 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
         }
       } else if (nearestVisible && (nearestVisibleDist <= 10.5 || flapOpen)) {
         if (!flapOpen) {
-          // Obrigatório abrir a película do rosto antes de avançar!
           rt.actionPhase = 'windup';
           rt.actionPhaseUntil = now + 1150;
           entity.state = 'windup';
@@ -467,7 +439,6 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
         }
       } else if (now < rt.alertedUntil) {
         if (!flapOpen) {
-          // Mesmo baleado ou alertado à distância, precisa abrir a película antes de avançar!
           rt.actionPhase = 'windup';
           rt.actionPhaseUntil = now + 1150;
           entity.state = 'windup';
@@ -478,7 +449,6 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
           moveTowards(rt.targetX, rt.targetZ, cfg.chaseSpeed);
         }
       } else {
-        // Volta a fechar a película pálida fingindo rosto triste indefeso
         rt.actionPhase = 'idle';
         entity.state = 'stalk';
         setAttackTarget(null, Infinity);
@@ -489,8 +459,6 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
       return true;
     }
 
-    // 10. VITA MIMIC (Elder Mimic): Emboscador paciente de esquina — escolhe um canto de corredor
-    // à frente do jogador e fica agachado IMÓVEL esperando você virar as costas ou cruzar < 7m!
     case 'vita_mimic': {
       if (nearestVisible) {
         const dot = playerLookDot(nearestVisible, entity.x, entity.z);
@@ -503,13 +471,11 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
             nearestVisibleDist <= 5.5 ? cfg.chaseSpeed * 1.12 : cfg.chaseSpeed,
           );
         } else {
-          // Congela agachado imóvel no canto encarando você sem emitir um som!
           entity.state = 'stalk';
           setDesiredYaw(Math.atan2(nearestVisible.x - entity.x, nearestVisible.z - entity.z));
           setAttackTarget(null, Infinity);
         }
       } else if (nearestAny && nearestAnyDist <= 24) {
-        // Sem LOS: reposiciona-se silenciosamente numa esquina no caminho do jogador!
         entity.state = 'stalk';
         setAttackTarget(null, Infinity);
         if (now >= rt.peekRetargetAt) {
@@ -539,7 +505,6 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
       return true;
     }
 
-    // 11. THE ANIMATION (Nível 94): Stop-motion físico — trancos secos de avanço e congelamento!
     case 'animation_head': {
       if (nearestVisible) {
         const cycle = rt.phaseTimer % 0.44;
@@ -560,7 +525,6 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
       return true;
     }
 
-    // 12. SIREN HEAD: Predador colossal — sua sirene ecoa a 54m; carrega rajada sônica bloqueável por paredes!
     case 'siren_head': {
       if (rt.actionPhase === 'windup') {
         entity.state = 'windup';
@@ -594,8 +558,6 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
       return true;
     }
 
-    // 13. KITTY (Entidade 974): Observador silencioso de esquina — fica parado num canto a 11–22m
-    // assistindo você atravessar salas; muda de canto quando você vira as costas; só caça se provocado!
     case 'kitty_stalker': {
       if (nearestVisible) {
         const dot = playerLookDot(nearestVisible, entity.x, entity.z);
@@ -625,17 +587,14 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
           }
           moveTowards(nearestVisible.x, nearestVisible.z, cfg.chaseSpeed);
         } else {
-          // Pacífico: para completamente imóvel num canto inclinando a cabeça!
           entity.state = 'stalk';
           setDesiredYaw(Math.atan2(nearestVisible.x - entity.x, nearestVisible.z - entity.z));
           setAttackTarget(null, Infinity);
           if (nearestVisibleDist < 8.5) {
-            // Se você se aproxima demais sem provocá-lo, recua silenciosamente para outro canto
             retreatToCorner(nearestVisible.x, nearestVisible.z, 3.6);
           }
         }
       } else if (nearestAny && nearestAnyDist <= 28 && now >= rt.rageUntil) {
-        // Sem LOS: acompanha você de sala em sala posicionando-se no próximo canto à distância!
         entity.state = 'stalk';
         setAttackTarget(null, Infinity);
         if (now >= rt.peekRetargetAt) {
@@ -664,7 +623,6 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
       return true;
     }
 
-    // 14. PORCELAIN SPIDER: Congela como boneca à distância, corre em zigue-zague e dá bote acrobático!
     case 'porcelain_spider': {
       if (rt.actionPhase === 'windup') {
         entity.state = 'windup';
@@ -709,8 +667,6 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
       return true;
     }
 
-    // 15. STITCHED PLUSH: Colapsado morto num canto enquanto olhado; rasteja só quando você vira as costas
-    // e levanta bruscamente se você se aproximar demais (< 5.8m)!
     case 'stitched_plush': {
       if (rt.actionPhase === 'windup') {
         entity.state = 'windup';
@@ -733,12 +689,10 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
           entity.state = 'windup';
           setAttackTarget(null, Infinity);
         } else if (dot < 0.25) {
-          // Aproxima-se silencioso quando você não está olhando!
           entity.state = 'stalk';
           moveTowards(nearestVisible.x, nearestVisible.z, 4.4);
           setAttackTarget(null, Infinity);
         } else {
-          // Volta a cair largado no chão fingindo ser pelúcia abandonada!
           entity.state = 'stalk';
           setAttackTarget(null, Infinity);
         }
@@ -749,8 +703,6 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
       return true;
     }
 
-    // 16. HOLLOW FACELING: Anda calmo como civil sem rosto ('stalk'); em < 11m estala o pescoço ('windup')
-    // e dispara numa corrida reta descontrolada que bate na parede!
     case 'hollow_faceling': {
       if (rt.actionPhase === 'windup') {
         entity.state = 'windup';
@@ -797,8 +749,6 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
       return true;
     }
 
-    // 17. THE ALTERNATE: Intruso de porta/corredor — fica na moldura da esquina a 8–15m espelhando
-    // seu strafe e distorcendo o sinal quando encarado; ao levar tiro recua atrás da esquina mais próxima!
     case 'alternate_stalker': {
       if (now < rt.fleeUntil && (nearestVisible || nearestAny)) {
         const threat = nearestVisible ?? nearestAny!;
@@ -818,7 +768,6 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
             emitHint(nearestVisible, 'warning', 'distorção de sinal na lente', 20000);
           }
           if (nearestVisibleDist < 8.0) {
-            // Mantém distância incômoda de 8–13m deslizando de lado
             fleeFrom(nearestVisible.x, nearestVisible.z, cfg.chaseSpeed * 0.55, 0.9 * rt.flankSign);
           } else {
             const mirrorBias = 1.05 * rt.flankSign;
@@ -857,13 +806,7 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
       return true;
     }
 
-    // 18. SCP-1471 (MalO): LOBISOMEM PROVOCADORA DE 4 — BRINCA DE GATO E RATO COM A PRESA!
-    // - Espreita rebolando de 4 nas esquinas e circula pelos flancos da presa com olhar obcecado.
-    // - Quando flagrada: segura um "pounce wiggle" provocador ('windup') encarando a presa e depois
-    //   flanqueia ágil pro outro lado ou salta no bote ('lunge')!
-    // - Após cada bote/arranhão, brinca circulando para outra esquina ('recover') antes de atacar de novo!
     case 'malo_entity': {
-      // 1) "Pounce wiggle" provocador ('windup' -> 'lunge'): agacha rebolando encarando a presa antes do salto!
       if (rt.actionPhase === 'windup' && (nearestVisible || nearestAny)) {
         const target = nearestVisible ?? nearestAny!;
         setDesiredYaw(Math.atan2(target.x - entity.x, target.z - entity.z));
@@ -880,7 +823,6 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
         return true;
       }
 
-      // 2) Fase de "brincar / provocar" pós-bote ('recover'): circula pelos flancos rindo/observando antes do próximo bote!
       if (rt.actionPhase === 'recover' && (nearestVisible || nearestAny)) {
         const target = nearestVisible ?? nearestAny!;
         if (now < rt.actionPhaseUntil) {
@@ -889,7 +831,6 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
           const dist = Math.max(0.01, Math.hypot(dx, dz));
           const tx = -dz / dist;
           const tz = dx / dist;
-          // Circula provocadora ao redor da presa mantendo 5..8m e encarando-a!
           const pull = dist > 7.5 ? 0.35 : dist < 4.8 ? -0.55 : 0.0;
           const orbitX = entity.x + (tx * rt.flankSign * 0.9 + (dx / dist) * pull) * 4.5;
           const orbitZ = entity.z + (tz * rt.flankSign * 0.9 + (dz / dist) * pull) * 4.5;
@@ -907,7 +848,6 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
         return true;
       }
 
-      // 3) Esquiva ágil atrás da quina apenas se flagrada/baleada de longe (0.95s -> flanqueia pro outro lado!)
       if (now < rt.fleeUntil && (nearestVisible || nearestAny)) {
         const threat = nearestVisible ?? nearestAny!;
         entity.state = 'flee';
@@ -916,7 +856,6 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
         return true;
       }
 
-      // 4) Provocação na esquina (0.65s de windup/wiggle encarando você antes de flanquear pro outro lado!)
       if (rt.eyeContactUntil > 0) {
         if (now < rt.eyeContactUntil) {
           entity.state = 'windup';
@@ -936,14 +875,12 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
         return true;
       }
 
-      // 5) Caça brincalhona & feroz de 4 (Estágio >= 2 ou presa próxima <= 10.5m):
       const closeHunt = nearestVisible !== null && nearestVisibleDist <= 10.5;
       const readyToHunt = rt.stalkStage >= 2 || closeHunt;
       if (readyToHunt && (nearestVisible || nearestAny)) {
         const target = nearestVisible ?? nearestAny!;
         const targetDist = nearestVisible ? nearestVisibleDist : nearestAnyDist;
 
-        // Dispara o "pounce wiggle" ('windup') antes do bote!
         if (rt.actionPhase === 'idle' && targetDist <= 13.5 && nearestVisible) {
           rt.actionPhase = 'windup';
           rt.actionPhaseUntil = now + 720;
@@ -953,7 +890,6 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
           return true;
         }
 
-        // Ao encerrar um bote, entra em 'recover' para circular e provocar a presa em vez de só colar reto!
         if (rt.actionPhase === 'lunge' && now >= rt.actionPhaseUntil) {
           rt.actionPhase = 'recover';
           rt.actionPhaseUntil = now + 1800;
@@ -974,7 +910,6 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
         return true;
       }
 
-      // 6) Estágios 0..1: Espreita de 4 nas esquinas provocando e circulando a presa!
       if (nearestVisible) {
         const dot = playerLookDot(nearestVisible, entity.x, entity.z);
         setDesiredYaw(Math.atan2(nearestVisible.x - entity.x, nearestVisible.z - entity.z));
@@ -982,10 +917,8 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
         entity.state = 'stalk';
 
         if (dot > 0.66 && nearestVisibleDist > 11.0 && rt.stalkStage === 0) {
-          // Flagrou ela espiando longe -> provoca com wiggle no windup e flanqueia por outra esquina!
           rt.eyeContactUntil = now + 650;
         } else if (dot < 0.25 && nearestVisibleDist <= 15.0) {
-          // Virou as costas -> agacha rebolando no windup e dá o bote!
           rt.stalkStage = 2;
           rt.actionPhase = 'windup';
           rt.actionPhaseUntil = now + 620;
@@ -1047,7 +980,6 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
       return true;
     }
 
-    // 19. TEKE TEKE: Rasteja nos cotovelos; prepara corte rasante ('windup' -> 'lunge') esquivável pulando!
     case 'teke_teke': {
       if (rt.actionPhase === 'windup') {
         entity.state = 'windup';
@@ -1091,8 +1023,6 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
       return true;
     }
 
-    // 20. DULLER: Vulto periférico de sombras — fica nas bordas da sua visão atrás de esquinas;
-    // se você apontar a mira direto nele de longe, escorrega para trás da parede; ataca quando você vira!
     case 'duller': {
       if (now < rt.fleeUntil && (nearestVisible || nearestAny)) {
         const threat = nearestVisible ?? nearestAny!;
@@ -1119,7 +1049,6 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
             rt.specialCooldownUntil = now + 3200;
           }
         } else if (dot > 0.78 && nearestVisibleDist > 8.5) {
-          // Recua suavemente para a quina mais próxima quando encarado de frente
           entity.state = 'stalk';
           retreatToCorner(nearestVisible.x, nearestVisible.z, 5.2);
           setAttackTarget(null, Infinity);
@@ -1137,8 +1066,6 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
       return true;
     }
 
-    // 21. SCP-939: Predador CEGO acústico ("Com Muitas Vozes") — fica imóvel perto de cruzamentos
-    // imitando vozes humanas; dispara em 'lunge' ao ouvir passos correndo ou tiros!
     case 'scp_939': {
       if (rt.actionPhase === 'windup') {
         entity.state = 'windup';
@@ -1165,8 +1092,6 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
       return true;
     }
 
-    // 22. THE RAKE: Guerrilheiro feral de esquinas — espreita baixo, guincha ('windup'), arranha em 'lunge'
-    // e dispara imediatamente atrás da esquina mais próxima ('flee') para cercar por outro corredor!
     case 'the_rake': {
       if (now < rt.fleeUntil && (nearestVisible || nearestAny)) {
         const threat = nearestVisible ?? nearestAny!;
@@ -1202,7 +1127,6 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
       return true;
     }
 
-    // 23. SCP-610 (A Carne Que Odeia): Tanque tumoral — incha pústulas ('windup') antes da ruptura necrótica!
     case 'scp_610': {
       if (rt.actionPhase === 'windup') {
         entity.state = 'windup';
@@ -1236,8 +1160,6 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
       return true;
     }
 
-    // 24. ROAD STALKER (Country Road Creature): Criatura grotesca esguia que atravessa paredes em interferência
-    // e para encarando antes de dar o bote agarrando a presa!
     case 'road_stalker': {
       if (now < rt.fleeUntil && (nearestVisible || nearestAny)) {
         const threat = nearestVisible ?? nearestAny!;
@@ -1285,7 +1207,6 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
       return true;
     }
 
-    // 25. DEATHMOTH QUEEN: Paira e orbita em média distância; vibra asas ('windup') antes de cuspir ácido!
     case 'deathmoth_queen': {
       if (rt.actionPhase === 'windup') {
         entity.state = 'windup';
@@ -1320,7 +1241,6 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
       return true;
     }
 
-    // 26. TINY LEVIATHAN: Chefe abissal — circula nas profundezas -> 'windup' com boca escancarada -> 'lunge'!
     case 'tiny_leviathan': {
       if (rt.locustPhase === 'windup') {
         entity.state = 'windup';
@@ -1356,7 +1276,6 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
       return true;
     }
 
-    // 27. NINGEN: Criptídeo antártico — desliza em arcos amplos e dispara jato abissal sob pressão!
     case 'ningen': {
       if (rt.actionPhase === 'windup') {
         entity.state = 'windup';
@@ -1386,7 +1305,6 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
       return true;
     }
 
-    // 28. ABYSSAL ANGLER: Imóvel no breu balançando a isca luminosa ('stalk'); explode em 'lunge' ao aproximar!
     case 'abyssal_angler': {
       if (nearestVisible && (nearestVisibleDist <= 10.5 || anyPlayerLookingAtMe || now < rt.rageUntil)) {
         rt.rageUntil = Math.max(rt.rageUntil, now + 7500);
@@ -1405,7 +1323,6 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
       return true;
     }
 
-    // 29. SCP-3199: Corrida errática de ave deformada + grito ensurdecedor que drena fôlego!
     case 'scp_3199': {
       if (rt.actionPhase === 'windup') {
         entity.state = 'windup';
@@ -1441,8 +1358,6 @@ export function runExtraEntityBehavior(ctx: BehaviorStepContext): boolean {
       return true;
     }
 
-    // 30. WENDIGO: Caçador paciente em espiral — circula de esquina em esquina a 13–22m
-    // fechando o cerco a cada volta até sangrar ou você ficar sem fôlego, explodindo em frenesi!
     case 'wendigo': {
       if (rt.actionPhase === 'windup') {
         entity.state = 'windup';

@@ -74,7 +74,7 @@ describe('findGridPath (A*)', () => {
     const size = 8;
     const walls = new Uint8Array(size * size).fill(1);
     walls[1 * size + 1] = 0;
-    walls[5 * size + 5] = 0; // ilha separada
+    walls[5 * size + 5] = 0;
     const tiny = { ...map, size, walls } as BackroomsMap;
     expect(findGridPath(tiny, { gx: 1, gz: 1 }, { gx: 5, gz: 5 })).toBeNull();
   });

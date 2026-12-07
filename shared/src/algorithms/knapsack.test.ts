@@ -26,9 +26,6 @@ describe('solveKnapsack01', () => {
   });
 
   it('supera estratégia gulosa (razão valor/peso e maior valor) em instância clássica', () => {
-    // Capacidade W = 10
-    // Guloso por razão v/w pega Bateria (w=6, v=190, razão=31.67) e não cabe mais Lâmpada (w=5) -> 190
-    // PD pega 2x Lâmpada (w=5, v=155 -> w=10, v=310)
     const items: KnapsackItem[] = [
       makeItem('bateria_industrial', 6, 190),
       makeItem('lampada_1', 5, 155),
@@ -85,7 +82,7 @@ describe('solveKnapsack01', () => {
       makeItem('c', 5, 155),
     ];
     const summary = computeRaidEfficiency(190, discovered, 10);
-    expect(summary.optimalValue).toBe(330); // a + b = 330 (w=4+6=10)
+    expect(summary.optimalValue).toBe(330);
     expect(summary.efficiencyPct).toBe(58);
   });
 
@@ -101,7 +98,6 @@ describe('solveKnapsack01', () => {
     const res = solveKnapsack01(items, 12);
     const chosenSprites = res.selectedItems.filter((i) => i.category === 'sprite');
     expect(chosenSprites).toHaveLength(1);
-    // Ótimo global com no máx. 1 Sprite: sp_a(3,180) + relic_1(4,120) + relic_2(5,140) = 440 (w=12)
     expect(chosenSprites[0].id).toBe('sp_a');
     expect(res.maxValue).toBe(440);
     expect(res.totalWeight).toBe(12);

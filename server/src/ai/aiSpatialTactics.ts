@@ -10,10 +10,6 @@ export function isGridWalkable(map: BackroomsMap, gx: number, gz: number): boole
   return map.walls[gz * map.size + gx] === 0;
 }
 
-/**
- * Retorna true se a célula (gx, gz) é uma esquina real de corredor/porta:
- * caminhável, encostada em pelo menos 1 parede, e adjacente a uma quina onde a parede termina.
- */
 export function isCorridorCornerCell(map: BackroomsMap, gx: number, gz: number): boolean {
   if (!isGridWalkable(map, gx, gz)) return false;
   const n = isGridWalkable(map, gx, gz - 1);
@@ -23,7 +19,6 @@ export function isCorridorCornerCell(map: BackroomsMap, gx: number, gz: number):
   const openAdj = (n ? 1 : 0) + (s ? 1 : 0) + (w ? 1 : 0) + (e ? 1 : 0);
   if (openAdj < 2) return false;
 
-  // Quina diagonal: há uma parede na diagonal cercada por dois lados caminháveis (pilar ou esquina de corredor!)
   const nwWall = !isGridWalkable(map, gx - 1, gz - 1) && n && w;
   const neWall = !isGridWalkable(map, gx + 1, gz - 1) && n && e;
   const swWall = !isGridWalkable(map, gx - 1, gz + 1) && s && w;
@@ -44,10 +39,6 @@ export function hasClearLos(
   return !ray.hit;
 }
 
-/**
- * Encontra uma esquina real de corredor à distância [minDist, maxDist] do jogador
- * onde a entidade possa espiar mantendo linha de visão e encostada em cobertura!
- */
 export function findCornerPeekSpot(
   map: BackroomsMap,
   playerX: number,
@@ -90,10 +81,8 @@ export function findCornerPeekSpot(
       if (preferPlayerDot) {
         const dot = (pFwdX * (wx - playerX) + pFwdZ * (wz - playerZ)) / Math.max(0.1, distP);
         if (preferPlayerDot.preferFront) {
-          // Borda periférica/frontal da visão do jogador (assustador ao virar o corredor!)
           score += dot > 0.25 && dot < 0.85 ? 5.5 : dot >= 0.85 ? 2.5 : -2.5;
         } else {
-          // Atrás ou nos flancos cegos do jogador
           score += dot < 0.15 ? 5.0 : -3.0;
         }
       }
@@ -110,10 +99,6 @@ export function findCornerPeekSpot(
   return found ? { x: bestX, z: bestZ } : null;
 }
 
-/**
- * Encontra o ponto de cobertura mais próximo da entidade onde a linha de visão com o jogador é QUEBRADA!
- * Usado por stalkers (MalO, Duller, Alternate, Watcher, Rake) para sumir atrás da quina quando flagrados.
- */
 export function findCornerHideSpot(
   map: BackroomsMap,
   playerX: number,
@@ -143,7 +128,6 @@ export function findCornerHideSpot(
       const distE = Math.hypot(wx - entityX, wz - entityZ);
       if (distE < 1.2 || distE > searchRadius) continue;
 
-      // Precisa quebrar a linha de visão com o jogador!
       if (hasClearLos(map, wx, wz, playerX, playerZ)) continue;
 
       const distP = Math.hypot(wx - playerX, wz - playerZ);
