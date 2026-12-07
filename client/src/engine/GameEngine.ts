@@ -711,8 +711,15 @@ export class GameEngine {
               const myEntry = this.playerRigs.get(this.room.sessionId);
               if (this.controller.cameraMode === 'first') {
                 this.camera.updateMatrixWorld(true);
-                this.tmpVecD.set(this.controller.ads ? 0.0 : 0.16, -0.14, -0.58).applyMatrix4(this.camera.matrixWorld);
-                this.tmpVecE.set(0.22, -0.16, -0.34).applyMatrix4(this.camera.matrixWorld);
+                this.fpWeaponPivot.updateMatrixWorld(true);
+                const muzzleLocal = this.fpWeaponMesh?.userData?.muzzleLocal as THREE.Vector3 | undefined;
+                if (this.fpWeaponMesh && muzzleLocal) {
+                  this.fpWeaponMesh.updateMatrixWorld(true);
+                  this.tmpVecD.copy(muzzleLocal).applyMatrix4(this.fpWeaponMesh.matrixWorld);
+                } else {
+                  this.tmpVecD.set(0, 0.03, -0.28).applyMatrix4(this.fpWeaponPivot.matrixWorld);
+                }
+                this.tmpVecE.set(0.06, 0.02, 0.02).applyMatrix4(this.fpWeaponPivot.matrixWorld);
                 const rX = Math.cos(this.controller.yaw);
                 const rZ = -Math.sin(this.controller.yaw);
                 this.fx.spawnShellCasing(this.tmpVecE, rX, rZ, wDef.id === 'shotgun');
