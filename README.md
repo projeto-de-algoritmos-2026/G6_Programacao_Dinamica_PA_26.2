@@ -6,6 +6,10 @@
   <a href="https://projeto-de-algoritmos-2026.github.io/G6_Programacao_Dinamica_PA_26.2/" target="_blank">
     <img src="https://img.shields.io/badge/JOGAR%20AGORA-eab308?style=for-the-badge&logoColor=black" alt="Jogar Agora" />
   </a>
+  &nbsp;&nbsp;
+  <a href="https://youtu.be/CSbZnaUutyI" target="_blank">
+    <img src="https://img.shields.io/badge/ASSISTIR%20APRESENTA%C3%87%C3%83O-c4302b?style=for-the-badge&logo=youtube&logoColor=white" alt="Vídeo de Apresentação" />
+  </a>
 </p>
 
 # SPRITEBREACH - Grupo 6
@@ -138,7 +142,7 @@ O servidor só envia a **seed** do mapa e o estado dinâmico. O cliente gera o m
 
 ### Vídeo de Apresentação
 
-- Em breve.
+- [https://youtu.be/CSbZnaUutyI](https://youtu.be/CSbZnaUutyI)
 
 ### Contribuindo
 
