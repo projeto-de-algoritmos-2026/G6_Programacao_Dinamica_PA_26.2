@@ -1,5 +1,6 @@
 import type { BackroomsZone, EntityKind, SpriteType, WeaponId } from '@spritebreach/shared';
 import { assetUrl } from '../assetUrl.js';
+import { ENTITY_STEP_CFG, ENTITY_VOCAL_CFG } from './entityAudioCatalog.js';
 
 /** Lista única de sons (fonte única de verdade para SoundId e auditoria 1:1 — DRY!). */
 export const ALL_SOUNDS = [
@@ -8,13 +9,33 @@ export const ALL_SOUNDS = [
   'ent_bacteria_1', 'ent_bacteria_2', 'ent_whisper_1', 'ent_whisper_2',
   'ent_smiler_1', 'ent_smiler_2', 'ent_static_1', 'ent_static_2',
   'ent_partygoer', 'ent_watcher', 'ent_boiled', 'ent_kunekune',
+  'ent_camhead', 'ent_mannequin', 'ent_glitch_phantom', 'ent_the_locust',
+  'ent_shadow_crowd', 'ent_inverted_crawler', 'ent_skin_stealer', 'ent_clump',
+  'ent_drowned_husk', 'ent_false_hydra', 'ent_wretch', 'ent_hound',
+  'ent_party_host', 'ent_cartoon_cat', 'ent_bridge_worm', 'ent_vita_mimic',
+  'ent_animation_head', 'ent_siren_head', 'ent_kitty_stalker', 'ent_porcelain_spider',
+  'ent_stitched_plush', 'ent_hollow_faceling', 'ent_alternate_stalker', 'ent_malo_entity',
+  'ent_teke_teke', 'ent_duller', 'ent_scp_939', 'ent_the_rake',
+  'ent_scp_610', 'ent_road_stalker', 'ent_deathmoth_queen', 'ent_tiny_leviathan',
+  'ent_ningen', 'ent_abyssal_angler', 'ent_scp_3199', 'ent_wendigo',
+  'ent_weeping_angel', 'ent_sleep_reaper', 'ent_night_ghoul',
+  'ent_memory_phantom', 'ent_mall_skeleton', 'ent_atrium_mimic',
+  'ent_sun_scarecrow', 'ent_venus_maw', 'ent_sun_mantis',
   'liminal_door', 'liminal_steam', 'liminal_hum', 'liminal_knock',
   'step_carpet_1', 'step_carpet_2', 'step_carpet_3',
   'step_concrete_1', 'step_concrete_2', 'step_concrete_3',
   'step_water_1', 'step_water_2', 'step_water_3',
+  'step_wood_1', 'step_wood_2',
+  'step_grass_1', 'step_grass_2',
+  'step_tile_1', 'step_tile_2',
   'mstep_heavy_1', 'mstep_heavy_2', 'mstep_bone_1', 'mstep_bone_2',
   'mstep_skitter_1', 'mstep_skitter_2', 'mstep_rustle_1', 'mstep_rustle_2',
-  'mstep_mech_1', 'mstep_mech_2',
+  'mstep_mech_1', 'mstep_mech_2', 'mstep_wet_1', 'mstep_wet_2',
+  'mstep_claw_1', 'mstep_claw_2',
+  'ent_idle_breath', 'ent_idle_click', 'ent_idle_hum', 'ent_idle_scrape', 'ent_idle_giggle',
+  'ent_chase_roar_1', 'ent_chase_roar_2', 'ent_chase_screech_1', 'ent_chase_screech_2',
+  'ent_attack_bite', 'ent_attack_slash', 'ent_attack_slam',
+  'ent_death_groan', 'ent_death_shriek', 'ent_death_dissolve',
   'sfx_slide', 'sfx_land', 'sfx_flashlight', 'sfx_heartbeat_slow', 'sfx_heartbeat_fast',
   'wpn_pistol', 'wpn_smg', 'wpn_shotgun', 'wpn_rifle',
   'sfx_hit_entity', 'sfx_hit_player', 'sfx_player_hurt', 'sfx_shield_hit', 'sfx_shield_break',
@@ -25,7 +46,13 @@ export const ALL_SOUNDS = [
   'radio_heretic', 'radio_silhouette',
   'radio_forgotten', 'radio_distorted_trumpets', 'radio_shattered_dream',
   'radio_new_normal', 'radio_night_theme', 'radio_still_life',
+  'radio_13_angels', 'radio_burning_memory', 'radio_living_in_sunlight',
   'ext_siren', 'ext_chime', 'sfx_blackout_drop',
+  'fx_vhs_static', 'fx_stalker_whisper', 'fx_malo_breath', 'fx_blood_hit', 'fx_terror_sting',
+  'fx_tinnitus', 'fx_claw_screen', 'fx_camera_glitch', 'fx_bone_crack',
+  'fx_gun_reload', 'fx_gun_dryfire', 'fx_distant_knock',
+  'fx_bulb_pop', 'fx_fluorescent_die', 'fx_chase_sting',
+  'fx_stalker_steps', 'fx_heavy_breath', 'fx_ammo_pickup',
 ] as const;
 
 export type SoundId = (typeof ALL_SOUNDS)[number];
@@ -37,44 +64,24 @@ const WEAPON_AUDIO: Record<WeaponId, { id: SoundId; vol: number; reverb: number 
   rifle: { id: 'wpn_rifle', vol: 0.58, reverb: 0.4 },
 };
 
-const ENTITY_VOCAL_CFG: Record<EntityKind, { sounds: readonly SoundId[]; chaseRate: number; patrolRate: number }> = {
-  bacteria: { sounds: ['ent_bacteria_1', 'ent_bacteria_2'], chaseRate: 1.02, patrolRate: 0.86 },
-  inverted_crawler: { sounds: ['ent_bacteria_2', 'ent_bacteria_1'], chaseRate: 1.18, patrolRate: 0.94 },
-  the_locust: { sounds: ['ent_whisper_1', 'ent_whisper_2'], chaseRate: 1.04, patrolRate: 0.92 },
-  shadow_crowd: { sounds: ['ent_whisper_2', 'ent_whisper_1'], chaseRate: 0.84, patrolRate: 0.84 },
-  smiler: { sounds: ['ent_smiler_1', 'ent_smiler_2'], chaseRate: 0.96, patrolRate: 0.82 },
-  camhead: { sounds: ['ent_static_1', 'ent_static_2'], chaseRate: 1.0, patrolRate: 1.0 },
-  glitch_phantom: { sounds: ['ent_static_2', 'ent_static_1'], chaseRate: 1.16, patrolRate: 1.16 },
-  partygoer: { sounds: ['ent_partygoer'], chaseRate: 1.08, patrolRate: 0.92 },
-  boiled_one: { sounds: ['ent_boiled'], chaseRate: 0.96, patrolRate: 0.85 },
-  kunekune: { sounds: ['ent_kunekune'], chaseRate: 1.12, patrolRate: 0.92 },
-  watcher: { sounds: ['ent_watcher'], chaseRate: 0.88, patrolRate: 0.88 },
-  mannequin: { sounds: ['ent_watcher'], chaseRate: 1.12, patrolRate: 1.12 },
-};
-
-const ENTITY_STEP_CFG: Partial<Record<EntityKind, { pool: readonly SoundId[]; chaseRate: number; patrolRate: number; chaseVol?: number; patrolVol?: number }>> = {
-  mannequin: { pool: ['mstep_bone_1', 'mstep_bone_2'], chaseRate: 1.24, patrolRate: 1.0 },
-  inverted_crawler: { pool: ['mstep_skitter_1', 'mstep_skitter_2'], chaseRate: 1.18, patrolRate: 0.95 },
-  the_locust: { pool: ['mstep_skitter_1', 'mstep_skitter_2'], chaseRate: 1.18, patrolRate: 0.95 },
-  kunekune: { pool: ['mstep_rustle_1', 'mstep_rustle_2'], chaseRate: 1.08, patrolRate: 0.92, chaseVol: 0.72, patrolVol: 0.42 },
-  shadow_crowd: { pool: ['mstep_rustle_1', 'mstep_rustle_2'], chaseRate: 1.08, patrolRate: 0.92, chaseVol: 0.72, patrolVol: 0.42 },
-  camhead: { pool: ['mstep_mech_1', 'mstep_mech_2'], chaseRate: 1.08, patrolRate: 0.92 },
-  glitch_phantom: { pool: ['mstep_mech_1', 'mstep_mech_2'], chaseRate: 1.08, patrolRate: 0.92 },
-  boiled_one: { pool: ['mstep_heavy_1', 'mstep_heavy_2'], chaseRate: 0.78, patrolRate: 0.78, chaseVol: 0.96, patrolVol: 0.96 },
-  bacteria: { pool: ['mstep_heavy_1', 'mstep_heavy_2'], chaseRate: 1.06, patrolRate: 0.9 },
-  partygoer: { pool: ['mstep_heavy_1', 'mstep_heavy_2'], chaseRate: 1.06, patrolRate: 0.9 },
-};
-
 const ZONE_AMBIENT_MAP: Record<BackroomsZone, SoundId> = {
   0: 'amb_level0',
   1: 'amb_level1',
-  2: 'amb_level2',
+  2: 'amb_level4', // Nível 974 — A Casa do Kitty
   3: 'amb_level3',
   4: 'amb_level4',
   5: 'amb_level5',
   6: 'amb_level6',
-  7: 'amb_level7',
+  7: 'amb_level7', // Nível 3999 — O Verdadeiro Fim (fliperama espacial)
   8: 'amb_level8',
+  9: 'amb_level0', // Nível 4 — Escritório Abandonado
+  10: 'amb_level8', // Nível 5 — Hotel do Terror
+  11: 'amb_level1', // Nível 11 — A Cidade Infinita
+  12: 'amb_level3', // Nível 7 — Talassofobia (oceano)
+  13: 'amb_level1', // The End ("O Fim" — biblioteca moderna)
+  14: 'amb_level8', // Nível 9 — Os Subúrbios Noturnos
+  15: 'amb_level0', // Nível 33 — O Shopping Infinito
+  16: 'amb_level6', // Nível 150 — A Estufa Solar
 };
 
 const ZONE_AMBIENT_GAIN: Record<SoundId, number> = {
@@ -101,6 +108,14 @@ const ZONE_REVERB_WET: Record<BackroomsZone, number> = {
   6: 0.54, // Level 94 — Motion: horizonte liminal pálido oco
   7: 0.44, // Level 6 — Boiled Broadcast: breu estático opressivo
   8: 0.62, // Level 188 — The Courtyard: pátio brutalista reverberante
+  9: 0.28, // Level 4 — Abandoned Office
+  10: 0.45, // Level 5 — Terror Hotel
+  11: 0.56, // Level 11 — Endless City
+  12: 0.64, // Level 7 — Flooded Mansion
+  13: 0.72, // The End — Biblioteca
+  14: 0.52, // Level 9 — Os Subúrbios Noturnos (eco aberto noturno)
+  15: 0.58, // Level 33 — O Shopping Infinito (átrio nostálgico reverberante)
+  16: 0.46, // Level 150 — A Estufa Solar (vidro e pedra sob sol aberto)
 };
 
 interface PlayOptions {
@@ -179,8 +194,6 @@ export class AudioEngine {
   private muted = false;
   private currentZone: BackroomsZone = 0;
   private wasBlackout = false;
-  private lastHallucinationAt = 0;
-  private nextHallucinationDelayMs = 15000;
   private stepIdx = 0;
   private disposed = false;
 
@@ -594,62 +607,16 @@ export class AudioEngine {
   }
 
   /**
-   * Dispara eventos liminais uncanny distantes (portas, batidas atrás da parede,
-   * cantarolar fantasmagórico, vapor de canos) em posições 3D aleatórias ao redor do jogador.
+   * Alucinações sonoras desativadas a pedido (mantido como no-op seguro para compatibilidade).
    */
   tickUncannyHallucinations(
-    nowMs: number,
-    playerX: number,
-    playerZ: number,
-    zone: BackroomsZone,
-    isBlackout: boolean,
+    _nowMs: number,
+    _playerX: number,
+    _playerZ: number,
+    _zone: BackroomsZone,
+    _isBlackout: boolean,
   ): void {
-    if (!this.ctx || this.muted) return;
-    if (this.lastHallucinationAt === 0) {
-      this.lastHallucinationAt = nowMs;
-      this.nextHallucinationDelayMs = 11000 + Math.random() * 12000;
-      return;
-    }
-    if (nowMs - this.lastHallucinationAt < this.nextHallucinationDelayMs) return;
-
-    this.lastHallucinationAt = nowMs;
-    this.nextHallucinationDelayMs = (isBlackout ? 10000 : 15000) + Math.random() * 16000;
-
-    // Escolhe um ponto fantasma atrás ou nos flancos do jogador (10m..22m)
-    const angle = Math.random() * Math.PI * 2;
-    const dist = 10 + Math.random() * 12;
-    const hx = playerX + Math.cos(angle) * dist;
-    const hz = playerZ + Math.sin(angle) * dist;
-
-    let pool: SoundId[] = ['liminal_door', 'liminal_knock', 'liminal_hum'];
-    if (zone === 1 || zone === 2) {
-      pool = ['liminal_steam', 'liminal_knock', 'liminal_door', 'liminal_steam'];
-    } else if (zone === 3) {
-      pool = ['liminal_hum', 'step_water_2', 'liminal_knock'];
-    } else if (zone === 4) {
-      pool = ['liminal_hum', 'ent_partygoer', 'liminal_door'];
-    } else if (zone === 6) {
-      pool = ['ent_kunekune', 'liminal_hum', 'liminal_door'];
-    } else if (zone === 7) {
-      pool = ['ent_boiled', 'ent_static_1', 'liminal_knock'];
-    } else if (zone === 8) {
-      pool = ['ent_whisper_2', 'liminal_door', 'liminal_knock'];
-    } else if (isBlackout) {
-      pool = ['liminal_hum', 'liminal_knock', 'ent_whisper_2', 'ent_static_2'];
-    }
-
-    const chosen = pickRandom(pool);
-    this.playSpatial(chosen, {
-      x: hx,
-      y: 1.5,
-      z: hz,
-      volume: 0.44,
-      pitchJitter: 0.1,
-      reverbSend: 0.72,
-      refDistance: 4,
-      maxDistance: 34,
-      rolloff: 1.15,
-    });
+    // Intencionalmente vazio: zero alucinações falsas de entidades ou batidas aleatórias.
   }
 
   // =====================================================================
@@ -746,8 +713,8 @@ export class AudioEngine {
   // API DE EVENTOS DO JOGO
   // =====================================================================
 
-  /** Passos do jogador variando conforme o piso da zona atual das Backrooms */
-  playFootstep(zone: BackroomsZone, isSprinting: boolean): void {
+  /** Passos do jogador variando conforme o piso da zona atual das Backrooms (mais pesados se em sobrepeso) */
+  playFootstep(zone: BackroomsZone, isSprinting: boolean, overencumbered = false): void {
     this.stepIdx = (this.stepIdx + 1) % 3;
     let id: SoundId;
     let vol = isSprinting ? 0.34 : 0.22;
@@ -758,17 +725,26 @@ export class AudioEngine {
       id = carpet[this.stepIdx];
       vol = isSprinting ? 0.38 : 0.25;
       reverbSend = 0.18;
-    } else if (zone === 3) {
+    } else if (zone === 3 || zone === 12) {
       const water: SoundId[] = ['step_water_1', 'step_water_2', 'step_water_3'];
       id = water[this.stepIdx];
       vol = isSprinting ? 0.42 : 0.28;
       reverbSend = 0.65;
-    } else if (zone === 6) {
-      // Passos farfalhando no campo de trigo aberto do Level 94!
-      const rustle: SoundId[] = ['mstep_rustle_1', 'mstep_rustle_2', 'step_carpet_1'];
-      id = rustle[this.stepIdx];
+    } else if (zone === 6 || zone === 14 || zone === 16) {
+      const grass: SoundId[] = ['step_grass_1', 'step_grass_2', 'mstep_rustle_1'];
+      id = grass[this.stepIdx];
       vol = isSprinting ? 0.38 : 0.24;
-      reverbSend = 0.22;
+      reverbSend = 0.2;
+    } else if (zone === 2 || zone === 9 || zone === 10 || zone === 13) {
+      const wood: SoundId[] = ['step_wood_1', 'step_wood_2', 'step_wood_1'];
+      id = wood[this.stepIdx];
+      vol = isSprinting ? 0.38 : 0.25;
+      reverbSend = 0.34;
+    } else if (zone === 4 || zone === 5 || zone === 7 || zone === 15) {
+      const tile: SoundId[] = ['step_tile_1', 'step_tile_2', 'step_tile_1'];
+      id = tile[this.stepIdx];
+      vol = isSprinting ? 0.4 : 0.26;
+      reverbSend = 0.48;
     } else {
       const concrete: SoundId[] = ['step_concrete_1', 'step_concrete_2', 'step_concrete_3'];
       id = concrete[this.stepIdx];
@@ -776,19 +752,27 @@ export class AudioEngine {
     }
 
     this.play2D(id, {
-      volume: vol,
-      rate: isSprinting ? 1.08 : 0.96,
+      volume: overencumbered ? Math.min(0.68, vol * 1.48) : vol,
+      rate: overencumbered ? (isSprinting ? 0.88 : 0.78) : isSprinting ? 1.08 : 0.96,
       pitchJitter: 0.09,
-      reverbSend,
+      reverbSend: overencumbered ? Math.min(0.75, reverbSend + 0.18) : reverbSend,
     });
   }
 
   playSlide(): void {
-    this.play2D('sfx_slide', { volume: 0.32, pitchJitter: 0.08, reverbSend: 0.25 });
+    this.play2D('sfx_slide', { volume: 0.46, pitchJitter: 0.08, reverbSend: 0.28 });
   }
 
   playLand(): void {
-    this.play2D('sfx_land', { volume: 0.42, pitchJitter: 0.08, reverbSend: 0.32 });
+    this.play2D('sfx_land', { volume: 0.48, pitchJitter: 0.08, reverbSend: 0.34 });
+  }
+
+  playReload(): void {
+    this.play2D('fx_gun_reload', { volume: 0.54, pitchJitter: 0.05, reverbSend: 0.18 });
+  }
+
+  playDryFire(): void {
+    this.play2D('fx_gun_dryfire', { volume: 0.48, pitchJitter: 0.06, reverbSend: 0.12 });
   }
 
   playFlashlightToggle(on: boolean): void {
@@ -827,21 +811,129 @@ export class AudioEngine {
       this.play2D('sfx_shield_break', { volume: 0.65, pitchJitter: 0.05, reverbSend: 0.35 });
     }
     if (hitHp) {
-      this.play2D('sfx_player_hurt', { volume: 0.68, pitchJitter: 0.07, reverbSend: 0.24 });
+      this.play2D('sfx_player_hurt', { volume: 0.64, pitchJitter: 0.07, reverbSend: 0.24 });
+      this.play2D('fx_blood_hit', { volume: 0.62, pitchJitter: 0.09, reverbSend: 0.14 });
     } else if (!shieldBroke) {
       this.play2D('sfx_shield_hit', { volume: 0.56, pitchJitter: 0.08, reverbSend: 0.18 });
     }
   }
 
-  /** Vocalização uncanny 3D espacializada específica para cada uma das 12 entidades. */
-  playEntityVocal(kind: EntityKind, x: number, z: number, isChasing: boolean): void {
+  /** Efeitos sonoros de tela/encontro com monstros (estática VHS, sussurros, bafo da MalO, garras, zumbido, susto). */
+  playEncounterFx(
+    id:
+      | 'fx_vhs_static'
+      | 'fx_stalker_whisper'
+      | 'fx_malo_breath'
+      | 'fx_terror_sting'
+      | 'fx_chase_sting'
+      | 'fx_tinnitus'
+      | 'fx_claw_screen'
+      | 'fx_camera_glitch'
+      | 'fx_bone_crack'
+      | 'fx_heavy_breath',
+    volume = 0.55,
+  ): void {
+    this.play2D(id, {
+      volume,
+      pitchJitter: id === 'fx_vhs_static' || id === 'fx_camera_glitch' ? 0.12 : 0.05,
+      reverbSend: id === 'fx_malo_breath' || id === 'fx_tinnitus' || id === 'fx_heavy_breath' ? 0.14 : 0.45,
+    });
+  }
+
+  playAmmoPickup(): void {
+    this.play2D('fx_ammo_pickup', { volume: 0.62, pitchJitter: 0.06, reverbSend: 0.18 });
+  }
+
+  /** Estouro de lâmpada fluorescente + reator morrendo em apagão localizado 3D */
+  playLocalBulbBlackout(x: number, y: number, z: number): void {
+    this.playSpatial('fx_bulb_pop', {
+      x,
+      y,
+      z,
+      volume: 0.86,
+      pitchJitter: 0.08,
+      reverbSend: 0.68,
+      refDistance: 4.5,
+      maxDistance: 32,
+      rolloff: 1.1,
+    });
+    this.playSpatial('fx_fluorescent_die', {
+      x,
+      y,
+      z,
+      volume: 0.62,
+      rate: 0.88,
+      pitchJitter: 0.06,
+      reverbSend: 0.52,
+      refDistance: 4.0,
+      maxDistance: 28,
+      rolloff: 1.15,
+    });
+  }
+
+  /** Efeito espacial 3D genérico para falsos alertas psicológicos (passos atrás da nuca, batidas na parede) */
+  playPsychologicalSpatial(
+    id: 'fx_stalker_steps' | 'fx_distant_knock' | 'liminal_knock' | 'liminal_door' | 'fx_stalker_whisper',
+    x: number,
+    y: number,
+    z: number,
+    volume = 0.72,
+    rate = 1.0,
+  ): void {
+    this.playSpatial(id, {
+      x,
+      y,
+      z,
+      volume,
+      rate,
+      pitchJitter: 0.07,
+      reverbSend: 0.62,
+      refDistance: 2.2,
+      maxDistance: 24,
+      rolloff: 1.25,
+    });
+  }
+
+  /** Vocalização uncanny 3D espacializada com pools distintos por estado (idle/patrol, chase, attack, death)! */
+  playEntityVocal(
+    kind: EntityKind,
+    x: number,
+    z: number,
+    isChasing: boolean,
+    mode: 'patrol' | 'chase' | 'attack' | 'death' = isChasing ? 'chase' : 'patrol',
+  ): void {
     const cfg = ENTITY_VOCAL_CFG[kind] ?? ENTITY_VOCAL_CFG.watcher;
-    this.playSpatial(pickRandom(cfg.sounds), {
-      x, y: 1.6, z,
-      volume: isChasing ? 0.92 : 0.45,
-      rate: isChasing ? cfg.chaseRate : cfg.patrolRate,
-      pitchJitter: 0.08, reverbSend: 0.6,
-      refDistance: isChasing ? 4.2 : 2.6, maxDistance: isChasing ? 32 : 22, rolloff: 1.2,
+    const maxDist = cfg.maxDist ?? (mode === 'patrol' ? 24 : 34);
+    const refDist = cfg.refDist ?? (mode === 'patrol' ? 2.8 : 4.4);
+    let pool: readonly SoundId[] = cfg.sounds;
+    if (mode === 'patrol' && cfg.idleSounds && Math.random() < 0.52) {
+      pool = cfg.idleSounds;
+    } else if (mode === 'chase' && cfg.chaseSounds && Math.random() < 0.46) {
+      pool = cfg.chaseSounds;
+    } else if (mode === 'attack' && cfg.attackSounds) {
+      pool = cfg.attackSounds;
+    } else if (mode === 'death' && cfg.deathSounds) {
+      pool = cfg.deathSounds;
+    }
+    const baseVol =
+      mode === 'attack'
+        ? 0.94
+        : mode === 'death'
+          ? 0.88
+          : isChasing
+            ? (cfg.chaseVol ?? 0.92)
+            : (cfg.patrolVol ?? 0.48);
+    this.playSpatial(pickRandom(pool), {
+      x,
+      y: 1.6,
+      z,
+      volume: baseVol,
+      rate: mode === 'death' ? 0.88 : isChasing ? cfg.chaseRate : cfg.patrolRate,
+      pitchJitter: 0.09,
+      reverbSend: 0.64,
+      refDistance: refDist,
+      maxDistance: maxDist,
+      rolloff: 1.15,
     });
   }
 
@@ -882,14 +974,23 @@ export class AudioEngine {
   }
 
   playSpriteActivate(spriteType?: SpriteType | string): void {
-    if (spriteType === 'water') {
+    if (
+      spriteType === 'pool' ||
+      spriteType === 'abyss' ||
+      spriteType === 'kitty' ||
+      spriteType === 'motion'
+    ) {
       this.play2D('sprite_activate_water', { volume: 0.6, reverbSend: 0.48 });
-    } else if (spriteType === 'air') {
+    } else if (
+      spriteType === 'run' ||
+      spriteType === 'metro' ||
+      spriteType === 'warehouse' ||
+      spriteType === 'fun'
+    ) {
       this.play2D('sprite_activate_air', { volume: 0.6, reverbSend: 0.4 });
-    } else if (spriteType === 'light') {
-      this.play2D('sprite_activate_light', { volume: 0.68, reverbSend: 0.65 });
     } else {
-      this.play2D('sprite_activate_light', { volume: 0.58, reverbSend: 0.55 });
+      // lobby, arcade, window, office, hotel, end
+      this.play2D('sprite_activate_light', { volume: 0.65, reverbSend: 0.62 });
     }
   }
 

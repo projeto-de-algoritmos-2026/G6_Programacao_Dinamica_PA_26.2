@@ -31,10 +31,14 @@ export class PlayerController {
   public currentSpeed = 0;
   public flashlightOn = true;
   public ads = false;
+  public cameraMode: 'first' | 'third' = 'first';
 
   private sprintExhausted = false;
   private recoilPitchKick = 0;
   private recoilYawKick = 0;
+  private chaseZoomElapsed = -1;
+  private chaseZoomTiltSign = 1;
+  private chasePulseLevel = 0;
 
   private keys = new Set<string>();
   private mouseLeftDown = false;
@@ -59,6 +63,7 @@ export class PlayerController {
   private onActivateSprite?: () => void;
   private onReload?: () => void;
   private onToggleFlashlight?: (on: boolean) => void;
+  private onToggleCameraMode?: (mode: 'first' | 'third') => void;
   private onPointerLockChange?: (locked: boolean) => void;
 
   constructor(
@@ -70,6 +75,7 @@ export class PlayerController {
       onActivateSprite?: () => void;
       onReload?: () => void;
       onToggleFlashlight?: (on: boolean) => void;
+      onToggleCameraMode?: (mode: 'first' | 'third') => void;
       onPointerLockChange?: (locked: boolean) => void;
     },
   ) {
@@ -79,6 +85,7 @@ export class PlayerController {
     this.onActivateSprite = callbacks.onActivateSprite;
     this.onReload = callbacks.onReload;
     this.onToggleFlashlight = callbacks.onToggleFlashlight;
+    this.onToggleCameraMode = callbacks.onToggleCameraMode;
     this.onPointerLockChange = callbacks.onPointerLockChange;
 
     window.addEventListener('keydown', this.handleKeyDown);
@@ -149,9 +156,13 @@ export class PlayerController {
     if (e.code === 'KeyR' && !e.repeat) {
       this.onReload?.();
     }
-    if (e.code === 'KeyL' && !e.repeat) {
+    if ((e.code === 'KeyF' || e.code === 'KeyL') && !e.repeat) {
       this.flashlightOn = !this.flashlightOn;
       this.onToggleFlashlight?.(this.flashlightOn);
+    }
+    if (e.code === 'KeyV' && !e.repeat) {
+      this.cameraMode = this.cameraMode === 'first' ? 'third' : 'first';
+      this.onToggleCameraMode?.(this.cameraMode);
     }
   };
 
@@ -163,7 +174,9 @@ export class PlayerController {
     if (!this.locked) return;
     const sens = this.mouseRightDown ? 0.0014 : 0.0022;
     this.yaw -= e.movementX * sens;
-    this.pitch = THREE.MathUtils.clamp(this.pitch - e.movementY * sens, -0.75, 0.72);
+    const maxPitch = this.cameraMode === 'first' ? 1.2 : 0.72;
+    const minPitch = this.cameraMode === 'first' ? -1.24 : -0.75;
+    this.pitch = THREE.MathUtils.clamp(this.pitch - e.movementY * sens, minPitch, maxPitch);
   };
 
   private handleMouseDown = (e: MouseEvent): void => {
@@ -204,7 +217,14 @@ export class PlayerController {
     };
   }
 
-  predictStep(map: BackroomsMap, input: LocalInputSnapshot, dtSec: number, stamina: number): void {
+  predictStep(
+    map: BackroomsMap,
+    input: LocalInputSnapshot,
+    dtSec: number,
+    stamina: number,
+    overloadRatio = 0,
+    isReloading = false,
+  ): void {
     const sin = Math.sin(input.yaw);
     const cos = Math.cos(input.yaw);
     const fwdX = -sin;
@@ -221,14 +241,16 @@ export class PlayerController {
     }
 
     const now = Date.now();
+    const slideStaminaCost = overloadRatio > 0 ? 28 : 18;
 
     // Slide Zero Build (C / Ctrl no chão enquanto se move)
     if (
       input.slide &&
+      !isReloading &&
       this.isGrounded &&
       now > this.slideUntil &&
       now > this.slideCooldownUntil &&
-      stamina >= 18 &&
+      stamina >= slideStaminaCost &&
       mag > 0.1
     ) {
       this.slideUntil = now + GAME_CONSTANTS.SLIDE_DURATION_MS;
@@ -239,7 +261,7 @@ export class PlayerController {
 
     // Pulo Zero Build (Space — pode cancelar o slide com impulso!)
     if (input.jump && this.isGrounded) {
-      this.vy = GAME_CONSTANTS.JUMP_VELOCITY;
+      this.vy = GAME_CONSTANTS.JUMP_VELOCITY * (1 - overloadRatio * 0.16);
       this.isGrounded = false;
       this.slideUntil = 0;
     }
@@ -247,7 +269,7 @@ export class PlayerController {
     const sliding = now < this.slideUntil && this.isGrounded;
     this.isSliding = sliding;
 
-    const wantsSprint = input.sprint && !input.ads;
+    const wantsSprint = input.sprint && !input.ads && !isReloading;
     if (stamina <= 1.0) {
       this.sprintExhausted = true;
     } else if (this.sprintExhausted && stamina >= (wantsSprint ? 22 : 14)) {
@@ -256,17 +278,20 @@ export class PlayerController {
     const canSprint = !sliding && wantsSprint && !this.sprintExhausted && stamina > 1.0 && mag > 0.1;
     this.isSprinting = canSprint;
 
-    let speed: number = GAME_CONSTANTS.WALK_SPEED;
+    let speed: number = GAME_CONSTANTS.WALK_SPEED * (1 - overloadRatio * 0.26);
     if (sliding) {
       const remainingRatio = Math.max(
         0.35,
         (this.slideUntil - now) / GAME_CONSTANTS.SLIDE_DURATION_MS,
       );
-      speed = GAME_CONSTANTS.SLIDE_SPEED * remainingRatio;
+      speed = GAME_CONSTANTS.SLIDE_SPEED * remainingRatio * (1 - overloadRatio * 0.22);
       worldDx = this.slideDirX;
       worldDz = this.slideDirZ;
     } else if (canSprint) {
-      speed = GAME_CONSTANTS.SPRINT_SPEED;
+      speed = GAME_CONSTANTS.SPRINT_SPEED * (1 - overloadRatio * 0.28);
+    }
+    if (isReloading) {
+      speed *= 0.82;
     }
 
     // Gravidade e salto
@@ -304,17 +329,28 @@ export class PlayerController {
     this.recoilYawKick = THREE.MathUtils.clamp(this.recoilYawKick + yawKick, -0.06, 0.06);
   }
 
+  /** Efeito dramático de terror "Zoom In -> Zoom Out" quando um monstro inicia perseguição! */
+  triggerChaseZoom(): void {
+    this.chaseZoomElapsed = 0;
+    this.chaseZoomTiltSign = Math.random() < 0.5 ? -1 : 1;
+    this.chasePulseLevel = 1.0;
+  }
+
+  getChasePulse(): number {
+    return this.chasePulseLevel;
+  }
+
   /**
-   * Câmera 3ª pessoa over-the-shoulder Zero Build com:
-   * - Abaixamento suave durante o Slide (C / Ctrl)
-   * - Acompanhamento vertical no Pulo (Space)
-   * - FOV dinâmico no Slide/Sprint/ADS
-   * - Spring-arm triplo anti-parede
+   * Atualiza câmera em **1ª pessoa imersiva (padrão)** ou **3ª pessoa over-the-shoulder** (`[V]`):
+   * - 1ª pessoa: head-bob orgânico, abaixamento + leve inclinação no Slide, campo de visão tático e pitch amplo.
+   * - 3ª pessoa: spring-arm triplo anti-parede over-the-shoulder.
    */
   updateOverShoulderCamera(
     camera: THREE.PerspectiveCamera,
     map: BackroomsMap,
     maxCamY = GAME_CONSTANTS.WALL_HEIGHT - 0.38,
+    timeSec = 0,
+    dtSec = 0.016,
   ): void {
     // Recuperação elástica rápida do recuo da câmera
     this.recoilPitchKick = THREE.MathUtils.lerp(this.recoilPitchKick, 0, 0.22);
@@ -322,8 +358,75 @@ export class PlayerController {
     if (Math.abs(this.recoilPitchKick) < 0.0004) this.recoilPitchKick = 0;
     if (Math.abs(this.recoilYawKick) < 0.0004) this.recoilYawKick = 0;
 
-    const targetFov = this.ads ? 50 : this.isSliding ? 80 : 70;
-    camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, 0.18);
+    // Calcula curva cinematográfica de Zoom In (-18° FOV) -> Zoom Out (+7° overshoot -> base)
+    let chaseFovOffset = 0;
+    let chaseRoll = 0;
+    let chaseShakePitch = 0;
+    let chaseShakeYaw = 0;
+    if (this.chaseZoomElapsed >= 0) {
+      this.chaseZoomElapsed += dtSec;
+      const t = this.chaseZoomElapsed;
+      if (t < 0.17) {
+        // Fase 1: Zoom In abrupto e opressivo!
+        const p = t / 0.17;
+        const ease = 1 - Math.pow(1 - p, 3);
+        chaseFovOffset = -18.5 * ease;
+        chaseRoll = this.chaseZoomTiltSign * 0.055 * ease;
+        chaseShakePitch = Math.sin(t * 95) * 0.012 * (1 - p * 0.3);
+        chaseShakeYaw = Math.cos(t * 82) * 0.012 * (1 - p * 0.3);
+        this.chasePulseLevel = Math.max(this.chasePulseLevel, ease);
+      } else if (t < 0.92) {
+        // Fase 2: Zoom Out elástico com leve overshoot para dar sensação de vertigem
+        const p = (t - 0.17) / 0.75;
+        const dampedWave = Math.cos(p * Math.PI * 1.18) * Math.exp(-p * 2.5);
+        chaseFovOffset = -18.5 * dampedWave;
+        chaseRoll = this.chaseZoomTiltSign * 0.055 * (1 - p) * (1 - p);
+        chaseShakePitch = Math.sin(t * 70) * 0.007 * (1 - p);
+        chaseShakeYaw = Math.cos(t * 64) * 0.007 * (1 - p);
+        this.chasePulseLevel = Math.max(0, 1 - p * 1.15);
+      } else {
+        this.chaseZoomElapsed = -1;
+        this.chasePulseLevel = 0;
+      }
+    } else if (this.chasePulseLevel > 0) {
+      this.chasePulseLevel = Math.max(0, this.chasePulseLevel - dtSec * 2.2);
+    }
+
+    if (this.cameraMode === 'first') {
+      const baseFov = this.ads ? 54 : this.isSliding ? 84 : this.isSprinting ? 78 : 74;
+      const targetFov = THREE.MathUtils.clamp(baseFov + chaseFovOffset, 42, 94);
+      camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, this.chaseZoomElapsed >= 0 ? 0.42 : 0.18);
+      camera.updateProjectionMatrix();
+
+      const desiredEyeY = (this.isSliding ? 0.92 : 1.6) + this.y;
+      this.smoothCamHeight = THREE.MathUtils.lerp(this.smoothCamHeight, desiredEyeY, 0.24);
+
+      const moveRatio = THREE.MathUtils.clamp(this.currentSpeed / GAME_CONSTANTS.SPRINT_SPEED, 0, 1);
+      const bobFreq = this.isSprinting ? 11.5 : 7.6;
+      const bobAmp = this.isGrounded && !this.isSliding ? (this.ads ? 0.01 : 0.036) * moveRatio : 0;
+      const bobY = Math.sin(timeSec * bobFreq) * bobAmp;
+      const bobX = Math.cos(timeSec * bobFreq * 0.5) * bobAmp * 0.65;
+
+      const effYaw = this.yaw + this.recoilYawKick + chaseShakeYaw;
+      const effPitch = THREE.MathUtils.clamp(this.pitch + this.recoilPitchKick + chaseShakePitch, -1.24, 1.2);
+      const rightVec = this.tmpRightVec.set(Math.cos(effYaw), 0, -Math.sin(effYaw));
+
+      camera.position.set(
+        this.x + rightVec.x * bobX,
+        THREE.MathUtils.clamp(this.smoothCamHeight + bobY, 0.45, maxCamY),
+        this.z + rightVec.z * bobX,
+      );
+      camera.rotation.order = 'YXZ';
+      camera.rotation.set(effPitch, effYaw, (this.isSliding ? -0.065 : bobX * 0.35) + chaseRoll);
+      return;
+    }
+
+    const baseThirdFov = this.ads ? 54 : this.isSliding ? 80 : 72;
+    camera.fov = THREE.MathUtils.lerp(
+      camera.fov,
+      THREE.MathUtils.clamp(baseThirdFov + chaseFovOffset, 42, 92),
+      this.chaseZoomElapsed >= 0 ? 0.4 : 0.18,
+    );
     camera.updateProjectionMatrix();
 
     const desiredShoulderY = (this.isSliding ? 0.92 : 1.52) + this.y;
@@ -332,8 +435,8 @@ export class PlayerController {
     const rightOffset = this.ads ? 0.48 : 0.64;
     const backOffset = this.ads ? 1.65 : this.isSliding ? 3.1 : 2.75;
 
-    const effYaw = this.yaw + this.recoilYawKick;
-    const effPitch = THREE.MathUtils.clamp(this.pitch + this.recoilPitchKick, -0.75, 0.72);
+    const effYaw = this.yaw + this.recoilYawKick + chaseShakeYaw;
+    const effPitch = THREE.MathUtils.clamp(this.pitch + this.recoilPitchKick + chaseShakePitch, -0.75, 0.72);
     const sinY = Math.sin(effYaw);
     const cosY = Math.cos(effYaw);
     const cosP = Math.cos(effPitch);
