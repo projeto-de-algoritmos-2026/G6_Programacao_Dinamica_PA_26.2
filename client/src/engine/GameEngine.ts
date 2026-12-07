@@ -4,7 +4,8 @@ import {
   computeWallsHash,
   GAME_CONSTANTS,
   generateBackroomsMap,
-  getZoneAtGrid,
+  hasClearLine,
+  isWallAtWorld,
   LOOT_CATALOG,
   resolveCircleGridCollision,
   WEAPONS,
@@ -32,7 +33,8 @@ import {
   createEntityRig,
   createPlayerRig,
   createWorldPickupRig,
-  preloadAllModels,
+  preloadCoreModels,
+  preloadRemainingModelsInBackground,
   type EntityRig,
   type PlayerRig,
   type WorldPickupRig,
@@ -64,6 +66,7 @@ interface TrackedEntity {
   bleedDropAcc: number;
   hitFlinch: number;
   farUpdateAcc: number;
+  needsBgUpgrade: boolean;
 }
 
 export class GameEngine {
@@ -110,11 +113,13 @@ export class GameEngine {
   private rafId = 0;
   private lastFrameTime = performance.now();
   private inputSeq = 0;
-  private predHistorySeq = new Uint32Array(64);
-  private predHistoryX = new Float32Array(64);
-  private predHistoryZ = new Float32Array(64);
+  private predHistorySeq = new Uint32Array(128);
+  private predHistoryX = new Float32Array(128);
+  private predHistoryZ = new Float32Array(128);
   private predHistoryIdx = 0;
+  private pendingInputDt = 0;
   private hasInitialSpawn = false;
+  private bgModelsDone = false;
   private lastNetworkInputAt = 0;
   private lastHudSyncAt = 0;
   private lastShotAt = 0;
@@ -239,9 +244,19 @@ export class GameEngine {
     const store = useGameStore.getState();
     store.setConnecting(true, null);
     this.audio.unlock();
+    if (this.rafId) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = 0;
+    }
+    this.hasInitialSpawn = false;
+    this.inputSeq = 0;
+    this.pendingInputDt = 0;
+    this.predHistorySeq.fill(0);
+    this.predHistoryIdx = 0;
+    this.controller.reset(0, 0);
 
     try {
-      await preloadAllModels();
+      await preloadCoreModels();
       const room = await RaidConnection.join({
         nickname,
         suitColor,
@@ -250,6 +265,9 @@ export class GameEngine {
       });
       this.room = room;
       store.updateHud({ playerId: room.sessionId });
+      void preloadRemainingModelsInBackground().then(() => {
+        this.bgModelsDone = true;
+      });
 
       room.onConnectionLost(() => this.handleConnectionLost());
 
@@ -347,22 +365,15 @@ export class GameEngine {
         }
         this.predHistorySeq.fill(0);
         this.predHistoryIdx = 0;
+        this.pendingInputDt = 0;
         this.hasInitialSpawn = false;
         const me = state.players.get(room.sessionId);
-        if (me) {
-          this.controller.x = me.x;
-          this.controller.z = me.z;
-          this.prevFootX = me.x;
-          this.prevFootZ = me.z;
-          this.hasFootOrigin = true;
-          this.hasInitialSpawn = true;
-          this.prevHp = me.hp;
-          this.prevShield = me.shield;
-        }
+        this.tryAcceptInitialSpawn(me);
         store.setConnecting(false, null);
         store.setScreen('playing');
       });
 
+      this.lastFrameTime = performance.now();
       this.startLoop();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Não foi possível conectar ao servidor do jogo.';
@@ -370,9 +381,35 @@ export class GameEngine {
     }
   }
 
+  private tryAcceptInitialSpawn(me: any): boolean {
+    if (!me || !this.map) return false;
+    if (me.x === 0 && me.z === 0) return false;
+    const resolved = resolveCircleGridCollision(this.map, me.x, me.z, GAME_CONSTANTS.PLAYER_RADIUS);
+    if (isWallAtWorld(this.map, resolved.x, resolved.z)) return false;
+    this.controller.reset(resolved.x, resolved.z);
+    this.prevFootX = resolved.x;
+    this.prevFootZ = resolved.z;
+    this.hasFootOrigin = true;
+    this.hasInitialSpawn = true;
+    this.predHistorySeq.fill(0);
+    this.predHistoryIdx = 0;
+    this.pendingInputDt = 0;
+    this.prevHp = me.hp;
+    this.prevShield = me.shield;
+    return true;
+  }
+
   private handleConnectionLost(): void {
     const store = useGameStore.getState();
-    if (this.disposed || store.screen !== 'playing') return;
+    if (this.disposed) return;
+    if (this.rafId) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = 0;
+    }
+    this.hasInitialSpawn = false;
+    void this.room?.leave();
+    this.room = null;
+    if (store.screen !== 'playing') return;
     this.controller.exitPointerLock();
     this.audio.setAtmosphere('lobby', 0, false);
     store.setScannerOpen(false);
@@ -535,14 +572,10 @@ export class GameEngine {
         const me = state?.players?.get(this.room.sessionId);
 
         if (me && me.alive && !me.extracted) {
-          if (!this.hasInitialSpawn) {
-            this.controller.x = me.x;
-            this.controller.z = me.z;
-            this.prevFootX = me.x;
-            this.prevFootZ = me.z;
-            this.hasFootOrigin = true;
-            this.hasInitialSpawn = true;
-            this.predHistorySeq.fill(0);
+          if (!this.hasInitialSpawn && !this.tryAcceptInitialSpawn(me)) {
+            this.syncHud(state);
+            this.ps1.renderPSX(this.scene, this.camera, timeSec);
+            return;
           }
           const input = this.controller.sampleInput();
           this.lastLocalMoveX = input.moveX;
@@ -557,7 +590,7 @@ export class GameEngine {
             overWeight > 0 ? Math.min(1, overWeight / GAME_CONSTANTS.BACKPACK_MAX_OVERLOAD_EXTRA) : 0;
           const isReloadingNow = this.reloadUntil > 0;
 
-          const hasSpeedBoost = Date.now() < (me.speedBoostUntil || 0);
+          const hasSpeedBoost = Boolean(me.speedBoostActive);
           this.controller.predictStep(
             this.map,
             input,
@@ -567,12 +600,22 @@ export class GameEngine {
             isReloadingNow,
             hasSpeedBoost,
           );
+          if (isWallAtWorld(this.map, this.controller.x, this.controller.z)) {
+            const recovered = resolveCircleGridCollision(
+              this.map,
+              this.controller.x,
+              this.controller.z,
+              GAME_CONSTANTS.PLAYER_RADIUS,
+            );
+            this.controller.x = recovered.x;
+            this.controller.z = recovered.z;
+          }
 
           const isMovingInput = input.moveX !== 0 || input.moveZ !== 0 || this.controller.isSliding;
           const ackSeq = typeof me.lastInputSeq === 'number' ? me.lastInputSeq : 0;
           let matchedIdx = -1;
           if (ackSeq > 0) {
-            for (let i = 0; i < 64; i++) {
+            for (let i = 0; i < 128; i++) {
               if (this.predHistorySeq[i] === ackSeq) {
                 matchedIdx = i;
                 break;
@@ -584,9 +627,15 @@ export class GameEngine {
             const errX = me.x - this.predHistoryX[matchedIdx];
             const errZ = me.z - this.predHistoryZ[matchedIdx];
             const errDist = Math.hypot(errX, errZ);
-            if (errDist > 7.5) {
-              this.controller.x = me.x;
-              this.controller.z = me.z;
+            if (errDist > 8.5) {
+              const safeServer = resolveCircleGridCollision(
+                this.map,
+                me.x,
+                me.z,
+                GAME_CONSTANTS.PLAYER_RADIUS,
+              );
+              this.controller.x = safeServer.x;
+              this.controller.z = safeServer.z;
               this.predHistorySeq.fill(0);
             } else if (errDist > (isMovingInput ? 1.8 : 0.28)) {
               const alpha = 1 - Math.exp(-dtSec * (isMovingInput ? 2.5 : 7.0));
@@ -598,24 +647,42 @@ export class GameEngine {
                 prevZ + errZ * alpha,
                 GAME_CONSTANTS.PLAYER_RADIUS,
               );
-              const appliedDx = safe.x - prevX;
-              const appliedDz = safe.z - prevZ;
-              this.controller.x = safe.x;
-              this.controller.z = safe.z;
-              for (let i = 0; i < 64; i++) {
-                if (this.predHistorySeq[i] >= ackSeq) {
-                  this.predHistoryX[i] += appliedDx;
-                  this.predHistoryZ[i] += appliedDz;
+              if (hasClearLine(this.map, { x: prevX, z: prevZ }, { x: safe.x, z: safe.z }, 0.18)) {
+                const appliedDx = safe.x - prevX;
+                const appliedDz = safe.z - prevZ;
+                this.controller.x = safe.x;
+                this.controller.z = safe.z;
+                for (let i = 0; i < 128; i++) {
+                  if (this.predHistorySeq[i] >= ackSeq) {
+                    this.predHistoryX[i] += appliedDx;
+                    this.predHistoryZ[i] += appliedDz;
+                  }
                 }
+              } else {
+                const safeServer = resolveCircleGridCollision(
+                  this.map,
+                  me.x,
+                  me.z,
+                  GAME_CONSTANTS.PLAYER_RADIUS,
+                );
+                this.controller.x = safeServer.x;
+                this.controller.z = safeServer.z;
+                this.predHistorySeq.fill(0);
               }
             }
           } else {
             const drift = Math.hypot(me.x - this.controller.x, me.z - this.controller.z);
-            if (drift > 7.5) {
-              this.controller.x = me.x;
-              this.controller.z = me.z;
+            if (drift > 8.5 && ackSeq > 0) {
+              const safeServer = resolveCircleGridCollision(
+                this.map,
+                me.x,
+                me.z,
+                GAME_CONSTANTS.PLAYER_RADIUS,
+              );
+              this.controller.x = safeServer.x;
+              this.controller.z = safeServer.z;
               this.predHistorySeq.fill(0);
-            } else if (!isMovingInput && drift > 0.32) {
+            } else if (!isMovingInput && drift > 0.35 && ackSeq > 0) {
               const alpha = 1 - Math.exp(-dtSec * 8.0);
               const safe = resolveCircleGridCollision(
                 this.map,
@@ -623,15 +690,20 @@ export class GameEngine {
                 THREE.MathUtils.lerp(this.controller.z, me.z, alpha),
                 GAME_CONSTANTS.PLAYER_RADIUS,
               );
-              this.controller.x = safe.x;
-              this.controller.z = safe.z;
+              if (hasClearLine(this.map, { x: this.controller.x, z: this.controller.z }, safe, 0.18)) {
+                this.controller.x = safe.x;
+                this.controller.z = safe.z;
+              }
             }
           }
 
+          this.pendingInputDt += dtSec;
           if (now - this.lastNetworkInputAt >= 50 || input.jump || input.slide) {
             this.lastNetworkInputAt = now;
+            const sentDt = this.pendingInputDt;
+            this.pendingInputDt = 0;
             const seq = ++this.inputSeq;
-            const slot = this.predHistoryIdx & 63;
+            const slot = this.predHistoryIdx & 127;
             this.predHistorySeq[slot] = seq;
             this.predHistoryX[slot] = this.controller.x;
             this.predHistoryZ[slot] = this.controller.z;
@@ -646,6 +718,7 @@ export class GameEngine {
               slide: input.slide,
               flashlightOn: this.controller.flashlightOn,
               reloading: isReloadingNow,
+              dt: sentDt,
             });
           }
 
@@ -1197,15 +1270,16 @@ export class GameEngine {
         entry.rig.setSuitColor(p.suitColor);
       }
 
+      const netAlpha = 1 - Math.exp(-dtSec * 14);
       if (id === myId) {
         entry.rig.root.visible = this.controller.cameraMode === 'third';
         entry.rig.root.position.set(this.controller.x, this.controller.y, this.controller.z);
         entry.rig.root.rotation.y = this.controller.yaw;
       } else {
         entry.rig.root.visible = true;
-        entry.rig.root.position.x = THREE.MathUtils.lerp(entry.rig.root.position.x, p.x, 0.25);
-        entry.rig.root.position.y = THREE.MathUtils.lerp(entry.rig.root.position.y, p.y || 0, 0.28);
-        entry.rig.root.position.z = THREE.MathUtils.lerp(entry.rig.root.position.z, p.z, 0.25);
+        entry.rig.root.position.x = THREE.MathUtils.lerp(entry.rig.root.position.x, p.x, netAlpha);
+        entry.rig.root.position.y = THREE.MathUtils.lerp(entry.rig.root.position.y, p.y || 0, netAlpha);
+        entry.rig.root.position.z = THREE.MathUtils.lerp(entry.rig.root.position.z, p.z, netAlpha);
         entry.rig.root.rotation.y = p.yaw;
       }
 
@@ -1279,12 +1353,26 @@ export class GameEngine {
           bleedDropAcc: 0,
           hitFlinch: 0,
           farUpdateAcc: 0,
+          needsBgUpgrade: !this.bgModelsDone,
         };
         this.entityRigs.set(id, entry);
+      } else if (entry.needsBgUpgrade && this.bgModelsDone) {
+        const dSpawn = Math.hypot(ent.x - this.controller.x, ent.z - this.controller.z);
+        if (dSpawn <= viewDist + 16) {
+          this.scene.remove(entry.rig.root);
+          const rig = createEntityRig(kind);
+          rig.root.position.copy(entry.rig.root.position);
+          rig.root.rotation.y = ent.yaw;
+          this.scene.add(rig.root);
+          rig.update(0.016, timeSec, ent.state || 'patrol', entry.smoothedSpeed, dSpawn);
+          entry.rig = rig;
+          entry.needsBgUpgrade = false;
+        }
       }
 
-      entry.rig.root.position.x = THREE.MathUtils.lerp(entry.rig.root.position.x, ent.x, 0.22);
-      entry.rig.root.position.z = THREE.MathUtils.lerp(entry.rig.root.position.z, ent.z, 0.22);
+      const entAlpha = 1 - Math.exp(-dtSec * 12);
+      entry.rig.root.position.x = THREE.MathUtils.lerp(entry.rig.root.position.x, ent.x, entAlpha);
+      entry.rig.root.position.z = THREE.MathUtils.lerp(entry.rig.root.position.z, ent.z, entAlpha);
       entry.rig.root.rotation.y = ent.yaw;
 
       if (entry.hitFlinch > 0.001) {

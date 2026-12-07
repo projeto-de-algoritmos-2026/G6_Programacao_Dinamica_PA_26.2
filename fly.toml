@@ -1,4 +1,4 @@
-app = "spritebreach-server"
+app = "g6-backrooms-pa"
 primary_region = "gru"
 
 [build]

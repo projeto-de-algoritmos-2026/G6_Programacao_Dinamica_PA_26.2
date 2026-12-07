@@ -41,6 +41,7 @@ export class PlayerSchema extends Schema {
   @type('boolean') isBot = false;
   @type('int16') kills = 0;
   @type('float32') speedBoostUntil = 0;
+  @type('boolean') speedBoostActive = false;
   @type('uint32') lastInputSeq = 0;
   @type('string') tunedSignalId = '';
   @type('float32') signalProgress = 0;

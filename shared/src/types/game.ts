@@ -147,6 +147,7 @@ export interface PlayerInputMessage {
   slide: boolean;
   flashlightOn?: boolean;
   reloading?: boolean;
+  dt?: number;
 }
 
 export interface ShootMessage {

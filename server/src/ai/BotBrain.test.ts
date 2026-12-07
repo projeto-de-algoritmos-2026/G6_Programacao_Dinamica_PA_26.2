@@ -56,9 +56,10 @@ function setup(map = openMap()) {
 }
 
 describe('BotBrain', () => {
-  it('avista um jogador, espera o tempo de reação e atira na direção dele', () => {
+  it('avista um jogador à frente, espera o tempo de reação e atira na direção dele', () => {
     const { state, shots, brain, runTicks } = setup();
     const bot = player('bot', CENTER, CENTER + 2, true);
+    bot.yaw = -Math.PI / 2;
     const human = player('humano', CENTER + 10, CENTER + 2);
     state.players.set(bot.id, bot);
     state.players.set(human.id, human);
@@ -70,8 +71,20 @@ describe('BotBrain', () => {
     runTicks(bot, Math.ceil((BOT_TUNING.REACTION_MS / 1000) * GAME_CONSTANTS.TICK_RATE_HZ) + 2);
     expect(shots.length).toBeGreaterThan(0);
     const { dx, dz } = shots[0];
-    expect(dx).toBeGreaterThan(0.95);
-    expect(Math.abs(dz)).toBeLessThan(0.3);
+    expect(dx).toBeGreaterThan(0.9);
+    expect(Math.abs(dz)).toBeLessThan(0.45);
+  });
+
+  it('não enxerga um jogador atrás das costas além do raio de proximidade', () => {
+    const { state, brain, runTicks } = setup();
+    const bot = player('bot', CENTER, CENTER + 2, true);
+    bot.yaw = Math.PI / 2;
+    const human = player('humano', CENTER + 8, CENTER + 2);
+    state.players.set(bot.id, bot);
+    state.players.set(human.id, human);
+
+    runTicks(bot, 1);
+    expect(brain.getMode('bot')).not.toBe('fight');
   });
 
   it('não enxerga através de parede', () => {

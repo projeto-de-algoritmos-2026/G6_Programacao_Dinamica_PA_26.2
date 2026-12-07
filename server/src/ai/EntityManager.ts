@@ -61,6 +61,7 @@ export class EntityManager {
       peekRetargetAt: 0,
       eyeContactUntil: 0,
       lastHintByPlayer: new Map(),
+      idleAccSec: 0,
     });
   }
 
@@ -653,8 +654,6 @@ export class EntityManager {
         return;
       }
 
-      rt.phaseTimer += dtSec;
-
       let nearestVisible: PlayerSchema | null = null;
       let nearestVisibleDist = Infinity;
       let nearestAny: PlayerSchema | null = null;
@@ -700,6 +699,27 @@ export class EntityManager {
         }
       }
 
+      const isCalmFarPatrol =
+        (entity.state === 'patrol' || entity.state === 'stalk') &&
+        now >= rt.alertedUntil &&
+        now >= rt.rageUntil &&
+        now >= rt.fleeUntil &&
+        rt.actionPhase === 'idle' &&
+        rt.locustPhase === 'ambush' &&
+        nearestAnyDist > 48;
+
+      let stepDt = dtSec;
+      if (isCalmFarPatrol) {
+        rt.idleAccSec += dtSec;
+        if (rt.idleAccSec < 0.25) return;
+        stepDt = rt.idleAccSec;
+        rt.idleAccSec = 0;
+      } else if (rt.idleAccSec > 0) {
+        rt.idleAccSec = 0;
+      }
+
+      rt.phaseTimer += stepDt;
+
       let moveDx = 0;
       let moveDz = 0;
       let speed = 0;
@@ -710,7 +730,7 @@ export class EntityManager {
 
       const doStandardPatrol = (patrolRadius = 11, patrolSpeed = cfg.patrolSpeed) => {
         entity.state = 'patrol';
-        rt.patrolTimer -= dtSec;
+        rt.patrolTimer -= stepDt;
         const distToPatrol = Math.hypot(rt.targetX - entity.x, rt.targetZ - entity.z);
         if (rt.patrolTimer <= 0 || distToPatrol < 1.1) {
           rt.patrolTimer = 2.6 + Math.random() * 3.2;
@@ -789,7 +809,7 @@ export class EntityManager {
           const staredDirectly =
             lookingPlayer !== null && lookingDotMax > 0.76 && nearestVisibleDist <= 36;
           if (staredDirectly) {
-            rt.stareSec += dtSec;
+            rt.stareSec += stepDt;
             if (rt.stareSec > 0.24 && rt.stareSec < 0.65) {
               emitHint(rt, lookingPlayer!, 'warning', 'visão turva — desvie o olhar', 12000);
             }
@@ -800,7 +820,7 @@ export class EntityManager {
               lookingPlayer!.stamina = Math.max(0, lookingPlayer!.stamina - 25);
             }
           } else {
-            rt.stareSec = Math.max(0, rt.stareSec - dtSec * 0.65);
+            rt.stareSec = Math.max(0, rt.stareSec - stepDt * 0.65);
           }
 
           if (nearestVisible && nearestVisibleDist < 4.0) {
@@ -945,7 +965,7 @@ export class EntityManager {
             if (broadcasting) {
               const lookDot = playerLookDot(nearestVisible, entity.x, entity.z);
               const stareMul = lookDot > 0.5 ? 1.8 : 1.0;
-              nearestVisible.stamina = Math.max(0, nearestVisible.stamina - 24 * stareMul * dtSec);
+              nearestVisible.stamina = Math.max(0, nearestVisible.stamina - 24 * stareMul * stepDt);
               emitHint(
                 rt,
                 nearestVisible,
@@ -1167,7 +1187,7 @@ export class EntityManager {
               moveTowards(nearestVisible.x, nearestVisible.z, cfg.chaseSpeed * 1.1);
             } else {
               entity.state = 'windup';
-              rt.glitchChargeSec += dtSec;
+              rt.glitchChargeSec += stepDt;
               moveTowards(nearestVisible.x, nearestVisible.z, 1.15);
               if (rt.glitchChargeSec >= 1.6) {
                 rt.glitchChargeSec = 0;
@@ -1206,7 +1226,7 @@ export class EntityManager {
             cfg,
             rt,
             map,
-            dtSec,
+            dtSec: stepDt,
             now,
             nearestVisible,
             nearestVisibleDist,
@@ -1281,13 +1301,13 @@ export class EntityManager {
 
         if (ignoreWalls) {
           const maxBound = map.size * map.cellSize - 2;
-          entity.x = Math.max(2, Math.min(maxBound, entity.x + nx * speed * dtSec));
-          entity.z = Math.max(2, Math.min(maxBound, entity.z + nz * speed * dtSec));
+          entity.x = Math.max(2, Math.min(maxBound, entity.x + nx * speed * stepDt));
+          entity.z = Math.max(2, Math.min(maxBound, entity.z + nz * speed * stepDt));
         } else {
           const next = resolveCircleGridCollision(
             map,
-            entity.x + nx * speed * dtSec,
-            entity.z + nz * speed * dtSec,
+            entity.x + nx * speed * stepDt,
+            entity.z + nz * speed * stepDt,
             0.45,
           );
           if (Math.hypot(next.x - entity.x, next.z - entity.z) < 0.01 && entity.state === 'patrol') {

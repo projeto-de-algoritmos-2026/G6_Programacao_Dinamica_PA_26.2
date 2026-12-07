@@ -62,6 +62,40 @@ export function resolveCircleGridCollision(
     }
   }
 
+  const minBound = cs + radius;
+  const maxBound = (map.size - 1) * cs - radius;
+  outX = Math.max(minBound, Math.min(maxBound, outX));
+  outZ = Math.max(minBound, Math.min(maxBound, outZ));
+
+  if (isWallAtWorld(map, outX, outZ)) {
+    const baseGx = Math.max(1, Math.min(map.size - 2, Math.floor(outX / cs)));
+    const baseGz = Math.max(1, Math.min(map.size - 2, Math.floor(outZ / cs)));
+    let bestX = outX;
+    let bestZ = outZ;
+    let bestDistSq = Infinity;
+    for (let r = 1; r <= map.size; r++) {
+      for (let dz = -r; dz <= r; dz++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.abs(dx) !== r && Math.abs(dz) !== r) continue;
+          const nx = baseGx + dx;
+          const nz = baseGz + dz;
+          if (isWallAtCell(map, nx, nz)) continue;
+          const cx = (nx + 0.5) * cs;
+          const cz = (nz + 0.5) * cs;
+          const d2 = (cx - x) * (cx - x) + (cz - z) * (cz - z);
+          if (d2 < bestDistSq) {
+            bestDistSq = d2;
+            bestX = cx;
+            bestZ = cz;
+          }
+        }
+      }
+      if (bestDistSq < Infinity) break;
+    }
+    outX = bestX;
+    outZ = bestZ;
+  }
+
   return { x: outX, z: outZ };
 }
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ALL_ZONES, generateBackroomsMap, worldToGrid } from './backroomsGen.js';
+import { isWallAtWorld, resolveCircleGridCollision } from './collision.js';
 
 describe('generateBackroomsMap', () => {
   it('é determinístico para a mesma seed e gera layout 100% diferente para seeds distintas', () => {
@@ -91,6 +92,24 @@ describe('generateBackroomsMap', () => {
         );
         expect(d).toBeGreaterThanOrEqual(18);
       }
+    }
+  });
+
+  it('resolveCircleGridCollision nunca empurra para fora do mapa e resgata posições dentro de paredes', () => {
+    const map = generateBackroomsMap(4242);
+    const maxWorld = map.size * map.cellSize;
+    for (const [x, z] of [
+      [0, 0],
+      [-5, -5],
+      [maxWorld + 10, maxWorld + 10],
+      [2, 2],
+    ]) {
+      const res = resolveCircleGridCollision(map, x, z, 0.45);
+      expect(res.x).toBeGreaterThan(0);
+      expect(res.z).toBeGreaterThan(0);
+      expect(res.x).toBeLessThan(maxWorld);
+      expect(res.z).toBeLessThan(maxWorld);
+      expect(isWallAtWorld(map, res.x, res.z)).toBe(false);
     }
   });
 });

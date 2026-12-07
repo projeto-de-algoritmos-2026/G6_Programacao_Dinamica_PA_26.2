@@ -41,6 +41,7 @@ export interface EntityRuntime {
   peekRetargetAt: number;
   eyeContactUntil: number;
   lastHintByPlayer: Map<string, number>;
+  idleAccSec: number;
 }
 
 export interface EntityStatsConfig {

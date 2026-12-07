@@ -20,6 +20,7 @@ export interface BotContext {
   now: number;
   fire: (bot: PlayerSchema, dirX: number, dirZ: number) => void;
   pickup: (bot: PlayerSchema, worldItemId: string) => void;
+  canTargetPlayer?: (player: PlayerSchema) => boolean;
   random?: () => number;
 }
 
@@ -40,14 +41,19 @@ interface BotMemory {
 }
 
 export const BOT_TUNING = {
-  WALK_SPEED: 3.4,
-  STRAFE_SPEED: 1.8,
-  SIGHT_RANGE: 14,
-  ENTITY_THREAT_RANGE: 10,
-  REACTION_MS: 1350,
-  FIRE_INTERVAL_MULT: 3.4,
-  LOOT_SEARCH_RANGE: 28,
-  REPATH_MS: 2500,
+  WALK_SPEED: 3.0,
+  STRAFE_SPEED: 1.1,
+  SIGHT_RANGE: 11,
+  FOV_COS: 0.32,
+  PROXIMITY_DETECT_RANGE: 3.5,
+  ENTITY_THREAT_RANGE: 9,
+  REACTION_MS: 1650,
+  FIRE_INTERVAL_MULT: 4.5,
+  LOOT_SEARCH_RANGE: 26,
+  REPATH_MS: 2800,
+  TURN_SPEED_RAD: 3.2,
+  AIM_BASE_ERROR: 0.19,
+  AIM_DIST_ERROR: 0.015,
 } as const;
 
 export class BotBrain {
@@ -133,11 +139,19 @@ export class BotBrain {
     let best: { id: string; x: number; z: number } | null = null;
     let bestDist = Infinity;
     const from = { x: bot.x, z: bot.z };
+    const fwdX = -Math.sin(bot.yaw);
+    const fwdZ = -Math.cos(bot.yaw);
 
     ctx.state.players.forEach((p) => {
       if (p.id === bot.id || p.isBot || !p.alive || p.extracted) return;
-      const d = Math.hypot(p.x - bot.x, p.z - bot.z);
-      if (d <= BOT_TUNING.SIGHT_RANGE && d < bestDist && hasClearLine(ctx.map, from, p)) {
+      if (ctx.canTargetPlayer && !ctx.canTargetPlayer(p)) return;
+      const dx = p.x - bot.x;
+      const dz = p.z - bot.z;
+      const d = Math.hypot(dx, dz);
+      if (d > BOT_TUNING.SIGHT_RANGE || d >= bestDist) return;
+      const dot = d > 0.001 ? (fwdX * dx + fwdZ * dz) / d : 1;
+      if (dot < BOT_TUNING.FOV_COS && d > BOT_TUNING.PROXIMITY_DETECT_RANGE) return;
+      if (hasClearLine(ctx.map, from, p)) {
         best = { id: p.id, x: p.x, z: p.z };
         bestDist = d;
       }
@@ -173,7 +187,18 @@ export class BotBrain {
     const dist = Math.hypot(dx, dz) || 1;
     const ux = dx / dist;
     const uz = dz / dist;
-    bot.yaw = Math.atan2(-ux, -uz);
+    const targetYaw = Math.atan2(-ux, -uz);
+    let yawDiff = targetYaw - bot.yaw;
+    while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+    while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+    const maxTurn = BOT_TUNING.TURN_SPEED_RAD * dtSec;
+    if (Math.abs(yawDiff) <= maxTurn) {
+      bot.yaw = targetYaw;
+      yawDiff = 0;
+    } else {
+      bot.yaw += Math.sign(yawDiff) * maxTurn;
+      yawDiff -= Math.sign(yawDiff) * maxTurn;
+    }
 
     if (ctx.now >= mem.strafeSwapAt) {
       mem.strafeDir = rand() < 0.5 ? 1 : -1;
@@ -191,13 +216,14 @@ export class BotBrain {
     bot.x = next.x;
     bot.z = next.z;
 
-    const weapon = WEAPONS[(bot.weaponId as WeaponId) || 'smg'];
+    const weapon = WEAPONS[(bot.weaponId as WeaponId) || 'pistol'];
     const canShoot =
+      Math.abs(yawDiff) < 0.4 &&
       ctx.now - mem.spottedAt >= BOT_TUNING.REACTION_MS &&
       ctx.now - mem.lastShotAt >= weapon.fireRateMs * BOT_TUNING.FIRE_INTERVAL_MULT;
     if (canShoot) {
       mem.lastShotAt = ctx.now;
-      const err = (rand() - 0.5) * 2 * (0.11 + dist * 0.01);
+      const err = (rand() - 0.5) * 2 * (BOT_TUNING.AIM_BASE_ERROR + dist * BOT_TUNING.AIM_DIST_ERROR);
       const cos = Math.cos(err);
       const sin = Math.sin(err);
       ctx.fire(bot, ux * cos - uz * sin, ux * sin + uz * cos);

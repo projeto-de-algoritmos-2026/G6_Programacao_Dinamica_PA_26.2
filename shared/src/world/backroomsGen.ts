@@ -683,7 +683,10 @@ export function generateBackroomsMap(seed: number): BackroomsMap {
       : outerCells.length >= 8
         ? outerCells
         : zoneCells[0];
-  const playerSpawnGrids = pickDistinct(spawnPool, 8, 16);
+  let playerSpawnGrids = pickDistinct(spawnPool, 8, 28);
+  if (playerSpawnGrids.length < 4) {
+    playerSpawnGrids = pickDistinct(spawnPool, 8, 16);
+  }
   for (const p of playerSpawnGrids) {
     carveRect(p.gx - 1, p.gz - 1, 3, 3);
   }
@@ -920,8 +923,9 @@ export function generateBackroomsMap(seed: number): BackroomsMap {
     while (spawned < count && guard < maxTries) {
       guard++;
       const cand = pool[Math.floor(rng() * pool.length)];
+      const minPlayerCells = guard > maxTries * 0.7 ? 12 : 18;
       const farFromPlayers = playerSpawnGrids.every(
-        (ps) => Math.hypot(ps.gx - cand.gx, ps.gz - cand.gz) >= 9,
+        (ps) => Math.hypot(ps.gx - cand.gx, ps.gz - cand.gz) >= minPlayerCells,
       );
       if (!farFromPlayers) continue;
       const effectiveDist = guard > maxTries * 0.6 ? 5 : minDistGlobal;

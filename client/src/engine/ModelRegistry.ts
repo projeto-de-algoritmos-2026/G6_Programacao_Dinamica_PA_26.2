@@ -1,4 +1,8 @@
-export { preloadAllModels } from './models/assetCache.js';
+export {
+  preloadAllModels,
+  preloadCoreModels,
+  preloadRemainingModelsInBackground,
+} from './models/assetCache.js';
 export { createSpriteRig, type SpriteRig } from './models/spriteRig.js';
 export { buildWeapon3D, createPlayerRig, type PlayerRig } from './models/playerRig.js';
 export { buildRadio3D, type RadioVisual } from './models/radioModels.js';

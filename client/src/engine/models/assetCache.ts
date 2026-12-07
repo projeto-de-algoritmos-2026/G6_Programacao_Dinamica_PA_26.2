@@ -41,25 +41,30 @@ function loadGLTF(key: string): Promise<GLTF | null> {
   return promise;
 }
 
-export async function preloadAllModels(): Promise<void> {
-  const keys = [
-    'player_swat',
-    'player',
-    'monster_bacteria',
+const CORE_MODEL_KEYS = [
+  'player_swat',
+  'player',
+  'weapon_pistol',
+  'weapon_smg',
+  'weapon_shotgun',
+  'weapon_rifle',
+  'prop_almond',
+  'prop_battery',
+  'monster_bacteria',
+  'monster_skin_stealer',
+  'monster_clump',
+];
+
+async function fetchManifestKeys(): Promise<string[]> {
+  const baseKeys = [
+    ...CORE_MODEL_KEYS,
     'monster_crawler',
     'monster_partygoer',
     'monster_kunekune',
     'monster_boiled',
     'monster_locust',
     'monster_mannequin',
-    'weapon_pistol',
-    'weapon_smg',
-    'weapon_shotgun',
-    'weapon_rifle',
-    'prop_almond',
-    'prop_battery',
   ];
-
   let extraKeys: string[] = [];
   try {
     const res = await fetch('/models/manifest.json');
@@ -71,8 +76,37 @@ export async function preloadAllModels(): Promise<void> {
     }
   } catch {
   }
+  return [...new Set([...baseKeys, ...extraKeys])];
+}
 
-  await Promise.all([...new Set([...keys, ...extraKeys])].map((k) => loadGLTF(k)));
+export async function preloadCoreModels(): Promise<void> {
+  await Promise.all(CORE_MODEL_KEYS.map((k) => loadGLTF(k)));
+}
+
+let bgPreloadPromise: Promise<void> | null = null;
+
+export function preloadRemainingModelsInBackground(onModelLoaded?: (key: string) => void): Promise<void> {
+  if (bgPreloadPromise) return bgPreloadPromise;
+  bgPreloadPromise = (async () => {
+    const allKeys = await fetchManifestKeys();
+    const pending = allKeys.filter((k) => !gltfCache.has(k));
+    const concurrency = 2;
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < pending.length) {
+        const key = pending[cursor++];
+        const loaded = await loadGLTF(key);
+        if (loaded) onModelLoaded?.(key);
+      }
+    };
+    await Promise.all(Array.from({ length: concurrency }, () => worker()));
+  })();
+  return bgPreloadPromise;
+}
+
+export async function preloadAllModels(): Promise<void> {
+  const allKeys = await fetchManifestKeys();
+  await Promise.all(allKeys.map((k) => loadGLTF(k)));
 }
 
 export function stylizePS1Model(

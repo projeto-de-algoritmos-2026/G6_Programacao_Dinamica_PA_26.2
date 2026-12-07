@@ -339,6 +339,14 @@ describe('RaidRoom Knapsack integration', () => {
     for (const pl of all) {
       expect(isWallAtWorld(room.map, pl.x, pl.z)).toBe(false);
     }
+    const human = room.state.players.get('human_1') as PlayerSchema;
+    for (const pl of all) {
+      if (pl.isBot) {
+        expect(Math.hypot(pl.x - human.x, pl.z - human.z)).toBeGreaterThanOrEqual(140);
+        expect(pl.weaponId).toBe('pistol');
+        expect(pl.weaponRarity).toBe('common');
+      }
+    }
     for (let i = 0; i < all.length; i++) {
       for (let j = i + 1; j < all.length; j++) {
         const d = Math.hypot(all[i].x - all[j].x, all[i].z - all[j].z);

@@ -63,6 +63,9 @@ interface PlayerRuntime {
   lastShotAt: number;
   lastNoiseAt: number;
   lastInputAt: number;
+  timeCreditSec?: number;
+  lastCreditAt?: number;
+  spawnGraceUntil?: number;
   slideUntil: number;
   slideCooldownUntil: number;
   slideDirX: number;
@@ -168,6 +171,7 @@ export class RaidRoom extends Room<RaidState> {
     }
 
     this.registerHandlers();
+    this.setPatchRate(50);
     this.setSimulationInterval((dtMs) => this.updateLoop(dtMs), 1000 / GAME_CONSTANTS.TICK_RATE_HZ);
   }
 
@@ -245,12 +249,16 @@ export class RaidRoom extends Room<RaidState> {
       this.syncCarriedSprite(player);
     }
 
+    const now = Date.now();
     this.state.players.set(client.sessionId, player);
     this.playerRuntime.set(client.sessionId, {
       lastDamageAt: 0,
       lastShotAt: 0,
       lastNoiseAt: 0,
       lastInputAt: 0,
+      timeCreditSec: 0.25,
+      lastCreditAt: now,
+      spawnGraceUntil: now + 8000,
       slideUntil: 0,
       slideCooldownUntil: 0,
       slideDirX: 0,
@@ -261,10 +269,26 @@ export class RaidRoom extends Room<RaidState> {
       sprintExhausted: false,
       flashlightOn: true,
       discoveredItems,
-      startedAt: Date.now(),
+      startedAt: now,
       signalPresence: new Map(),
       capturedSignals: new Set(),
     });
+
+    this.state.players.forEach((other) => {
+      if (!other.isBot || !other.alive || other.extracted) return;
+      if (Math.hypot(other.x - player.x, other.z - player.z) < 140) {
+        const relocated = this.pickSafeBotSpawn();
+        other.x = relocated.x;
+        other.z = relocated.z;
+        this.botBrain?.forget(other.id);
+      }
+    });
+  }
+
+  private isSpawnClear(pt: { x: number; z: number }): boolean {
+    if (isWallAtWorld(this.map, pt.x, pt.z)) return false;
+    const resolved = resolveCircleGridCollision(this.map, pt.x, pt.z, GAME_CONSTANTS.PLAYER_RADIUS);
+    return Math.hypot(resolved.x - pt.x, resolved.z - pt.z) <= 0.05;
   }
 
   private pickSafePlayerSpawn(): { x: number; z: number } {
@@ -275,7 +299,7 @@ export class RaidRoom extends Room<RaidState> {
       }
     });
 
-    const validSpawns = this.map.playerSpawns.filter((s) => !isWallAtWorld(this.map, s.x, s.z));
+    const validSpawns = this.map.playerSpawns.filter((s) => this.isSpawnClear(s));
     let chosen: { x: number; z: number } | null = null;
     if (validSpawns.length > 0) {
       if (occupied.length === 0) {
@@ -304,6 +328,7 @@ export class RaidRoom extends Room<RaidState> {
         for (let gx = 2; gx < size - 2; gx += 2) {
           if (this.map.walls[gz * size + gx] !== 0) continue;
           const pt = gridToWorld(gx, gz, cs);
+          if (!this.isSpawnClear(pt)) continue;
           let minDist = occupied.length === 0 ? 1000 : Infinity;
           for (const occ of occupied) {
             const d = Math.hypot(pt.x - occ.x, pt.z - occ.z);
@@ -324,7 +349,59 @@ export class RaidRoom extends Room<RaidState> {
     return resolveCircleGridCollision(this.map, fallback.x, fallback.z, GAME_CONSTANTS.PLAYER_RADIUS);
   }
 
-  onLeave(client: Client): void {
+  private pickSafeBotSpawn(): { x: number; z: number } {
+    const avoid: Array<{ x: number; z: number }> = [];
+    this.state.players.forEach((p) => {
+      if (p.alive && !p.extracted) avoid.push({ x: p.x, z: p.z });
+    });
+    if (avoid.length === 0 && this.map.playerSpawns.length > 0) {
+      avoid.push(this.map.playerSpawns[0]);
+    }
+
+    const cs = this.map.cellSize;
+    const size = this.map.size;
+    let bestPt: { x: number; z: number } | null = null;
+    let bestScore = -1;
+
+    for (let gz = 6; gz < size - 6; gz += 4) {
+      for (let gx = 6; gx < size - 6; gx += 4) {
+        const cellIdx = gz * size + gx;
+        if (this.map.walls[cellIdx] !== 0) continue;
+        const zone = this.map.zones[cellIdx];
+        if (zone === 0) continue;
+        const pt = gridToWorld(gx, gz, cs);
+        if (!this.isSpawnClear(pt)) continue;
+        let minDist = Infinity;
+        for (const a of avoid) {
+          const d = Math.hypot(pt.x - a.x, pt.z - a.z);
+          if (d < minDist) minDist = d;
+        }
+        let minSpawnDist = Infinity;
+        for (const ps of this.map.playerSpawns) {
+          const d = Math.hypot(pt.x - ps.x, pt.z - ps.z);
+          if (d < minSpawnDist) minSpawnDist = d;
+        }
+        const score = Math.min(minDist, 240) + Math.min(minSpawnDist, 180) * 0.5;
+        if (score > bestScore) {
+          bestScore = score;
+          bestPt = pt;
+        }
+      }
+    }
+
+    return bestPt
+      ? resolveCircleGridCollision(this.map, bestPt.x, bestPt.z, GAME_CONSTANTS.PLAYER_RADIUS)
+      : this.pickSafePlayerSpawn();
+  }
+
+  async onLeave(client: Client, consented = true): Promise<void> {
+    if (!consented && typeof this.allowReconnection === 'function') {
+      try {
+        await this.allowReconnection(client, 15);
+        return;
+      } catch {
+      }
+    }
     const player = this.state.players.get(client.sessionId);
     if (player && player.alive && !player.extracted) {
       this.dropAllBackpackItems(player);
@@ -339,11 +416,13 @@ export class RaidRoom extends Room<RaidState> {
     bot.nickname = nickname;
     bot.suitColor = suitColor;
     bot.isBot = true;
-    const spawn = this.pickSafePlayerSpawn();
+    bot.hp = 85;
+    bot.shield = 20;
+    const spawn = this.pickSafeBotSpawn();
     bot.x = spawn.x;
     bot.z = spawn.z;
-    bot.weaponId = 'smg';
-    bot.weaponRarity = 'epic';
+    bot.weaponId = 'pistol';
+    bot.weaponRarity = 'common';
 
     const bonusSprite = new BackpackItemSchema();
     bonusSprite.instanceId = `bot_item_${++this.itemSeq}`;
@@ -394,7 +473,18 @@ export class RaidRoom extends Room<RaidState> {
     const now = Date.now();
     const rawDt = rt.lastInputAt > 0 ? (now - rt.lastInputAt) / 1000 : 1 / GAME_CONSTANTS.TICK_RATE_HZ;
     rt.lastInputAt = now;
-    const dt = Math.min(0.18, Math.max(0.01, rawDt));
+    const creditElapsed = rt.lastCreditAt && rt.lastCreditAt > 0 ? Math.max(0, (now - rt.lastCreditAt) / 1000) : rawDt;
+    rt.lastCreditAt = now;
+    rt.timeCreditSec = Math.min(0.4, (rt.timeCreditSec ?? 0.25) + creditElapsed * 1.08);
+    let dt: number;
+    if (typeof msg.dt === 'number' && Number.isFinite(msg.dt) && msg.dt > 0) {
+      const requested = Math.min(0.18, Math.max(0.005, msg.dt));
+      dt = Math.min(requested, rt.timeCreditSec);
+      rt.timeCreditSec = Math.max(0, rt.timeCreditSec - dt);
+      if (dt < 0.005) dt = 0.005;
+    } else {
+      dt = Math.min(0.18, Math.max(0.01, rawDt));
+    }
 
     const sin = Math.sin(msg.yaw);
     const cos = Math.cos(msg.yaw);
@@ -488,6 +578,9 @@ export class RaidRoom extends Room<RaidState> {
 
     if (now < player.speedBoostUntil) {
       speed *= 1.42;
+      player.speedBoostActive = true;
+    } else {
+      player.speedBoostActive = false;
     }
 
     if (!player.isGrounded || player.vy > 0) {
@@ -576,6 +669,7 @@ export class RaidRoom extends Room<RaidState> {
     if (!shooter.isBot) {
       if (shooter.ammo <= 0) return;
       shooter.ammo = Math.max(0, shooter.ammo - 1);
+      rt.spawnGraceUntil = 0;
     }
     rt.lastShotAt = now;
 
@@ -1121,6 +1215,7 @@ export class RaidRoom extends Room<RaidState> {
     } else if (sprite.spriteType === 'run') {
       player.stamina = GAME_CONSTANTS.MAX_STAMINA;
       player.speedBoostUntil = now + 7000;
+      player.speedBoostActive = true;
       if (rt) {
         rt.ignoreOverloadUntil = now + 7000;
         rt.sprintExhausted = false;
@@ -1357,6 +1452,7 @@ export class RaidRoom extends Room<RaidState> {
       player.hp = Math.min(GAME_CONSTANTS.MAX_HP, player.hp + healHp);
       player.shield = Math.min(GAME_CONSTANTS.MAX_SHIELD, player.shield + healSh);
       player.speedBoostUntil = now + 4000;
+      player.speedBoostActive = true;
       this.broadcast('sprite_flash', { x: player.x, z: player.z, color: '#34d399' });
       client.send('toast', {
         type: 'info',
@@ -1424,6 +1520,16 @@ export class RaidRoom extends Room<RaidState> {
 
       const rt = this.playerRuntime.get(player.id);
       if (rt) {
+        player.speedBoostActive = now < player.speedBoostUntil;
+        if (!player.isBot && now - rt.lastInputAt > 90 && (!player.isGrounded || player.vy > 0)) {
+          player.vy += GAME_CONSTANTS.GRAVITY * dtSec;
+          player.y += player.vy * dtSec;
+          if (player.y <= 0) {
+            player.y = 0;
+            player.vy = 0;
+            player.isGrounded = true;
+          }
+        }
         if (now < (rt.regenUntil ?? 0) && player.hp < GAME_CONSTANTS.MAX_HP) {
           player.hp = Math.min(GAME_CONSTANTS.MAX_HP, Math.round((player.hp + 8 * dtSec) * 10) / 10);
         }
@@ -1659,6 +1765,7 @@ export class RaidRoom extends Room<RaidState> {
           now,
           fire: (b, dx, dz) => this.fireWeapon(b, dx, dz),
           pickup: (b, itemId) => this.pickupItem(b.id, itemId),
+          canTargetPlayer: (p) => now >= (this.playerRuntime.get(p.id)?.spawnGraceUntil ?? 0),
         },
         dtSec,
       );

@@ -34,6 +34,7 @@ export class PlayerController {
   public cameraMode: 'first' | 'third' = 'first';
 
   private sprintExhausted = false;
+  public localStamina: number = GAME_CONSTANTS.MAX_STAMINA;
   private recoilPitchKick = 0;
   private recoilYawKick = 0;
   private chaseZoomElapsed = -1;
@@ -189,6 +190,23 @@ export class PlayerController {
     if (e.button === 2) this.mouseRightDown = false;
   };
 
+  reset(x: number, z: number): void {
+    this.x = x;
+    this.y = 0;
+    this.z = z;
+    this.vy = 0;
+    this.isGrounded = true;
+    this.isSliding = false;
+    this.isSprinting = false;
+    this.currentSpeed = 0;
+    this.sprintExhausted = false;
+    this.localStamina = GAME_CONSTANTS.MAX_STAMINA;
+    this.slideUntil = 0;
+    this.slideCooldownUntil = 0;
+    this.jumpQueued = false;
+    this.slideQueued = false;
+  }
+
   sampleInput(): LocalInputSnapshot {
     let moveX = 0;
     let moveZ = 0;
@@ -242,6 +260,9 @@ export class PlayerController {
 
     const now = Date.now();
     const slideStaminaCost = overloadRatio > 0 ? 28 : 18;
+    if (Math.abs(this.localStamina - stamina) > 14) {
+      this.localStamina = stamina;
+    }
 
     if (
       input.slide &&
@@ -249,9 +270,10 @@ export class PlayerController {
       this.isGrounded &&
       now > this.slideUntil &&
       now > this.slideCooldownUntil &&
-      stamina >= slideStaminaCost &&
+      this.localStamina >= slideStaminaCost &&
       mag > 0.1
     ) {
+      this.localStamina -= slideStaminaCost;
       this.slideUntil = now + GAME_CONSTANTS.SLIDE_DURATION_MS;
       this.slideCooldownUntil = now + GAME_CONSTANTS.SLIDE_COOLDOWN_MS;
       this.slideDirX = worldDx;
@@ -268,12 +290,12 @@ export class PlayerController {
     this.isSliding = sliding;
 
     const wantsSprint = input.sprint && !input.ads && !isReloading;
-    if (stamina <= 1.0) {
+    if (this.localStamina <= 1.0) {
       this.sprintExhausted = true;
-    } else if (this.sprintExhausted && stamina >= (wantsSprint ? 22 : 14)) {
+    } else if (this.sprintExhausted && this.localStamina >= (wantsSprint ? 22 : 14)) {
       this.sprintExhausted = false;
     }
-    const canSprint = !sliding && wantsSprint && !this.sprintExhausted && stamina > 1.0 && mag > 0.1;
+    const canSprint = !sliding && wantsSprint && !this.sprintExhausted && this.localStamina > 1.0 && mag > 0.1;
     this.isSprinting = canSprint;
 
     let speed: number = GAME_CONSTANTS.WALK_SPEED * (1 - overloadRatio * 0.26);
@@ -287,6 +309,12 @@ export class PlayerController {
       worldDz = this.slideDirZ;
     } else if (canSprint) {
       speed = GAME_CONSTANTS.SPRINT_SPEED * (1 - overloadRatio * 0.28);
+      const drainPerSec = overloadRatio > 0 ? 20 + 28 * overloadRatio : 20;
+      this.localStamina = Math.max(0, this.localStamina - drainPerSec * dtSec);
+      if (this.localStamina <= 1.0) this.sprintExhausted = true;
+    } else {
+      const regenPerSec = overloadRatio > 0 ? 18 - 7 * overloadRatio : 18;
+      this.localStamina = Math.min(GAME_CONSTANTS.MAX_STAMINA, this.localStamina + regenPerSec * dtSec);
     }
     if (isReloading) {
       speed *= 0.82;
